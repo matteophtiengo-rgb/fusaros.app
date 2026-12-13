@@ -1,0 +1,59 @@
+# App Fusaro Impianti
+
+Le app di Fusaro Impianti con **un solo login** e **un solo archivio centrale** (Supabase, PostgreSQL).
+Ogni app resta separata e si apre solo quando serve. Tutte leggono gli stessi dati comuni: soggetti, indirizzi, commesse, progettisti, impresa, articoli e utenti.
+
+Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centrale Fusaro Impianti – schema*.
+
+## Struttura
+
+| Percorso | Contenuto |
+| --- | --- |
+| `index.html` | Pagina iniziale: accesso, schede delle app, utenti e permessi |
+| `shared/` | Parti comuni: `config.js` (collegamento all'archivio), `fusaro.js` (login, permessi, tema), `fusaro.css`, logo |
+| `supabase/schema.sql` | Script che crea tabelle, numerazione delle commesse, controllo doppioni e regole di accesso |
+| `tests/` | Prove automatiche dello script e della pagina |
+| `commesse/`, `fv/`, `cavi/`, `pulsantiere/`, `luci/`, `fv3d/` | Le app, man mano che vengono trasferite (per ora le schede aprono le versioni attuali) |
+
+## Messa in funzione
+
+1. **Supabase.** Crea un progetto (regione Francoforte, *eu-central-1*). Poi vai in **SQL Editor → New query**, incolla tutto `supabase/schema.sql` e premi **Run**. Lo script si può rilanciare senza perdere dati.
+2. **Indirizzi di ritorno.** In **Authentication → URL Configuration**, metti l'indirizzo del sito in *Site URL* e in *Redirect URLs* (per esempio `https://matteophtiengo-rgb.github.io/fusaros.app/`). Servono per i link di conferma e di recupero password.
+3. **Collegamento.** In `shared/config.js` inserisci *Project URL* e chiave *anon public* (si trovano in **Project Settings → API**). La chiave *service_role* non va mai inserita qui.
+4. **Pubblicazione.** In **Settings → Pages** del repository scegli *Deploy from a branch*, ramo `main`, cartella `/ (root)`.
+5. **Primo accesso.** Apri il sito e scegli **Crea account**: il primo account registrato diventa amministratore.
+6. **Chiudere le iscrizioni.** Metti `permettiRegistrazione: false` in `shared/config.js` e disattiva le iscrizioni in Supabase (**Authentication → Sign In / Providers**). I colleghi si invitano da **Authentication → Users → Invite user**. Nascono come *Esterno* senza accesso, e l'amministratore assegna ruolo e app da **Menu → Utenti e permessi**.
+
+## Ruoli
+
+| Ruolo | Cosa può fare |
+| --- | --- |
+| Amministratore | Tutto, compresi utenti, permessi, impresa e credenziali |
+| Editor | Legge e modifica nelle app assegnate (di base tutte) |
+| Visualizzatore | Solo lettura |
+| Esterno | Solo le commesse e le app assegnate una per una |
+
+Le regole stanno nel database (Row Level Security). Anche chi aggira le pagine non legge i dati senza permesso.
+
+## Numerazione delle commesse
+
+Il numero si assegna in automatico: **C + anno a 2 cifre + progressivo**, per esempio C27000, C27001… e ricomincia da 000 ogni anno. Le commesse dei periodi precedenti tengono il loro numero originale, che resta anche in `numero_origine`.
+
+## Doppioni
+
+Prima di salvare un soggetto, le app chiamano `soggettiSimili()` (funzione `soggetti_simili` nel database). La funzione segnala i soggetti con lo stesso codice fiscale, la stessa partita IVA o un nome simile, così si possono verificare prima di salvare.
+
+## Prove
+
+```bash
+# Script SQL su un Postgres locale con le parti di Supabase simulate
+psql -d prova -f tests/stub_supabase.sql -f supabase/schema.sql -f tests/test_regole.sql
+# Pagina su telefono, tablet e PC, tema chiaro e scuro (richiede Playwright)
+python3 tests/prova_pagina.py . /tmp/screenshot
+```
+
+## Trasferimento sul server della ditta
+
+1. Si esporta il database da Supabase (backup) e lo si importa sul server della ditta, che può essere Supabase installato in proprio o un PostgreSQL.
+2. Si aggiorna `shared/config.js` con il nuovo indirizzo.
+3. Il dominio della ditta, per esempio `app.fusaroimpianti.it`, si può collegare a questo sito da **Settings → Pages → Custom domain**.

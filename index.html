@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>App Fusaro Impianti</title>
+<meta name="theme-color" content="#c8102e">
+<link rel="icon" href="shared/logo-fusaro.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="shared/fusaro.css">
+</head>
+<body>
+<header class="fz-top">
+  <div class="fz-top-in">
+    <a class="fz-home" href="./" aria-label="Vai alla Home"><i class="ti ti-home" aria-hidden="true"></i></a>
+    <div class="fz-marchio">
+      <span class="fz-logo-box"><img class="fz-logo" src="shared/logo-fusaro.png" alt="Fusaro Impianti"></span>
+      <span class="fz-nome" id="nome-pagina">App Fusaro Impianti</span>
+    </div>
+    <div class="fz-spazio"></div>
+    <div class="menu-wrap" id="menu-wrap">
+      <button class="btn btn-icona" id="btn-menu" aria-haspopup="true" aria-expanded="false" aria-label="Menu utente e tema">
+        <i class="ti ti-user-circle" aria-hidden="true"></i>
+      </button>
+      <div class="menu nascosto" id="menu" role="menu">
+        <div class="menu-testa" id="menu-testa"><b>Non collegato</b><small>Accedi per vedere le tue app</small></div>
+        <div class="tema-scelta" role="group" aria-label="Tema">
+          <button data-tema="chiaro" aria-pressed="false"><i class="ti ti-sun" aria-hidden="true"></i>Chiaro</button>
+          <button data-tema="scuro" aria-pressed="false"><i class="ti ti-moon" aria-hidden="true"></i>Scuro</button>
+          <button data-tema="sistema" aria-pressed="false"><i class="ti ti-device-desktop" aria-hidden="true"></i>Sistema</button>
+        </div>
+        <div id="menu-collegato" class="nascosto">
+          <div class="sep"></div>
+          <button id="m-utenti" class="nascosto" role="menuitem"><i class="ti ti-users" aria-hidden="true"></i>Utenti e permessi</button>
+          <button id="m-password" role="menuitem"><i class="ti ti-key" aria-hidden="true"></i>Cambia password</button>
+          <button id="m-esci" role="menuitem"><i class="ti ti-logout" aria-hidden="true"></i>Esci</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="avvisi"></div>
+
+  <!-- Caricamento -->
+  <section id="v-carica"><p class="sotto">Caricamento…</p></section>
+
+  <!-- Accesso -->
+  <section id="v-accesso" class="nascosto">
+    <div class="accesso card">
+      <h1 id="acc-titolo">Accedi</h1>
+      <p class="sotto" id="acc-sotto">Un solo accesso per tutte le app Fusaro.</p>
+      <form id="f-accesso" novalidate>
+        <div class="campo"><label for="acc-email">E-mail</label>
+          <input id="acc-email" type="email" autocomplete="username" required placeholder="nome@fusaroimpianti.it"></div>
+        <div class="campo" id="campo-nome" hidden><label for="acc-nome">Nome e cognome</label>
+          <input id="acc-nome" type="text" autocomplete="name"></div>
+        <div class="campo" id="campo-pw"><label for="acc-pw">Password</label>
+          <input id="acc-pw" type="password" autocomplete="current-password" required minlength="8"></div>
+        <button class="btn btn-pri" type="submit" id="acc-invia" style="width:100%">Entra</button>
+        <p class="msg" id="acc-msg" role="alert"></p>
+        <div class="riga-azioni">
+          <button type="button" class="btn-link" id="acc-dimenticata">Password dimenticata?</button>
+          <button type="button" class="btn-link" id="acc-registra" hidden>Crea account</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Nuova password (da link ricevuto per e-mail o dal menu) -->
+  <section id="v-password" class="nascosto">
+    <div class="accesso card">
+      <h1>Imposta la password</h1>
+      <p class="sotto">Almeno 8 caratteri.</p>
+      <form id="f-password" novalidate>
+        <div class="campo"><label for="pw-nuova">Nuova password</label>
+          <input id="pw-nuova" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="campo"><label for="pw-ripeti">Ripeti la password</label>
+          <input id="pw-ripeti" type="password" autocomplete="new-password" minlength="8" required></div>
+        <button class="btn btn-pri" type="submit" style="width:100%">Salva password</button>
+        <p class="msg" id="pw-msg" role="alert"></p>
+        <div class="riga-azioni"><button type="button" class="btn-link" id="pw-annulla">Annulla</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Pagina iniziale -->
+  <section id="v-home" class="nascosto">
+    <h1 id="saluto">Le tue app</h1>
+    <p class="sotto" id="saluto-sotto">Scegli da dove partire.</p>
+    <h2>App</h2>
+    <div class="griglia" id="g-leggere"></div>
+    <h2>Progettazione 3D</h2>
+    <div class="griglia" id="g-3d"></div>
+    <p class="sotto nascosto" id="nessuna-app">Non hai ancora accesso a nessuna app. Chiedi all'amministratore di abilitarti.</p>
+  </section>
+
+  <!-- Utenti e permessi (solo amministratore) -->
+  <section id="v-utenti" class="nascosto">
+    <h1>Utenti e permessi</h1>
+    <p class="sotto">I nuovi account nascono come "Esterno" senza accesso. Scegli il ruolo e, se serve, limita le singole app.
+      Per invitare un collega: Supabase → Authentication → Users → Invite user.</p>
+    <div class="utenti" id="lista-utenti"></div>
+  </section>
+</main>
+<p class="piede">Fusaro Impianti · archivio centrale</p>
+
+<script type="module">
+import { fz, configurato, client, esc, RUOLI, LIVELLI, applicaTema, temaAttuale } from './shared/fusaro.js';
+
+// App da mostrare quando l'archivio non è ancora collegato (anteprima)
+const APP_ANTEPRIMA = [
+  { codice:'commesse', nome:'Gestione documenti commesse', descrizione:'Lavori, computi, dichiarazioni, quadri CE, manutenzioni', icona:'folders', gruppo:'leggera', url_attuale:'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge' },
+  { codice:'fv', nome:'Archivio impianti FV', descrizione:'Cantieri, impianti, pratiche, credenziali, CCI', icona:'solar-panel', gruppo:'leggera', url_attuale:'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn' },
+  { codice:'cavi', nome:'Gestione cavi', descrizione:'Pressacavi e piastre, lista cavi, quadri BT', icona:'plug', gruppo:'leggera', url_attuale:'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c' },
+  { codice:'pulsantiere', nome:'Pulsantiere domotica', descrizione:'Case e stanze, tasti, foglio cantiere, distinta', icona:'device-tablet', gruppo:'leggera', url_attuale:'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH' },
+  { codice:'luci', nome:'Progettazione luci', descrizione:'Planimetrie, punti luce, verifiche, vista 3D', icona:'bulb', gruppo:'3d', url_attuale:'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv' },
+  { codice:'fv3d', nome:'Fotovoltaico 3D', descrizione:'Falde, moduli, ombre e stringhe (in sviluppo)', icona:'cube', gruppo:'3d', url_attuale:null },
+];
+// App già trasferite in questo sito (cartella con la nuova versione collegata all'archivio)
+const TRASFERITE = [];
+
+const $ = id => document.getElementById(id);
+const VISTE = ['v-carica','v-accesso','v-password','v-home','v-utenti'];
+function mostra(v) { VISTE.forEach(x => $(x).classList.toggle('nascosto', x !== v)); window.scrollTo(0,0); }
+function avviso(tipo, html) { $('avvisi').innerHTML = html ? `<div class="avviso avviso-${tipo}"><i class="ti ti-${tipo==='err'?'alert-circle':tipo==='ok'?'circle-check':'info-circle'}" aria-hidden="true"></i><p>${html}</p></div>` : ''; }
+
+let sb = null, prof = null, modoRegistra = false;
+
+// ---- Menu utente: si apre sotto il pulsante, resta nello schermo, si chiude fuori o con Esc ----
+const menu = $('menu'), btnMenu = $('btn-menu');
+function apriMenu(si) { menu.classList.toggle('nascosto', !si); btnMenu.setAttribute('aria-expanded', si); }
+btnMenu.onclick = e => { e.stopPropagation(); apriMenu(menu.classList.contains('nascosto')); };
+document.addEventListener('click', e => { if (!$('menu-wrap').contains(e.target)) apriMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') apriMenu(false); });
+function segnaTema() { menu.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === temaAttuale())); }
+menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { applicaTema(b.dataset.tema); segnaTema(); });
+segnaTema();
+$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); prof = null; aggiornaMenu(); mostraAccesso(); };
+$('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
+$('m-utenti').onclick = () => { apriMenu(false); apriUtenti(); };
+$('pw-annulla').onclick = () => prof ? apriHome() : mostraAccesso();
+
+function aggiornaMenu() {
+  $('menu-collegato').classList.toggle('nascosto', !prof);
+  $('m-utenti').classList.toggle('nascosto', prof?.ruolo !== 'admin');
+  $('menu-testa').innerHTML = prof
+    ? `<b>${esc(prof.nome || prof.email)}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)} · ${esc(prof.email || '')}</small>`
+    : `<b>Non collegato</b><small>Accedi per vedere le tue app</small>`;
+}
+
+// ---- Schede delle app ----
+function scheda(a, livello) {
+  const trasferita = TRASFERITE.includes(a.codice);
+  const href = trasferita ? (a.percorso || a.codice + '/') : a.url_attuale;
+  const tags = [];
+  if (!href) tags.push('<span class="tag">In sviluppo</span>');
+  else if (!trasferita) tags.push('<span class="tag tag-warn">Versione attuale</span>');
+  else tags.push('<span class="tag tag-ok">Collegata all\'archivio</span>');
+  if (livello === 'lettura') tags.push('<span class="tag">Sola lettura</span>');
+  const attr = href ? `href="${esc(href)}"${trasferita ? '' : ' target="_blank" rel="noopener"'}` : 'aria-disabled="true" tabindex="-1"';
+  return `<a class="tile" ${attr}>
+    <span class="tile-ico"><i class="ti ti-${esc(a.icona || 'apps')}" aria-hidden="true"></i></span>
+    <b>${esc(a.nome)}</b><span class="desc">${esc(a.descrizione || '')}</span>
+    <span class="etichette">${tags.join('')}</span></a>`;
+}
+function disegnaApp(apps, livelli) {
+  const vis = apps.filter(a => (livelli[a.codice] || 'modifica') !== 'nessuno');
+  $('g-leggere').innerHTML = vis.filter(a => a.gruppo !== '3d').map(a => scheda(a, livelli[a.codice])).join('');
+  $('g-3d').innerHTML = vis.filter(a => a.gruppo === '3d').map(a => scheda(a, livelli[a.codice])).join('');
+  $('g-leggere').previousElementSibling.classList.toggle('nascosto', !$('g-leggere').innerHTML);
+  $('g-3d').previousElementSibling.classList.toggle('nascosto', !$('g-3d').innerHTML);
+  $('nessuna-app').classList.toggle('nascosto', vis.length > 0);
+}
+
+async function apriHome() {
+  mostra('v-home');
+  $('nome-pagina').textContent = 'App Fusaro Impianti';
+  if (!configurato) { $('saluto').textContent = 'Le tue app'; disegnaApp(APP_ANTEPRIMA, {}); return; }
+  const nome = (prof.nome || '').replace(/^(ing|arch|geom|dott|dr|per\.? ?ind|p\.? ?i)\.?\s+/i, '').split(' ')[0];
+  $('saluto').textContent = nome ? `Ciao ${nome}` : 'Le tue app';
+  $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le app e le commesse che ti sono state assegnate.' : 'Scegli da dove partire.';
+  const { data: apps, error } = await sb.from('app_elenco').select('*').eq('attiva', true).order('ordine');
+  if (error) { avviso('err', 'Non riesco a leggere l\'elenco delle app: ' + esc(error.message)); return; }
+  const livelli = {};
+  await Promise.all(apps.map(async a => { livelli[a.codice] = await fz.livello(a.codice).catch(() => 'nessuno'); }));
+  disegnaApp(apps, livelli);
+  const neg = new URLSearchParams(location.search).get('negato');
+  if (neg) avviso('warn', `Non hai accesso all'app "${esc(neg)}".`);
+}
+
+// ---- Accesso ----
+function mostraAccesso() {
+  mostra('v-accesso');
+  $('nome-pagina').textContent = 'Accesso';
+  $('acc-registra').hidden = !fz.CONFIG.permettiRegistrazione;
+  impostaModo(false);
+}
+function impostaModo(registra) {
+  modoRegistra = registra;
+  $('acc-titolo').textContent = registra ? 'Crea account' : 'Accedi';
+  $('acc-invia').textContent = registra ? 'Crea account' : 'Entra';
+  $('campo-nome').hidden = !registra;
+  $('acc-pw').autocomplete = registra ? 'new-password' : 'current-password';
+  $('acc-registra').textContent = registra ? 'Ho già un account' : 'Crea account';
+  $('acc-msg').textContent = ''; $('acc-msg').className = 'msg';
+}
+$('acc-registra').onclick = () => impostaModo(!modoRegistra);
+function msg(el, testo, ok) { $(el).textContent = testo; $(el).className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+$('f-accesso').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('acc-email').value.trim(), pw = $('acc-pw').value, nome = $('acc-nome').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi un indirizzo e-mail valido.');
+  if (pw.length < 8) return msg('acc-msg', 'La password deve avere almeno 8 caratteri.');
+  if (modoRegistra && !nome) return msg('acc-msg', 'Scrivi nome e cognome.');
+  if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
+  $('acc-invia').disabled = true;
+  try {
+    if (modoRegistra) {
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome }, emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+      if (!data.session) { msg('acc-msg', 'Ti ho mandato un\'e-mail: apri il link per confermare l\'account, poi accedi.', true); return; }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) throw error;
+    }
+    await dopoAccesso();
+  } catch (err) {
+    msg('acc-msg', /Invalid login/i.test(err.message) ? 'E-mail o password non corrette.' : err.message);
+  } finally { $('acc-invia').disabled = false; }
+};
+$('acc-dimenticata').onclick = async () => {
+  const email = $('acc-email').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail, poi premi "Password dimenticata?".');
+  if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  msg('acc-msg', error ? error.message : 'Se l\'indirizzo è registrato, ti arriva un\'e-mail con il link per scegliere una nuova password.', !error);
+};
+
+$('f-password').onsubmit = async e => {
+  e.preventDefault();
+  const a = $('pw-nuova').value, b = $('pw-ripeti').value;
+  if (a.length < 8) return msg('pw-msg', 'Almeno 8 caratteri.');
+  if (a !== b) return msg('pw-msg', 'Le due password non coincidono.');
+  if (!sb) return msg('pw-msg', 'L\'archivio non è ancora collegato.');
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return msg('pw-msg', error.message);
+  $('f-password').reset();
+  avviso('ok', 'Password salvata.');
+  await dopoAccesso();
+};
+
+async function dopoAccesso() {
+  prof = await fz.profilo();
+  aggiornaMenu();
+  if (!prof) { avviso('err', 'Profilo non trovato. Controlla di aver eseguito lo script dell\'archivio su Supabase.'); mostraAccesso(); return; }
+  if (prof.disattivato) { avviso('err', 'Il tuo account è disattivato. Rivolgiti all\'amministratore.'); await sb.auth.signOut(); prof = null; aggiornaMenu(); mostraAccesso(); return; }
+  const torna = new URLSearchParams(location.search).get('torna');
+  if (torna && torna.startsWith('/')) { location.href = torna; return; }
+  apriHome();
+}
+
+// ---- Utenti e permessi ----
+async function apriUtenti() {
+  mostra('v-utenti');
+  $('nome-pagina').textContent = 'Utenti e permessi';
+  const [{ data: utenti, error: e1 }, { data: perm, error: e2 }, { data: apps, error: e3 }] = await Promise.all([
+    sb.from('profili').select('*').order('nome'),
+    sb.from('permessi').select('*').eq('sezione', '*'),
+    sb.from('app_elenco').select('codice,nome').order('ordine'),
+  ]);
+  const err = e1 || e2 || e3;
+  if (err) { avviso('err', esc(err.message)); return; }
+  $('lista-utenti').innerHTML = utenti.map(u => {
+    const io = u.id === prof.id;
+    const sel = (v, opts, extra) => `<select ${extra}>${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const righe = apps.map(a => {
+      const p = perm.find(x => x.utente === u.id && x.app === a.codice);
+      return `<label><span>${esc(a.nome)}</span> ${sel(p ? p.livello : '', { '': 'Come da ruolo', ...LIVELLI }, `data-perm="${u.id}|${a.codice}" aria-label="${esc(a.nome)}: livello di accesso" ${u.ruolo === 'admin' ? 'disabled' : ''}`)}</label>`;
+    }).join('');
+    return `<div class="utente">
+      <div class="utente-testa">
+        <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${esc(u.email || '')}</small></div>
+        ${sel(u.ruolo, RUOLI, `data-ruolo="${u.id}" aria-label="Ruolo di ${esc(u.nome || u.email)}" ${io ? 'disabled' : ''}`)}
+        <label class="interruttore"><input type="checkbox" data-disatt="${u.id}" ${u.disattivato ? 'checked' : ''} ${io ? 'disabled' : ''}> Disattivato</label>
+      </div>
+      ${u.ruolo === 'admin' ? '<p class="sotto" style="margin:0">L\'amministratore ha accesso a tutte le app.</p>' : `<div class="perm">${righe}</div>`}
+    </div>`;
+  }).join('');
+}
+$('lista-utenti').addEventListener('change', async e => {
+  const t = e.target; let r;
+  if (t.dataset.ruolo) r = await sb.from('profili').update({ ruolo: t.value }).eq('id', t.dataset.ruolo);
+  else if (t.dataset.disatt) r = await sb.from('profili').update({ disattivato: t.checked }).eq('id', t.dataset.disatt);
+  else if (t.dataset.perm) {
+    const [utente, app] = t.dataset.perm.split('|');
+    r = t.value ? await sb.from('permessi').upsert({ utente, app, sezione: '*', livello: t.value })
+                : await sb.from('permessi').delete().match({ utente, app, sezione: '*' });
+  } else return;
+  if (r.error) avviso('err', 'Modifica non salvata: ' + esc(r.error.message));
+  else { avviso('ok', 'Salvato.'); if (t.dataset.ruolo) apriUtenti(); }
+});
+
+// ---- Avvio ----
+(async () => {
+  if (!configurato) {
+    avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le schede aprono le versioni attuali delle app. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
+    apriHome();
+    return;
+  }
+  try {
+    sb = await client();
+    sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') mostra('v-password'); });
+    const s = await fz.sessione();
+    if (location.hash.includes('type=recovery')) { mostra('v-password'); return; }
+    if (s) await dopoAccesso(); else mostraAccesso();
+  } catch (err) {
+    avviso('err', 'Non riesco a collegarmi all\'archivio: ' + esc(err.message));
+    mostraAccesso();
+  }
+})();
+</script>
+</body>
+</html>

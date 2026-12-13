@@ -1,0 +1,604 @@
+-- =====================================================================
+--  FUSARO IMPIANTI · Archivio centrale (Supabase / PostgreSQL)
+--  Versione 1 · dicembre 2026
+--
+--  Come si usa: Supabase → SQL Editor → New query → incolla tutto → Run.
+--  Lo script si può rilanciare: non cancella dati esistenti.
+--
+--  Contenuto
+--   1. Estensioni
+--   2. Elenco delle app
+--   3. Utenti (profili) e permessi
+--   4. Tabelle comuni: impresa, soggetti, indirizzi, progettisti,
+--      commesse, articoli
+--   5. Dati delle app: progetti, credenziali, allegati
+--   6. Registro delle modifiche
+--   7. Funzioni di accesso e regole (Row Level Security)
+--   8. Archivio file (Storage)
+-- =====================================================================
+
+-- 1. ESTENSIONI ---------------------------------------------------------
+create extension if not exists pgcrypto;
+create extension if not exists pg_trgm;
+
+-- Funzione comune: aggiorna data e autore dell'ultima modifica
+create or replace function public.tocca_aggiornato()
+returns trigger language plpgsql as $$
+begin
+  new.aggiornato := now();
+  new.aggiornato_da := auth.uid();
+  return new;
+end $$;
+
+-- 2. ELENCO DELLE APP ---------------------------------------------------
+create table if not exists public.app_elenco (
+  codice      text primary key,
+  nome        text not null,
+  descrizione text,
+  icona       text,                 -- nome icona per la pagina iniziale
+  percorso    text,                 -- cartella nel sito (es. 'cavi/')
+  url_attuale text,                 -- indirizzo della versione attuale finché non è trasferita
+  gruppo      text not null default 'leggera' check (gruppo in ('leggera','3d')),
+  ordine      int  not null default 0,
+  attiva      boolean not null default true
+);
+
+insert into public.app_elenco (codice, nome, descrizione, icona, percorso, url_attuale, gruppo, ordine) values
+ ('commesse',    'Gestione documenti commesse', 'Lavori, computi, dichiarazioni, quadri CE, manutenzioni', 'folders',    'commesse/',    'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', 'leggera', 10),
+ ('fv',          'Archivio impianti FV',        'Cantieri, impianti, pratiche, credenziali, CCI',          'solar-panel','fv/',          'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', 'leggera', 20),
+ ('cavi',        'Gestione cavi',               'Pressacavi e piastre, lista cavi, quadri BT',             'plug',       'cavi/',        'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', 'leggera', 30),
+ ('pulsantiere', 'Pulsantiere domotica',        'Case e stanze, tasti, foglio cantiere, distinta',         'device-tablet','pulsantiere/','https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', 'leggera', 40),
+ ('luci',        'Progettazione luci',          'Planimetrie, punti luce, verifiche, vista 3D',            'bulb',       'luci/',        'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', '3d',      50),
+ ('fv3d',        'Fotovoltaico 3D',             'Falde, moduli, ombre e stringhe (in sviluppo)',           'cube',       'fv3d/',        null,                                                '3d',      60)
+on conflict (codice) do nothing;
+
+-- 3. UTENTI E PERMESSI --------------------------------------------------
+-- Un profilo per ogni account di Supabase Auth (creato in automatico).
+create table if not exists public.profili (
+  id           uuid primary key references auth.users(id) on delete cascade,
+  email        text,
+  nome         text,
+  ruolo        text not null default 'external'
+               check (ruolo in ('admin','editor','viewer','external')),
+  disattivato  boolean not null default false,
+  creato       timestamptz not null default now(),
+  aggiornato   timestamptz not null default now(),
+  aggiornato_da uuid
+);
+
+-- Livello per app (e in futuro per sezione: '*' = tutta l'app).
+-- Se manca la riga vale il livello del ruolo: editor = modifica,
+-- viewer = lettura, external = nessuno.
+create table if not exists public.permessi (
+  utente   uuid not null references public.profili(id) on delete cascade,
+  app      text not null references public.app_elenco(codice) on delete cascade,
+  sezione  text not null default '*',
+  livello  text not null check (livello in ('nessuno','lettura','modifica')),
+  primary key (utente, app, sezione)
+);
+
+-- Il primo account registrato diventa amministratore; i successivi
+-- nascono "esterni" senza accesso finché l'amministratore non li abilita.
+create or replace function public.nuovo_utente()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profili (id, email, nome, ruolo)
+  values (new.id, new.email,
+          coalesce(new.raw_user_meta_data->>'nome', split_part(new.email,'@',1)),
+          case when exists (select 1 from public.profili) then 'external' else 'admin' end)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists su_nuovo_utente on auth.users;
+create trigger su_nuovo_utente after insert on auth.users
+  for each row execute function public.nuovo_utente();
+
+-- 4. TABELLE COMUNI -----------------------------------------------------
+-- Impresa: una sola riga (id = 1).
+create table if not exists public.impresa (
+  id            int primary key default 1 check (id = 1),
+  ragione_sociale text,
+  forma_giuridica text,
+  piva          text,
+  cf            text,
+  via text, civico text, cap text, comune text, prov text, localita text,
+  tel text, cell text, email text, pec text, web text,
+  cciaa text, rea text,
+  logo          text,               -- percorso del logo nello Storage
+  dati          jsonb not null default '{}'::jsonb,  -- legale rappresentante, responsabile tecnico, abilitazioni…
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+insert into public.impresa (id, ragione_sociale) values (1, 'Fusaro Impianti') on conflict (id) do nothing;
+
+-- Soggetti: clienti, proprietari, amministratori, enti.
+create table if not exists public.soggetti (
+  id            uuid primary key default gen_random_uuid(),
+  tipo          text not null default 'persona_fisica'
+                check (tipo in ('persona_fisica','persona_giuridica','pa')),
+  denominazione text not null,      -- nome e cognome, o ragione sociale
+  cognome text, nome text, forma_giuridica text,
+  cf text, piva text,
+  tel text, cell text, email text, pec text,
+  via text, civico text, cap text, comune text, prov text, localita text,
+  nascita_luogo text, nascita_prov text, nascita_data date,
+  note          text,
+  dati          jsonb not null default '{}'::jsonb,
+  origine       text,               -- da quale app è stato importato
+  origine_id    text,               -- id che aveva nell'app di origine
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+create index if not exists soggetti_cf   on public.soggetti (upper(replace(cf,' ','')));
+create index if not exists soggetti_piva on public.soggetti (replace(piva,' ',''));
+create index if not exists soggetti_den  on public.soggetti using gin (lower(denominazione) gin_trgm_ops);
+
+-- Indirizzi: luoghi dei lavori, ognuno con il suo proprietario.
+create table if not exists public.indirizzi (
+  id             uuid primary key default gen_random_uuid(),
+  proprietario_id uuid references public.soggetti(id) on delete restrict,
+  etichetta      text,
+  via text, civico text, scala text, piano text, interno text,
+  cap text, comune text, prov text, localita text, regione text, cod_istat text,
+  foglio text, particella text, subalterno text, uso text,
+  pod            text,
+  potenza_disp   numeric(10,2),     -- kW
+  lat double precision, lon double precision,
+  note           text,
+  dati           jsonb not null default '{}'::jsonb,
+  origine text, origine_id text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+create index if not exists indirizzi_proprietario on public.indirizzi (proprietario_id);
+create index if not exists indirizzi_pod on public.indirizzi (pod);
+
+create table if not exists public.progettisti (
+  id        uuid primary key default gen_random_uuid(),
+  nome      text not null,
+  qualifica text, albo text, albo_prov text, albo_num text,
+  cf text, tel text, email text, note text,
+  origine text, origine_id text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+
+-- Commesse: numero automatico C + anno a 2 cifre + progressivo (C27000).
+create table if not exists public.contatori_commesse (
+  anno   int primary key,
+  ultimo int not null
+);
+
+create table if not exists public.commesse (
+  id              uuid primary key default gen_random_uuid(),
+  numero          text unique,      -- assegnato in automatico se vuoto
+  numero_origine  text,             -- numero dei periodi precedenti, se diverso
+  anno            int,
+  committente_id  uuid references public.soggetti(id) on delete restrict,
+  indirizzo_id    uuid references public.indirizzi(id) on delete restrict,
+  progettista_id  uuid references public.progettisti(id) on delete set null,
+  descrizione     text,
+  tipo_intervento text,
+  stato           text not null default 'aperta'
+                  check (stato in ('preventivo','aperta','sospesa','chiusa','annullata')),
+  data_inizio date, data_fine date,
+  note            text,
+  dati            jsonb not null default '{}'::jsonb,
+  origine text, origine_id text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+create index if not exists commesse_committente on public.commesse (committente_id);
+create index if not exists commesse_indirizzo   on public.commesse (indirizzo_id);
+
+create or replace function public.numera_commessa()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  a int; n int;
+begin
+  if new.anno is null then new.anno := extract(year from coalesce(new.data_inizio, current_date))::int; end if;
+  if new.numero is null or btrim(new.numero) = '' then
+    insert into public.contatori_commesse (anno, ultimo) values (new.anno, 0)
+      on conflict (anno) do update set ultimo = public.contatori_commesse.ultimo + 1
+      returning ultimo into n;
+    new.numero := 'C' || lpad((new.anno % 100)::text, 2, '0')
+                      || case when n < 1000 then lpad(n::text, 3, '0') else n::text end;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists commesse_numero on public.commesse;
+create trigger commesse_numero before insert on public.commesse
+  for each row execute function public.numera_commessa();
+
+-- Esterni: vedono solo le commesse assegnate.
+create table if not exists public.commesse_esterni (
+  utente      uuid not null references public.profili(id) on delete cascade,
+  commessa_id uuid not null references public.commesse(id) on delete cascade,
+  primary key (utente, commessa_id)
+);
+
+-- Articoli: catalogo materiali unico per tutte le app.
+create table if not exists public.articoli (
+  id           uuid primary key default gen_random_uuid(),
+  categoria    text not null
+               check (categoria in ('materiale','cavo','apparecchio','comando','modulo_fv','inverter','altro')),
+  marca        text,
+  codice       text,
+  descrizione  text not null,
+  unita        text not null default 'pz',
+  prezzo       numeric(12,2),       -- prezzo di listino, euro
+  prezzo_data  date,
+  attivo       boolean not null default true,
+  dati_tecnici jsonb not null default '{}'::jsonb,
+  note         text,
+  origine text, origine_id text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+create index if not exists articoli_cat    on public.articoli (categoria, marca, codice);
+create index if not exists articoli_ricerca on public.articoli using gin (lower(coalesce(codice,'') || ' ' || descrizione) gin_trgm_ops);
+
+-- 5. DATI DELLE APP ------------------------------------------------------
+-- Un progetto = un documento di un'app (impianto FV, progetto cavi,
+-- casa delle pulsantiere, progetto luci, dichiarazione, computo…).
+create table if not exists public.progetti (
+  id           uuid primary key default gen_random_uuid(),
+  app          text not null references public.app_elenco(codice),
+  tipo         text not null default 'progetto',  -- es. 'impianto', 'dico', 'computo'
+  commessa_id  uuid references public.commesse(id) on delete restrict,  -- può restare vuoto (preventivi)
+  indirizzo_id uuid references public.indirizzi(id) on delete set null,
+  nome         text not null default '',
+  dati         jsonb not null default '{}'::jsonb,
+  archiviato   boolean not null default false,
+  versione     int not null default 1,            -- per accorgersi di modifiche contemporanee
+  origine text, origine_id text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+create index if not exists progetti_app      on public.progetti (app, tipo);
+create index if not exists progetti_commessa on public.progetti (commessa_id);
+
+create or replace function public.incrementa_versione()
+returns trigger language plpgsql as $$
+begin new.versione := old.versione + 1; return new; end $$;
+
+drop trigger if exists progetti_versione on public.progetti;
+create trigger progetti_versione before update on public.progetti
+  for each row execute function public.incrementa_versione();
+
+-- Credenziali dei portali (GSE, distributori…): solo amministratori.
+-- Da fare prima di caricarle: cifrare il campo segreto (Supabase Vault).
+create table if not exists public.credenziali (
+  id           uuid primary key default gen_random_uuid(),
+  commessa_id  uuid references public.commesse(id) on delete cascade,
+  progetto_id  uuid references public.progetti(id) on delete cascade,
+  portale      text not null,
+  utente_portale text,
+  segreto      text,
+  note         text,
+  creato        timestamptz not null default now(),
+  creato_da     uuid default auth.uid(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid
+);
+
+-- Allegati: file nello Storage, collegati a commessa e/o progetto.
+create table if not exists public.allegati (
+  id          uuid primary key default gen_random_uuid(),
+  app         text references public.app_elenco(codice),
+  commessa_id uuid references public.commesse(id) on delete cascade,
+  progetto_id uuid references public.progetti(id) on delete cascade,
+  tipo        text,
+  nome_file   text not null,
+  percorso    text not null,          -- percorso nel bucket 'allegati'
+  dimensione  bigint,
+  creato      timestamptz not null default now(),
+  creato_da   uuid default auth.uid()
+);
+
+-- Trigger "ultima modifica"
+do $$
+declare t text;
+begin
+  foreach t in array array['profili','impresa','soggetti','indirizzi','progettisti','commesse','articoli','progetti','credenziali']
+  loop
+    execute format('drop trigger if exists %I_aggiornato on public.%I', t, t);
+    execute format('create trigger %I_aggiornato before update on public.%I for each row execute function public.tocca_aggiornato()', t, t);
+  end loop;
+end $$;
+
+-- 6. REGISTRO DELLE MODIFICHE -------------------------------------------
+create table if not exists public.registro (
+  id        bigint generated always as identity primary key,
+  quando    timestamptz not null default now(),
+  utente    uuid,
+  tabella   text not null,
+  azione    text not null,            -- INSERT / UPDATE / DELETE
+  record_id uuid,
+  app       text,
+  dettagli  jsonb
+);
+create index if not exists registro_quando on public.registro (quando desc);
+
+create or replace function public.registra()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  r := to_jsonb(coalesce(new, old));
+  insert into public.registro (utente, tabella, azione, record_id, app, dettagli)
+  values (auth.uid(), tg_table_name, tg_op, (r->>'id')::uuid, r->>'app',
+          case when tg_op = 'UPDATE' then jsonb_build_object('versione', r->'versione')
+               when tg_op = 'DELETE' then r
+               else null end);
+  return coalesce(new, old);
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['soggetti','indirizzi','progettisti','commesse','articoli','progetti','credenziali','allegati']
+  loop
+    execute format('drop trigger if exists %I_registro on public.%I', t, t);
+    execute format('create trigger %I_registro after insert or update or delete on public.%I for each row execute function public.registra()', t, t);
+  end loop;
+end $$;
+
+-- 7. FUNZIONI DI ACCESSO E REGOLE ---------------------------------------
+create or replace function public.mio_ruolo()
+returns text language sql stable security definer set search_path = public as $$
+  select ruolo from public.profili where id = auth.uid() and not disattivato
+$$;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.mio_ruolo() = 'admin', false)
+$$;
+
+-- Interni = admin, editor, viewer attivi (vedono tutto l'archivio comune)
+create or replace function public.is_interno()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.mio_ruolo() in ('admin','editor','viewer'), false)
+$$;
+
+-- Livello dell'utente su un'app: 'nessuno' | 'lettura' | 'modifica'
+create or replace function public.livello_app(p_app text)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare r text; l text;
+begin
+  r := public.mio_ruolo();
+  if r is null then return 'nessuno'; end if;
+  if r = 'admin' then return 'modifica'; end if;
+  select livello into l from public.permessi
+   where utente = auth.uid() and app = p_app and sezione = '*';
+  if l is null then
+    l := case r when 'editor' then 'modifica' when 'viewer' then 'lettura' else 'nessuno' end;
+  end if;
+  if r = 'viewer' and l = 'modifica' then l := 'lettura'; end if;  -- il visualizzatore non modifica mai
+  return l;
+end $$;
+
+-- Può modificare l'archivio comune: admin, o editor con almeno un'app in modifica
+create or replace function public.puo_scrivere_comuni()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin()
+      or (public.mio_ruolo() = 'editor'
+          and exists (select 1 from public.app_elenco a where public.livello_app(a.codice) = 'modifica'))
+$$;
+
+-- Converte un testo in uuid senza errori (null se non è un uuid)
+create or replace function public.uuid_o_null(t text)
+returns uuid language sql immutable as $$
+  select case when t ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then t::uuid end
+$$;
+
+create or replace function public.esterno_vede_commessa(p_commessa uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.commesse_esterni
+                  where utente = auth.uid() and commessa_id = p_commessa)
+$$;
+
+-- Registro dei permessi (la tabella non ha colonna id uuid)
+create or replace function public.registra_permessi()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.registro (utente, tabella, azione, record_id, app, dettagli)
+  values (auth.uid(), 'permessi', tg_op, coalesce(new.utente, old.utente), coalesce(new.app, old.app),
+          to_jsonb(coalesce(new, old)));
+  return coalesce(new, old);
+end $$;
+
+drop trigger if exists permessi_registro on public.permessi;
+create trigger permessi_registro after insert or update or delete on public.permessi
+  for each row execute function public.registra_permessi();
+
+-- Controllo doppioni: soggetti con lo stesso CF o P.IVA, o nome simile.
+-- Usata dalle app prima di salvare un nuovo soggetto e durante l'importazione.
+create or replace function public.soggetti_simili(
+  p_denominazione text, p_cf text default null, p_piva text default null, p_escludi uuid default null)
+returns table (id uuid, denominazione text, cf text, piva text, comune text, motivo text, somiglianza real)
+language sql stable set search_path = public as $$
+  select s.id, s.denominazione, s.cf, s.piva, s.comune,
+         case
+           when nullif(upper(replace(p_cf,' ','')),'') is not null
+                and upper(replace(s.cf,' ','')) = upper(replace(p_cf,' ','')) then 'stesso codice fiscale'
+           when nullif(replace(p_piva,' ',''),'') is not null
+                and replace(s.piva,' ','') = replace(p_piva,' ','') then 'stessa partita IVA'
+           else 'nome simile'
+         end,
+         similarity(lower(s.denominazione), lower(coalesce(p_denominazione,'')))
+    from public.soggetti s
+   where (p_escludi is null or s.id <> p_escludi)
+     and (  (nullif(upper(replace(p_cf,' ','')),'') is not null and upper(replace(s.cf,' ','')) = upper(replace(p_cf,' ','')))
+         or (nullif(replace(p_piva,' ',''),'') is not null and replace(s.piva,' ','') = replace(p_piva,' ',''))
+         or similarity(lower(s.denominazione), lower(coalesce(p_denominazione,''))) >= 0.5 )
+   order by 7 desc
+   limit 10
+$$;
+
+-- Attivo le regole su tutte le tabelle
+alter table public.app_elenco         enable row level security;
+alter table public.profili            enable row level security;
+alter table public.permessi           enable row level security;
+alter table public.impresa            enable row level security;
+alter table public.soggetti           enable row level security;
+alter table public.indirizzi          enable row level security;
+alter table public.progettisti        enable row level security;
+alter table public.contatori_commesse enable row level security;
+alter table public.commesse           enable row level security;
+alter table public.commesse_esterni   enable row level security;
+alter table public.articoli           enable row level security;
+alter table public.progetti           enable row level security;
+alter table public.credenziali        enable row level security;
+alter table public.allegati           enable row level security;
+alter table public.registro           enable row level security;
+
+-- Tolgo le regole precedenti (lo script si può rilanciare)
+do $$
+declare p record;
+begin
+  for p in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy if exists %I on public.%I', p.policyname, p.tablename);
+  end loop;
+end $$;
+
+-- App
+create policy app_leggi   on public.app_elenco for select to authenticated using (public.mio_ruolo() is not null);
+create policy app_admin   on public.app_elenco for all    to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Profili: ognuno vede il proprio; gli interni vedono i nomi dei colleghi; solo l'admin modifica
+create policy profili_leggi on public.profili for select to authenticated
+  using (id = auth.uid() or public.is_interno());
+create policy profili_admin on public.profili for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy profili_admin_canc on public.profili for delete to authenticated
+  using (public.is_admin() and id <> auth.uid());
+
+-- Permessi
+create policy permessi_leggi on public.permessi for select to authenticated
+  using (utente = auth.uid() or public.is_admin());
+create policy permessi_admin on public.permessi for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Impresa: la leggono tutti gli utenti attivi, la modifica l'admin
+create policy impresa_leggi on public.impresa for select to authenticated using (public.mio_ruolo() is not null);
+create policy impresa_admin on public.impresa for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Soggetti, indirizzi, progettisti, articoli: interni leggono, chi può scrivere scrive, admin cancella.
+-- Gli esterni vedono solo ciò che riguarda le loro commesse.
+create policy soggetti_leggi on public.soggetti for select to authenticated using (
+  public.is_interno() or exists (
+    select 1 from public.commesse c
+     where public.esterno_vede_commessa(c.id)
+       and (c.committente_id = soggetti.id
+            or exists (select 1 from public.indirizzi i where i.id = c.indirizzo_id and i.proprietario_id = soggetti.id))));
+create policy soggetti_nuovo on public.soggetti for insert to authenticated with check (public.puo_scrivere_comuni());
+create policy soggetti_mod   on public.soggetti for update to authenticated using (public.puo_scrivere_comuni()) with check (public.puo_scrivere_comuni());
+create policy soggetti_canc  on public.soggetti for delete to authenticated using (public.is_admin());
+
+create policy indirizzi_leggi on public.indirizzi for select to authenticated using (
+  public.is_interno() or exists (
+    select 1 from public.commesse c where c.indirizzo_id = indirizzi.id and public.esterno_vede_commessa(c.id)));
+create policy indirizzi_nuovo on public.indirizzi for insert to authenticated with check (public.puo_scrivere_comuni());
+create policy indirizzi_mod   on public.indirizzi for update to authenticated using (public.puo_scrivere_comuni()) with check (public.puo_scrivere_comuni());
+create policy indirizzi_canc  on public.indirizzi for delete to authenticated using (public.is_admin());
+
+create policy progettisti_leggi on public.progettisti for select to authenticated using (
+  public.is_interno() or exists (
+    select 1 from public.commesse c where c.progettista_id = progettisti.id and public.esterno_vede_commessa(c.id)));
+create policy progettisti_nuovo on public.progettisti for insert to authenticated with check (public.puo_scrivere_comuni());
+create policy progettisti_mod   on public.progettisti for update to authenticated using (public.puo_scrivere_comuni()) with check (public.puo_scrivere_comuni());
+create policy progettisti_canc  on public.progettisti for delete to authenticated using (public.is_admin());
+
+create policy commesse_leggi on public.commesse for select to authenticated
+  using (public.is_interno() or public.esterno_vede_commessa(id));
+create policy commesse_nuovo on public.commesse for insert to authenticated with check (public.puo_scrivere_comuni());
+create policy commesse_mod   on public.commesse for update to authenticated using (public.puo_scrivere_comuni()) with check (public.puo_scrivere_comuni());
+create policy commesse_canc  on public.commesse for delete to authenticated using (public.is_admin());
+
+create policy esterni_leggi on public.commesse_esterni for select to authenticated using (utente = auth.uid() or public.is_admin());
+create policy esterni_admin on public.commesse_esterni for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy articoli_leggi on public.articoli for select to authenticated using (public.is_interno());
+create policy articoli_nuovo on public.articoli for insert to authenticated with check (public.puo_scrivere_comuni());
+create policy articoli_mod   on public.articoli for update to authenticated using (public.puo_scrivere_comuni()) with check (public.puo_scrivere_comuni());
+create policy articoli_canc  on public.articoli for delete to authenticated using (public.is_admin());
+
+-- Progetti: dipendono dal livello sull'app; gli esterni solo sulle loro commesse
+create policy progetti_leggi on public.progetti for select to authenticated using (
+  public.livello_app(app) <> 'nessuno'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))));
+create policy progetti_nuovo on public.progetti for insert to authenticated with check (
+  public.livello_app(app) = 'modifica'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))));
+create policy progetti_mod on public.progetti for update to authenticated using (
+  public.livello_app(app) = 'modifica'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))))
+  with check (
+  public.livello_app(app) = 'modifica'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))));
+create policy progetti_canc on public.progetti for delete to authenticated using (
+  public.is_admin() or (public.livello_app(app) = 'modifica' and creato_da = auth.uid() and public.is_interno()));
+
+-- Credenziali: solo amministratori
+create policy credenziali_admin on public.credenziali for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Allegati: come i progetti dell'app
+create policy allegati_leggi on public.allegati for select to authenticated using (
+  public.livello_app(coalesce(app,'commesse')) <> 'nessuno'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))));
+create policy allegati_nuovo on public.allegati for insert to authenticated with check (
+  public.livello_app(coalesce(app,'commesse')) = 'modifica'
+  and (public.is_interno() or (commessa_id is not null and public.esterno_vede_commessa(commessa_id))));
+create policy allegati_canc on public.allegati for delete to authenticated using (
+  public.is_admin() or (creato_da = auth.uid() and public.livello_app(coalesce(app,'commesse')) = 'modifica'));
+
+-- Registro: lo legge solo l'admin; si scrive solo dai trigger
+create policy registro_admin on public.registro for select to authenticated using (public.is_admin());
+
+-- Nessuna regola su contatori_commesse: li tocca solo il trigger.
+
+-- Permessi di base: nessun accesso senza login
+revoke all on all tables in schema public from anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage on all sequences in schema public to authenticated;
+grant execute on function public.soggetti_simili(text,text,text,uuid) to authenticated;
+grant execute on function public.livello_app(text) to authenticated;
+grant execute on function public.mio_ruolo() to authenticated;
+
+-- 8. ARCHIVIO FILE (STORAGE) --------------------------------------------
+-- Bucket privato 'allegati'. I file si organizzano per commessa:
+--   allegati/<id commessa>/<app>/<nome file>
+insert into storage.buckets (id, name, public) values ('allegati', 'allegati', false)
+on conflict (id) do nothing;
+
+drop policy if exists allegati_file_leggi on storage.objects;
+drop policy if exists allegati_file_carica on storage.objects;
+drop policy if exists allegati_file_canc on storage.objects;
+
+create policy allegati_file_leggi on storage.objects for select to authenticated using (
+  bucket_id = 'allegati' and (public.is_interno()
+    or public.esterno_vede_commessa(public.uuid_o_null(split_part(name,'/',1)))));
+create policy allegati_file_carica on storage.objects for insert to authenticated with check (
+  bucket_id = 'allegati' and (public.puo_scrivere_comuni()
+    or public.esterno_vede_commessa(public.uuid_o_null(split_part(name,'/',1)))));
+create policy allegati_file_canc on storage.objects for delete to authenticated using (
+  bucket_id = 'allegati' and public.is_admin());
+
+-- Fine. Primo passo dopo lo script: registrati dalla pagina iniziale
+-- delle app; il primo account diventa amministratore.
