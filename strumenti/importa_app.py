@@ -26,6 +26,13 @@ def ritocchi(codice, html):
         k = html.count(o)
         if k: html = html.replace(o, n); fatti.append(f'palette Ottanio e Sabbia ({k})')
     if not fatti: sys.exit(f'{codice}: elenco palette non trovato, ritocco non applicato')
+    if codice == 'pulsantiere':
+        # Errore dell'originale: la finestra Backup usava "cavi" e "matrici" (copiati da Gestione cavi),
+        # che qui non esistono, e la pagina diventava bianca. Ora mostra il numero di comandi in archivio.
+        o = 'l\'archivio cavi (",cavi.length,") e le matrici (",matrici.length,")'
+        n = 'l\'archivio comandi (",(cat&&cat.length)||0,")'
+        if o not in html: sys.exit('pulsantiere: testo della finestra Backup non trovato')
+        html = html.replace(o, n); fatti.append('correzione finestra Backup (pagina bianca)')
     return html, fatti
 
 INIZIO, FINE = '<!-- FUSARO-PONTE (inizio) -->', '<!-- FUSARO-PONTE (fine) -->'
