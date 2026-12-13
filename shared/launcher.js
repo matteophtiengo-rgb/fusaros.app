@@ -268,6 +268,21 @@ $('gruppi').addEventListener('click', e => {
   e.preventDefault(); apriScheda(z);
 });
 
+// Comandi arrivati da un'app dentro una scheda (account, password, uscita, duplica)
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.fz !== 'azione') return;
+  const a = e.data.azione;
+  if (a === 'utenti') { mostraScheda('home'); location.hash = '#/s/utenti'; }
+  else if (a === 'profilo') { mostraScheda('home'); $('m-nome').click(); }
+  else if (a === 'password') { mostraScheda('home'); $('m-password').click(); }
+  else if (a === 'esci') { $('m-esci').click(); }
+  else if (a === 'duplica') {
+    const x = schede.find(y => y.id === attiva); if (!x) return;
+    const c = { ...x, id: 's' + Date.now().toString(36), codice: x.codice + '#' + Date.now().toString(36) };
+    schede.push(c); mostraScheda(c.id);
+  }
+});
+
 // ---------------- Sezioni ----------------
 async function apriSezione(codice) {
   const z = sezioni.find(x => x.codice === codice);
@@ -282,6 +297,7 @@ async function apriSezione(codice) {
   const ctx = { sb, profilo: prof, livello: z.livello, solaLettura: z.livello !== 'modifica', sezione: z, avviso, esc, fz };
   try {
     if (z.modulo === 'interno:utenti') return await sezioneUtenti(corpo);
+    if (z.modulo === 'interno:backup') return sezioneBackup(corpo);
     const mod = await precarica(z.modulo);
     corpo.innerHTML = '';
     await mod.monta(corpo, ctx);
@@ -292,6 +308,8 @@ async function apriSezione(codice) {
 
 function instrada() {
   avviso('', '');
+  const az = location.hash.match(/^#\/(profilo|password|esci)$/);
+  if (az && prof) { history.replaceState(null, '', location.pathname); apriHome(); return $({ profilo: 'm-nome', password: 'm-password', esci: 'm-esci' }[az[1]]).click(); }
   const m = location.hash.match(/^#\/s\/([a-z0-9_]+)/);
   if (m && (prof || !configurato)) apriSezione(m[1]); else apriHome();
 }
@@ -432,6 +450,21 @@ async function sezioneUtenti(corpo) {
     if (r.error) avviso('err', 'Modifica non salvata: ' + esc(r.error.message));
     else { avviso('ok', 'Salvato.'); if (t.dataset.ruolo) sezioneUtenti(corpo); }
   });
+}
+
+// ---------------- Backup e ripristino (una voce per ogni app) ----------------
+function sezioneBackup(corpo) {
+  const APPS = [['commesse', 'Gestione documenti commesse', 'folders', 'Backup e ripristino'], ['fv', 'Archivio impianti FV', 'solar-panel', 'Backup'],
+    ['cavi', 'Gestione cavi', 'plug', 'Backup'], ['pulsantiere', 'Pulsantiere domotica', 'device-tablet', 'Backup'], ['luci', 'Progettazione luci', 'bulb', 'Backup']];
+  corpo.innerHTML = `<p class="sotto">Ogni app ha il suo backup: scarica un file con tutti i suoi dati o ripristina un file salvato prima.
+    L'archivio centrale ha in più le copie automatiche giornaliere di Supabase.</p>
+    <div class="lista">${APPS.map(([k, n, i, l]) => `<button class="riga" data-bk="${k}" data-lab="${esc(l)}" data-nome="${esc(n)}" data-ico="${i}">
+      <span class="riga-ico"><i class="ti ti-${i}" aria-hidden="true"></i></span><span class="riga-testo"><b>${esc(n)}</b><small>Apri ${esc(l)}</small></span>
+      <i class="ti ti-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>`;
+  corpo.querySelector('.lista').onclick = e => {
+    const b = e.target.closest('[data-bk]'); if (!b) return;
+    apriScheda({ codice: 'backup-' + b.dataset.bk, nome: 'Backup · ' + b.dataset.nome.split(' ').pop(), icona: b.dataset.ico, pagina: `app/${b.dataset.bk}/?apri=${b.dataset.lab}` });
+  };
 }
 
 // ---------------- Avvio ----------------

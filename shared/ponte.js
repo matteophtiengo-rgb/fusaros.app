@@ -128,21 +128,49 @@
       if (fatto) return;
       const el = [...document.querySelectorAll('button, a, [role=button], [data-view], [data-go]')].find(e =>
         !e.closest('#fz-barra-launcher') && e.offsetParent !== null &&
-        (e.innerText || '').split('\n').some(r => norm(r) === cerca));
+        (e.innerText || '').split('\n').some(r => { const x = norm(r); return x === cerca || x.replace(/\s*(beta|nuovo|new)$/, '') === cerca; }));
       if (el) { fatto = true; obs.disconnect(); setTimeout(() => el.click(), 50);
         history.replaceState(null, '', location.pathname); }
     };
     const obs = new MutationObserver(prova);
     document.addEventListener('DOMContentLoaded', () => { obs.observe(document.body, { childList: true, subtree: true }); prova(); });
     // Se l'app riapre l'ultima schermata usata invece della Home, torno prima alla sua Home
-    let homeFatta = false;
+    // Se è una voce del menu utente (es. "Backup e ripristino"), apro il menu
+    let homeFatta = false, menuFatto = false;
     const versoHome = setInterval(() => {
       if (fatto) return clearInterval(versoHome);
       const h = document.querySelector('[aria-label="Vai alla Home"]');
-      if (h && !homeFatta && h.offsetParent !== null) { homeFatta = true; h.click(); setTimeout(prova, 300); }
+      if (h && !homeFatta && h.offsetParent !== null) { homeFatta = true; h.click(); setTimeout(prova, 300); return; }
+      homeFatta = true;
+      if ((homeFatta || !h) && !menuFatto && ident) {
+        const m = [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && !b.closest('#fz-barra-launcher') &&
+          norm(b.innerText).split(' ')[0] === norm(ident.id));
+        if (m) { menuFatto = true; m.click(); setTimeout(prova, 300); }
+      }
     }, 2500);
     setTimeout(() => { obs.disconnect(); clearInterval(versoHome); }, 20000);
   }
+
+  // ---------- Comandi che ora stanno nella pagina iniziale ----------
+  // Account, utenti, password, uscita e schede si gestiscono una volta sola per tutte le app.
+  const SPOSTATI = [
+    [/^(account e utenti|il mio account|utenti)$/, () => ident && ident.ruolo === 'admin' ? 'utenti' : 'profilo'],
+    [/^(imposta|cambia) (la )?password$/, () => 'password'],
+    [/^(esci|disconnetti|esci dall'account)$/, () => 'esci'],
+    [/^duplica questa scheda$/, () => 'duplica'],
+  ];
+  document.addEventListener('click', e => {
+    if (!configurato) return;
+    const el = e.target.closest && e.target.closest('button, a, [role=menuitem], [role=button]');
+    if (!el || el.closest('#fz-barra-launcher')) return;
+    const t = String(el.innerText || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const r = SPOSTATI.find(([re]) => re.test(t));
+    if (!r) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const azione = r[1]();
+    if (window.top !== window) window.top.postMessage({ fz: 'azione', azione, app: APP, url: location.pathname }, location.origin);
+    else location.href = BASE + (azione === 'utenti' ? '#/s/utenti' : '#/' + azione);
+  }, true);
 
   // Senza archivio collegato le app lavorano come prima in modalità locale.
   if (!configurato || !APP) return;

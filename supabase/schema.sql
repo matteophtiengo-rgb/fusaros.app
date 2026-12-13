@@ -72,58 +72,68 @@ create table if not exists public.sezioni (
   attiva        boolean not null default true
 );
 
-insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizione, icona, ordine, url_attuale, modulo, ruolo_minimo) values
- ('commesse',     'commesse',    'Commesse e archivi', 10, 'Commesse',            'Lavori, cantieri, progetti e case in un elenco unico', 'folders',        10, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('soggetti',     'archivio',    'Commesse e archivi', 10, 'Clienti e proprietari','Soggetti, con controllo dei doppioni',               'address-book',   20, null, 'sezioni/soggetti.js', null),
- ('articoli',     'archivio',    'Commesse e archivi', 10, 'Articoli',            'Catalogo unico: materiali, cavi, apparecchi, comandi, moduli', 'package', 30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('computi',      'commesse',    'Documenti',          20, 'Computi',             'Computi metrici e preventivi',                        'calculator',     10, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('dichiarazioni','commesse',    'Documenti',          20, 'Dichiarazioni',       'Dichiarazioni di conformità DM 37/08',                'file-certificate',20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('manutenzioni', 'commesse',    'Documenti',          20, 'Manutenzioni',        'Registri e interventi di manutenzione',               'shield-check',   30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('manuali',      'commesse',    'Documenti',          20, 'Manuali d''uso',      'Manuali per impianti elettrici e fotovoltaici',       'book',           40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('cabine',       'commesse',    'Documenti',          20, 'Cabine MT',           'Documentazione delle cabine di media tensione',       'bolt',           50, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
- ('impianti_fv',  'fv',          'Fotovoltaico',       30, 'Impianti FV',         'Impianti, pratiche e iter di connessione',            'solar-panel',    10, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
- ('fv_tecnici',   'fv',          'Fotovoltaico',       30, 'Dati tecnici',        'Moduli, inverter, accumuli, stringhe',                'sun',            20, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
- ('fv_fiscali',   'fv',          'Fotovoltaico',       30, 'Dati fiscali',        'Titolari, regime, dati per GSE',                      'receipt',        30, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
- ('credenziali',  'fv',          'Fotovoltaico',       30, 'Credenziali',         'Accessi ai portali (solo amministratori)',            'key',            40, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, 'admin'),
- ('cci',          'fv',          'Fotovoltaico',       30, 'CCI',                 'Controllori centrali d''impianto',                    'cpu',            50, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
- ('quadri',       'cavi',        'Quadri e cavi',      40, 'Quadri',              'Quadri CE, quadri BT e schema quadro',                'layout-grid',    10, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
- ('pressacavi',   'cavi',        'Quadri e cavi',      40, 'Pressacavi e piastre','Scelta pressacavi e forature delle piastre',          'box',            20, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
- ('lista_cavi',   'cavi',        'Quadri e cavi',      40, 'Lista cavi',          'Elenco cavi con partenze, arrivi e metri',            'plug',           30, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
- ('cavo_singolo', 'cavi',        'Quadri e cavi',      40, 'Cavo singolo',        'Calcolo rapido di una linea',                         'calculator',     40, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
- ('riempimento',  'cavi',        'Quadri e cavi',      40, 'Riempimento tubi e canali','Verifica del riempimento',                       'ruler-2',        50, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
- ('pulsantiere',  'pulsantiere', 'Domotica',           50, 'Pulsantiere',         'Case, tasti, foglio di cantiere e distinta',          'device-tablet',  10, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null),
- ('luci',         'luci',        'Progettazione 3D',   60, 'Progettazione luci',  'Planimetrie, punti luce, verifiche, vista 3D',        'bulb',           10, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null),
- ('fv3d',         'fv3d',        'Progettazione 3D',   60, 'Fotovoltaico 3D',     'Falde, moduli, ombre e stringhe (in sviluppo)',       'cube',           20, null, null, null),
- ('utenti',       'archivio',    'Amministrazione',    90, 'Utenti e permessi',   'Ruoli e accesso alle sezioni',                        'users',          10, null, 'interno:utenti', 'admin'),
- ('impresa',      'archivio',    'Amministrazione',    90, 'La mia impresa',      'Dati di Fusaro Impianti per i documenti',             'building',       20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin')
-on conflict (codice) do nothing;
-
 -- Se la tabella esisteva già (script rilanciato), aggiungo la colonna
 alter table public.sezioni add column if not exists pagina text;
 
--- Le tessere aprono le app trasferite nel sito, direttamente sulla sezione giusta
-update public.sezioni s set pagina = v.pagina from (values
- ('commesse',     'app/commesse/?apri=Lavori'),
- ('articoli',     'app/commesse/?apri=Listino materiale'),
- ('computi',      'app/commesse/?apri=Computi'),
- ('dichiarazioni','app/commesse/?apri=Dichiarazioni'),
- ('manutenzioni', 'app/commesse/?apri=Manutenzioni'),
- ('manuali',      'app/commesse/?apri=Manuali d''uso'),
- ('cabine',       'app/commesse/?apri=Cabine MT'),
- ('impresa',      'app/commesse/?apri=La mia impresa'),
- ('impianti_fv',  'app/fv/?apri=Impianti'),
- ('fv_tecnici',   'app/fv/?apri=Dati tecnici impianti'),
- ('fv_fiscali',   'app/fv/?apri=Dati fiscali impianti'),
- ('credenziali',  'app/fv/?apri=Credenziali'),
- ('cci',          'app/fv/?apri=CCI'),
- ('quadri',       'app/cavi/?apri=Quadri BT'),
- ('pressacavi',   'app/cavi/?apri=Pressacavi e piastre'),
- ('lista_cavi',   'app/cavi/?apri=Lista cavi'),
- ('cavo_singolo', 'app/cavi/?apri=Cavo singolo'),
- ('riempimento',  'app/cavi/?apri=Riempimento tubi e canali'),
- ('pulsantiere',  'app/pulsantiere/'),
- ('luci',         'app/luci/')
-) as v(codice, pagina) where s.codice = v.codice and s.pagina is null;
+insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizione, icona, ordine, url_attuale, modulo, ruolo_minimo, pagina) values
+ ('commesse', 'commesse', 'Commesse e documenti', 10, 'Lavori', 'Documenti raggruppati per numero di lavoro', 'folders', 10, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Lavori'),
+ ('computi', 'commesse', 'Commesse e documenti', 10, 'Computi', 'Computi metrici, analisi costi, varianti e revisioni', 'calculator', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Computi'),
+ ('dichiarazioni', 'commesse', 'Commesse e documenti', 10, 'Dichiarazioni', 'DiCo secondo l''Allegato I del D.M. 37/08', 'file-certificate', 30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Dichiarazioni'),
+ ('quadri_ce', 'commesse', 'Commesse e documenti', 10, 'Quadri CE', 'Dichiarazione UE e verbale di collaudo', 'layout-grid', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Quadri CE'),
+ ('manutenzioni', 'commesse', 'Commesse e documenti', 10, 'Manutenzioni', 'Piani e scadenzario', 'shield-check', 50, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Manutenzioni'),
+ ('manuali', 'commesse', 'Commesse e documenti', 10, 'Manuali d''uso', 'Libretti d''uso per impianto', 'book', 60, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Manuali d''uso'),
+ ('cabine', 'commesse', 'Commesse e documenti', 10, 'Cabine MT', 'Schede di manutenzione CEI 78-17', 'bolt', 70, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Cabine MT'),
+ ('cantieri_fv', 'fv', 'Fotovoltaico', 20, 'Cantieri FV', 'Cartelle per numero di cantiere e checklist', 'folder', 10, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Cantieri'),
+ ('impianti_fv', 'fv', 'Fotovoltaico', 20, 'Impianti FV', 'Elenco, stato e pratiche di ogni impianto', 'solar-panel', 20, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Impianti'),
+ ('fv_tecnici', 'fv', 'Fotovoltaico', 20, 'Dati tecnici', 'Moduli, inverter, accumuli, autotest e protezioni', 'sun', 30, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Dati tecnici impianti'),
+ ('fv_fiscali', 'fv', 'Fotovoltaico', 20, 'Dati fiscali', 'Titolare, proprietà, ubicazione, POD e dati GSE', 'receipt', 40, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Dati fiscali impianti'),
+ ('credenziali', 'fv', 'Fotovoltaico', 20, 'Credenziali', 'Inverter (utente e installatore) e altre credenziali', 'key', 50, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, 'admin', 'app/fv/?apri=Credenziali'),
+ ('manuali_fv', 'fv', 'Fotovoltaico', 20, 'Manuali FV', 'Guide dell''app FusionSolar, per impianto', 'book-2', 60, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Manuali'),
+ ('cci', 'fv', 'Fotovoltaico', 20, 'CCI', 'Controllore centrale d''impianto: obbligo, dati e verifiche', 'cpu', 70, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=CCI'),
+ ('progetti_cavi', 'cavi', 'Quadri e cavi', 30, 'Progetti cavi', 'Ordini, quadri, colonne ed elenco cavi', 'list-details', 10, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Progetti'),
+ ('pressacavi', 'cavi', 'Quadri e cavi', 30, 'Pressacavi e piastre', 'Soluzione, fori, layout, piastre e magazzino', 'box', 20, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Pressacavi e piastre'),
+ ('lista_cavi', 'cavi', 'Quadri e cavi', 30, 'Lista cavi', 'Tracciato dei cavi del progetto', 'plug', 30, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Lista cavi'),
+ ('quadri', 'cavi', 'Quadri e cavi', 30, 'Quadri BT', 'Interruttori, cavi, Δu e Icc', 'bolt', 40, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Quadri BT'),
+ ('schema_quadro', 'cavi', 'Quadri e cavi', 30, 'Schema quadro', 'Linee, unifilare, distinta e targhette', 'schema', 50, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Schema quadro'),
+ ('cavo_singolo', 'cavi', 'Quadri e cavi', 30, 'Cavo singolo', 'Pressacavo e piastra per un solo cavo', 'calculator', 60, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Cavo singolo'),
+ ('riempimento', 'cavi', 'Quadri e cavi', 30, 'Riempimento tubi e canali', 'TAZ, FMP, CTA e canaline metalliche', 'ruler-2', 70, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Riempimento tubi e canali'),
+ ('pulsantiere', 'pulsantiere', 'Domotica', 40, 'Case e pulsantiere', 'Zone, stanze e composizione delle placche', 'device-tablet', 10, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null, 'app/pulsantiere/?apri=Case e pulsantiere'),
+ ('elenco_tasti', 'pulsantiere', 'Domotica', 40, 'Elenco tasti', 'Funzione, tipo e carico di ogni tasto', 'list', 20, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null, 'app/pulsantiere/?apri=Elenco tasti'),
+ ('foglio_cantiere', 'pulsantiere', 'Domotica', 40, 'Foglio di cantiere', 'Griglia da stampare per l''installatore', 'file-text', 30, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null, 'app/pulsantiere/?apri=Foglio di cantiere'),
+ ('distinta_domotica', 'pulsantiere', 'Domotica', 40, 'Distinta materiali', 'Codici con quantità e importi', 'packages', 40, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null, 'app/pulsantiere/?apri=Materiali'),
+ ('luci', 'luci', 'Progettazione 3D', 50, 'Progetti luci', 'Elenco, dati e pianta di ogni progetto', 'bulb', 10, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Progetti luci'),
+ ('planimetria', 'luci', 'Progettazione 3D', 50, 'Planimetria', 'Ambienti, apparecchi e lux sulla pianta', 'map', 20, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Planimetria'),
+ ('vista_3d', 'luci', 'Progettazione 3D', 50, 'Vista 3D', 'Grezzo, rendering, sole e luce esterna', 'cube', 30, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Vista 3D'),
+ ('punti_luce', 'luci', 'Progettazione 3D', 50, 'Punti luce', 'Tabella degli apparecchi', 'table', 40, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Punti luce'),
+ ('producibilita', 'luci', 'Progettazione 3D', 50, 'Producibilità FV', 'Producibilità mese per mese', 'chart-bar', 50, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Fotovoltaico'),
+ ('riepilogo_luci', 'luci', 'Progettazione 3D', 50, 'Riepilogo luci', 'Potenze, lux ed esportazioni', 'report', 60, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Riepilogo'),
+ ('fv3d', 'fv3d', 'Progettazione 3D', 50, 'Fotovoltaico 3D', 'Falde, moduli, ombre e stringhe (in sviluppo)', 'cube-plus', 70, null, null, null, null),
+ ('soggetti', 'archivio', 'Archivi', 60, 'Clienti e proprietari', 'Archivio comune, con controllo dei doppioni', 'address-book', 10, null, 'sezioni/soggetti.js', null, null),
+ ('listino', 'commesse', 'Archivi', 60, 'Listino materiale', 'Prezzi e analisi per i computi', 'tag', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Listino materiale'),
+ ('clienti_commesse', 'commesse', 'Archivi', 60, 'Clienti e indirizzi (Commesse)', 'Archivio clienti usato da Commesse', 'users', 30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Clienti e indirizzi'),
+ ('progettisti', 'commesse', 'Archivi', 60, 'Progettisti', 'Tecnici e studi di progettazione', 'user-check', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Progettisti'),
+ ('materiali_commesse', 'commesse', 'Archivi', 60, 'Materiali (Commesse)', 'Materiali e marcature per le dichiarazioni', 'package', 50, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Materiali'),
+ ('clienti_fv', 'fv', 'Archivi', 60, 'Clienti (FV)', 'Archivio clienti usato da Archivio FV', 'users', 60, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Clienti'),
+ ('catalogo_fv', 'fv', 'Archivi', 60, 'Catalogo modelli FV', 'Moduli, inverter e accumuli', 'solar-panel-2', 70, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Catalogo modelli'),
+ ('soglie_fv', 'fv', 'Archivi', 60, 'Soglie e norme FV', 'Limiti e riferimenti normativi', 'scale', 80, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null, 'app/fv/?apri=Soglie e norme'),
+ ('archivio_piastre', 'cavi', 'Archivi', 60, 'Archivio piastre', 'Piastre e forature', 'layout-board', 90, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Archivio piastre'),
+ ('archivio_cavi', 'cavi', 'Archivi', 60, 'Archivio cavi', 'Sigle, sezioni e diametri', 'plug-connected', 100, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Archivio cavi'),
+ ('matrici', 'cavi', 'Archivi', 60, 'Matrici', 'Matrici di foratura', 'grid-dots', 110, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null, 'app/cavi/?apri=Matrici'),
+ ('archivio_comandi', 'pulsantiere', 'Archivi', 60, 'Archivio comandi', 'Comandi Vimar e prezzi', 'toggle-left', 120, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null, 'app/pulsantiere/?apri=Archivio comandi'),
+ ('archivio_apparecchi', 'luci', 'Archivi', 60, 'Archivio apparecchi', 'Apparecchi di illuminazione', 'lamp', 130, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Archivio apparecchi'),
+ ('utenti', 'archivio', 'Amministrazione', 90, 'Utenti e permessi', 'Ruoli, nomi utente e accesso alle sezioni', 'users', 10, null, 'interno:utenti', 'admin', null),
+ ('impresa', 'commesse', 'Amministrazione', 90, 'La mia impresa', 'Dati di Fusaro Impianti per i documenti', 'building', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=La mia impresa'),
+ ('backup', 'archivio', 'Amministrazione', 90, 'Backup e ripristino', 'Copie di sicurezza di ogni app', 'database-export', 30, null, 'interno:backup', 'admin', null),
+ ('attivita', 'commesse', 'Amministrazione', 90, 'Attività e modifiche', 'Chi ha fatto cosa in Commesse', 'history', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=Attività e modifiche')
+on conflict (codice) do update set app = excluded.app, gruppo = excluded.gruppo, gruppo_ordine = excluded.gruppo_ordine,
+  nome = excluded.nome, descrizione = excluded.descrizione, icona = excluded.icona, ordine = excluded.ordine,
+  url_attuale = excluded.url_attuale, modulo = excluded.modulo, ruolo_minimo = excluded.ruolo_minimo, pagina = excluded.pagina, attiva = true;
+
+-- Tessere sostituite (le sezioni accorpate prima sono ora separate come nelle app)
+update public.sezioni set attiva = false where codice not in ('commesse', 'computi', 'dichiarazioni', 'quadri_ce', 'manutenzioni', 'manuali', 'cabine', 'cantieri_fv', 'impianti_fv', 'fv_tecnici', 'fv_fiscali', 'credenziali', 'manuali_fv', 'cci', 'progetti_cavi', 'pressacavi', 'lista_cavi', 'quadri', 'schema_quadro', 'cavo_singolo', 'riempimento', 'pulsantiere', 'elenco_tasti', 'foglio_cantiere', 'distinta_domotica', 'luci', 'planimetria', 'vista_3d', 'punti_luce', 'producibilita', 'riepilogo_luci', 'fv3d', 'soggetti', 'listino', 'clienti_commesse', 'progettisti', 'materiali_commesse', 'clienti_fv', 'catalogo_fv', 'soglie_fv', 'archivio_piastre', 'archivio_cavi', 'matrici', 'archivio_comandi', 'archivio_apparecchi', 'utenti', 'impresa', 'backup', 'attivita');
+
+
+
 
 -- 3. UTENTI E PERMESSI --------------------------------------------------
 -- Un profilo per ogni account di Supabase Auth (creato in automatico).
