@@ -39,7 +39,7 @@ menu.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => cambiaLoo
 $('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
 $('opz-caldo').onchange = e => cambiaLook({ tone: e.target.checked ? 'caldo' : 'grigio' });
 segnaTema();
-$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); } catch {} prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
 $('m-nome').onclick = () => { apriMenu(false); $('nome-nuovo').value = prof?.nome || ''; $('nome-msg').textContent = ''; mostra('v-nome'); $('nome-nuovo').focus(); };
@@ -78,7 +78,7 @@ function tessera(z) {
   if (t === 'modulo' && !z.modulo.startsWith('interno:')) tags.push('<span class="tag tag-ok">Archivio centrale</span>');
   if (z.livello === 'lettura') tags.push('<span class="tag">Sola lettura</span>');
   const attr = t === 'modulo' ? `href="#/s/${esc(z.codice)}" data-modulo="${esc(z.modulo)}"`
-    : t === 'pagina' ? `href="${esc(encodeURI(z.pagina))}" data-pagina="1"`
+    : t === 'pagina' ? `href="${esc(encodeURI(z.pagina))}" data-pagina="${esc(z.codice)}"`
     : t === 'esterna' ? `href="${esc(z.url_attuale)}" target="_blank" rel="noopener"`
     : 'aria-disabled="true" tabindex="-1"';
   const stato = t === 'esterna' ? 'warn' : t === 'sviluppo' ? 'off' : t === 'pagina' ? (configurato ? 'ok' : 'warn') : (z.modulo.startsWith('interno:') ? '' : 'ok');
@@ -194,6 +194,74 @@ function apriHome() {
   disegnaTessere();
 }
 
+// ---------------- Schede "tipo Chrome" ----------------
+// Ogni sezione aperta resta in una scheda: si passa dall'una all'altra senza ricaricare.
+// La prima scheda (casa) è la pagina iniziale. Le schede si ricordano anche dopo la chiusura.
+const SK = 'fusaro-schede', MAX_CARICATE = 5;
+let schede = [], attiva = 'home';
+const caricate = [];   // id delle schede con la pagina caricata, dalla più recente
+function leggiSchede() {
+  try { const o = JSON.parse(localStorage.getItem(SK) || 'null'); if (o) { schede = o.schede || []; attiva = o.attiva || 'home'; } } catch {}
+  if (attiva !== 'home' && !schede.find(x => x.id === attiva)) attiva = 'home';
+}
+function salvaSchede() { try { localStorage.setItem(SK, JSON.stringify({ schede, attiva })); } catch {} }
+function disegnaSchede() {
+  $('schede').classList.toggle('nascosto', schede.length === 0);
+  document.body.classList.toggle('con-schede', schede.length > 0);
+  $('tab-casa').classList.toggle('attiva', attiva === 'home');
+  $('schede-in').innerHTML =
+    schede.map(x => `<div class="tab${x.id === attiva ? ' attiva' : ''}" role="tab" aria-selected="${x.id === attiva}" data-scheda="${esc(x.id)}" title="${esc(x.titolo)}" tabindex="0">
+      <i class="ti ti-${esc(x.icona || 'apps')}" aria-hidden="true"></i><span>${esc(x.titolo)}</span>
+      <button class="tab-x" data-chiudi="${esc(x.id)}" aria-label="Chiudi ${esc(x.titolo)}"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('');
+  const a = $('schede-in').querySelector('.attiva'); if (a) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function mostraScheda(id) {
+  attiva = id; salvaSchede(); disegnaSchede();
+  const inApp = id !== 'home';
+  document.body.classList.toggle('in-scheda', inApp);
+  $('cornici').classList.toggle('nascosto', !inApp);
+  [...$('cornici').children].forEach(f => f.classList.toggle('nascosto', f.dataset.scheda !== id));
+  if (!inApp) { document.title = 'App Fusaro Impianti'; return; }
+  const x = schede.find(y => y.id === id);
+  document.title = x.titolo + ' · Fusaro Impianti';
+  let f = $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(id)}"]`);
+  if (!f) {
+    f = document.createElement('iframe');
+    f.dataset.scheda = id; f.src = x.url; f.title = x.titolo;
+    f.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+    $('cornici').appendChild(f);
+  }
+  // tengo caricate al massimo 5 schede: le più vecchie si ricaricano quando ci torni
+  const i = caricate.indexOf(id); if (i >= 0) caricate.splice(i, 1); caricate.unshift(id);
+  caricate.splice(MAX_CARICATE).forEach(v => $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(v)}"]`)?.remove());
+}
+function apriScheda(z) {
+  const esiste = schede.find(x => x.codice === z.codice);
+  if (esiste) return mostraScheda(esiste.id);
+  const x = { id: 's' + Date.now().toString(36), codice: z.codice, titolo: z.nome, icona: z.icona, url: encodeURI(z.pagina) };
+  schede.push(x); mostraScheda(x.id);
+}
+function chiudiScheda(id) {
+  const i = schede.findIndex(x => x.id === id); if (i < 0) return;
+  schede.splice(i, 1);
+  $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(id)}"]`)?.remove();
+  const k = caricate.indexOf(id); if (k >= 0) caricate.splice(k, 1);
+  mostraScheda(attiva === id ? (schede[i] || schede[i - 1] || { id: 'home' }).id : attiva);
+}
+$('schede-in').addEventListener('click', e => {
+  const x = e.target.closest('[data-chiudi]'); if (x) { e.stopPropagation(); return chiudiScheda(x.dataset.chiudi); }
+  const t = e.target.closest('[data-scheda]'); if (t) mostraScheda(t.dataset.scheda);
+});
+$('schede-in').addEventListener('auxclick', e => { const t = e.target.closest('.tab[data-scheda]'); if (e.button === 1 && t && t.dataset.scheda !== 'home') chiudiScheda(t.dataset.scheda); });
+$('schede-in').addEventListener('keydown', e => { const t = e.target.closest('[data-scheda]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mostraScheda(t.dataset.scheda); } });
+$('tab-casa').onclick = () => mostraScheda('home');
+$('tab-nuova').onclick = () => { mostraScheda('home'); location.hash = '#/'; $('cerca').focus(); };
+$('gruppi').addEventListener('click', e => {
+  const a = e.target.closest('a[data-pagina]'); if (!a || e.ctrlKey || e.metaKey) return;
+  const z = sezioni.find(x => x.codice === a.dataset.pagina); if (!z) return;
+  e.preventDefault(); apriScheda(z);
+});
+
 // ---------------- Sezioni ----------------
 async function apriSezione(codice) {
   const z = sezioni.find(x => x.codice === codice);
@@ -291,6 +359,7 @@ async function dopoAccesso() {
   leggiPrefs();
   await caricaSezioni();
   instrada();
+  leggiSchede(); schede = schede.filter(x => sezioni.some(z => z.codice === x.codice)); mostraScheda(attiva);
 }
 
 // ---------------- Utenti e permessi (solo amministratore) ----------------
@@ -351,6 +420,7 @@ async function sezioneUtenti(corpo) {
     leggiPrefs();
     await caricaSezioni();
     instrada();
+    leggiSchede(); mostraScheda(attiva);
     avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le app funzionano già, ma i dati restano solo su questo dispositivo. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
     return;
   }

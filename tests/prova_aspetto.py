@@ -9,7 +9,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8773), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 F = (SITO / 'tests/supabase_finto.js').read_text(); err = []; esito = []
-LOOK = {'tema': 'mid', 'palette': 'verde', 'glass': True, 'tone': 'grigio'}
+LOOK = {'tema': 'mid', 'palette': 'ottanio', 'glass': True, 'tone': 'grigio'}
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = br.new_context(viewport={'width': 390, 'height': 844})

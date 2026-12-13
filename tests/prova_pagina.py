@@ -35,9 +35,9 @@ SOGGETTI = [dict(id='s1',tipo='persona_fisica',denominazione='Mario Rossi',cf='R
 FINTO = """
 const DB = %s;
 const CAT = %s;
-let sessione = null;
+let sessione = JSON.parse(localStorage.getItem('fusaro-mock-sess') || 'null');
 function q(tab){ let rows = DB[tab] || []; const b = {
-  select(){return b}, order(){return b}, limit(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
+  select(){return b}, order(){return b}, limit(){return b}, range(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
   match(){return Promise.resolve({error:null})}, delete(){return b},
   insert(r){DB[tab].push({...r,id:'n'+Date.now()}); return Promise.resolve({error:null})},
   update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(){return Promise.resolve({error:null})},
@@ -49,14 +49,17 @@ function liv(z){ const u=sessione.user.id, r=ruolo(); if(r==='admin') return 'mo
   let l=p?p.livello:(r==='editor'?'modifica':r==='viewer'?'lettura':'nessuno'); return l; }
 export function createClient(){ return {
   auth:{ getSession:async()=>({data:{session:sessione}}), onAuthStateChange(){},
-    signInWithPassword:async({email})=>{ sessione={user:{id: email.startsWith('esterno')?'u3':'u1'}}; return {error:null}; },
-    signOut:async()=>{sessione=null}, signUp:async()=>({data:{session:null},error:null}),
+    signInWithPassword:async({email})=>{ sessione={user:{id: email.startsWith('esterno')?'u3':'u1'}}; localStorage.setItem('fusaro-mock-sess', JSON.stringify(sessione)); return {error:null}; },
+    signOut:async()=>{sessione=null; localStorage.removeItem('fusaro-mock-sess')}, signUp:async()=>({data:{session:null},error:null}),
     resetPasswordForEmail:async()=>({error:null}), updateUser:async()=>({error:null}) },
   from:q,
   rpc:async(fn,a)=>{
     if(fn==='mie_sezioni') return {data:CAT.map(z=>({...z,livello:liv(z)})).filter(z=>z.livello!=='nessuno'),error:null};
     if(fn==='soggetti_simili') return {data:DB.soggetti.filter(x=>(a.p_cf&&x.cf===a.p_cf)||x.denominazione.toLowerCase().includes((a.p_denominazione||'').toLowerCase().split(' ')[0])).map(x=>({...x,motivo:'nome simile',somiglianza:.6})),error:null};
-    return {data:'modifica',error:null}; } }; }
+    if(fn==='livello_app') return {data:liv({app:a.p_app,codice:'*'}),error:null};
+    return {data:'modifica',error:null}; },
+  channel(){ const c={on(){return c},subscribe(cb){return c}}; return c; },
+  storage:{from:()=>({upload:async()=>({error:null}),remove:async()=>({error:null}),download:async()=>({data:null,error:{message:'x'}})})} }; }
 """ % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
 
 FORMATI = {'telefono': (390, 844), 'tablet': (820, 1180), 'pc': (1440, 900)}
@@ -123,6 +126,18 @@ with sync_playwright() as p:
             pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
             pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
             pg.click('#nome-annulla'); pg.wait_for_selector('#v-home:not(.nascosto)')
+            # schede tipo Chrome: apro due sezioni, passo dall'una all'altra, ricarico, chiudo
+            pg.click('a.tile-link[href*="apri=Lista"]'); pg.wait_for_selector('iframe[data-scheda]'); pg.wait_for_timeout(2500)
+            pg.click('.tab-nuova'); pg.wait_for_selector('#v-home:not(.nascosto)')
+            pg.click('a.tile-link[href*="apri=Computi"]'); pg.wait_for_timeout(2500)
+            if pg.locator('#schede-in .tab').count() != 2: errori.append(f'{fmt}/{tema}: schede aperte non sono 2')
+            pg.screenshot(path=str(OUT / f'schede-{fmt}-{tema}.png'))
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} schede: scorrimento laterale')
+            pg.reload(); pg.wait_for_selector('iframe[data-scheda]'); pg.wait_for_timeout(1500)
+            if pg.locator('#schede-in .tab').count() != 2: errori.append(f'{fmt}/{tema}: schede non ricordate dopo il ricaricamento')
+            pg.locator('.tab-x').first.click(); pg.wait_for_timeout(300)
+            pg.locator('.tab-x').first.click(); pg.wait_for_timeout(300)
+            if pg.locator('#schede').is_visible(): errori.append(f'{fmt}/{tema}: barra schede visibile senza schede')
             # sezione soggetti caricata su richiesta
             pg.click('a.tile-link[href="#/s/soggetti"]'); pg.wait_for_selector('.riga'); pg.wait_for_timeout(300)
             pg.screenshot(path=str(OUT / f'soggetti-{fmt}-{tema}.png'), full_page=True)
@@ -133,7 +148,7 @@ with sync_playwright() as p:
             pg.fill('#sg-denominazione', 'Mario Rossi'); pg.click('#sg-form button[type=submit]')
             pg.wait_for_selector('.doppi'); pg.wait_for_timeout(200)
             pg.screenshot(path=str(OUT / f'doppione-{fmt}-{tema}.png'), full_page=True)
-            pg.click('#sg-comunque'); pg.wait_for_timeout(400)
+            pg.click('#sg-comunque', timeout=4000); pg.wait_for_timeout(400)
             if 'Salvato' not in pg.inner_text('#avvisi'): errori.append(f'{fmt}/{tema}: salva comunque non riuscito')
             # utenti e permessi
             pg.goto(BASE + '#/s/utenti'); pg.wait_for_selector('.utente'); pg.wait_for_timeout(200)

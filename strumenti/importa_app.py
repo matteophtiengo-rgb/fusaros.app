@@ -14,6 +14,20 @@ APP = {   # raccolta utenti e chiave di sessione che ogni app usava negli artefa
     'pulsantiere': dict(utenti='utenti',          sessione='pp.sessione'),
     'luci':        dict(utenti='users',           sessione='fusaro.progettazione.luci.session'),
 }
+# Piccole aggiunte all'interfaccia (mai a formule e calcoli): le palette Ottanio e Sabbia di
+# Gestione documenti commesse, così l'aspetto è lo stesso in tutte le app.
+PAL_OLD = ['{id:"grafite",n:"Grafite",l:"#3f4a55",d:"#aab6c2"}]', '{"id":"grafite","n":"Grafite","l":"#3f4a55","d":"#aab6c2"}]']
+PAL_NEW = ['{id:"grafite",n:"Grafite",l:"#3f4a55",d:"#aab6c2"},{id:"ottanio",n:"Ottanio",l:"#1d6c70",d:"#6cc6c9"},{id:"sabbia",n:"Sabbia",l:"#7a5a1e",d:"#e0b866"}]',
+           '{"id":"grafite","n":"Grafite","l":"#3f4a55","d":"#aab6c2"},{"id":"ottanio","n":"Ottanio","l":"#1d6c70","d":"#6cc6c9"},{"id":"sabbia","n":"Sabbia","l":"#7a5a1e","d":"#e0b866"}]']
+def ritocchi(codice, html):
+    if codice == 'commesse': return html, []
+    fatti = []
+    for o, n in zip(PAL_OLD, PAL_NEW):
+        k = html.count(o)
+        if k: html = html.replace(o, n); fatti.append(f'palette Ottanio e Sabbia ({k})')
+    if not fatti: sys.exit(f'{codice}: elenco palette non trovato, ritocco non applicato')
+    return html, fatti
+
 INIZIO, FINE = '<!-- FUSARO-PONTE (inizio) -->', '<!-- FUSARO-PONTE (fine) -->'
 
 def importa(codice, sorgente):
@@ -26,14 +40,17 @@ def importa(codice, sorgente):
              f"<script src=\"../../shared/config.js\"></script>\n<script src=\"../../shared/ponte.js\"></script>\n{FINE}\n")
     m = re.search(r'<head[^>]*>', html, re.I)
     if not m: sys.exit('Nessun <head> nel file')
-    out = html[:m.end()] + '\n' + ponte + html[m.end():]
+    html2, fatti = ritocchi(codice, html)
+    m = re.search(r'<head[^>]*>', html2, re.I)
+    out = html2[:m.end()] + '\n' + ponte + html2[m.end():]
     dest = root / 'app' / codice
     dest.mkdir(parents=True, exist_ok=True)
     (dest / 'index.html').write_bytes(out.encode('utf-8'))
     (dest / 'ORIGINE.txt').write_text(
         f"Copia identica dell'artefatto originale, importata il {datetime.date.today():%d/%m/%Y}.\n"
         f"SHA-256 del codice originale (senza le righe del ponte): {sha}\n"
-        f"Dimensione originale: {len(html.encode('utf-8'))} byte\n", encoding='utf-8')
+        f"Dimensione originale: {len(html.encode('utf-8'))} byte\n"
+        f"Ritocchi all'interfaccia (nessuno a formule e calcoli): {', '.join(fatti) or 'nessuno'}\n", encoding='utf-8')
     print(f'{codice}: importato ({len(html)//1024} KB), sha256 {sha[:16]}…')
 
 if __name__ == '__main__':

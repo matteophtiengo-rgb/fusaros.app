@@ -245,3 +245,28 @@ html[data-glass] .fz-top{border-bottom-color:color-mix(in srgb,#fff 25%,var(--li
 html[data-glass] .tile-ico{background:linear-gradient(145deg,color-mix(in srgb,#fff 40%,transparent),color-mix(in srgb,var(--text) 18%,transparent))}
 .tile-link:hover .tile-ico{color:var(--accent)}
 .cerca i{z-index:1}
+
+/* Schede tipo Chrome */
+.schede{position:sticky;top:0;z-index:30;display:flex;align-items:flex-end;gap:4px;height:46px;padding:6px 8px 0;
+  background:color-mix(in srgb,var(--text) 8%,var(--bg));border-bottom:1px solid var(--line)}
+.schede-in{display:flex;align-items:flex-end;gap:2px;flex:1;min-width:0;height:100%;overflow-x:auto;scrollbar-width:none}
+.schede-in::-webkit-scrollbar{display:none}
+.tab{flex:0 1 200px;min-width:112px;height:40px;display:flex;align-items:center;gap:8px;padding:0 4px 0 12px;
+  border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;background:transparent;color:var(--text-2);cursor:pointer;font:inherit;font-size:13.5px;position:relative}
+.tab:hover{background:color-mix(in srgb,var(--card) 55%,transparent)}
+.tab.attiva{background:var(--card);border-color:var(--line);color:var(--text);margin-bottom:-1px;height:41px}
+.tab span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.tab>i{font-size:17px;flex:none}
+.tab-casa{flex:0 0 46px;min-width:46px;justify-content:center;padding:0;align-self:flex-end}
+.tab-x{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer}
+.tab-x:hover{background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
+.tab-x i{font-size:15px}
+.tab-nuova{width:40px;height:40px;flex:none;align-self:center;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer;margin-bottom:4px}
+.tab-nuova:hover{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
+.tab-nuova i{font-size:20px}
+.tab:focus-visible,.tab-x:focus-visible,.tab-nuova:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cornici iframe{display:block;width:100%;height:calc(100dvh - 46px);border:0;background:var(--bg)}
+.cornici iframe.nascosto{display:none}
+body.in-scheda .fz-top,body.in-scheda main,body.in-scheda .piede{display:none}
+body.con-schede .fz-top{top:46px}
+@media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab>i{display:none}}

@@ -16,6 +16,7 @@
   const P = window.FZ_PONTE || {};
   const APP = P.app;
   const BASE = new URL('../', document.currentScript.src).href;   // radice del sito
+  const vaiA = url => { (window.top !== window ? window.top : window).location.href = url; };   // anche da dentro una scheda
   const CFG = window.FZ_CONFIG || {};
   const configurato = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
 
@@ -100,7 +101,20 @@
       '#fz-barra-launcher a{color:#fff;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}' +
       '#fz-barra-launcher span{color:#f0b54a;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
     document.head.appendChild(css);
-    document.body.insertBefore(bar, document.body.firstChild);
+    // Dentro le schede della pagina iniziale la barra non serve: c'è già la barra delle schede
+    if (window.top === window) document.body.insertBefore(bar, document.body.firstChild);
+    // Palette Ottanio e Sabbia (come in Gestione documenti commesse) anche in questa app
+    const pal = document.createElement('style');
+    const P2 = { ottanio: ['#1d6c70', '#dcecec', '#6cc6c9', '#183536', '#7fd0d3', '#2a4a4b'], sabbia: ['#7a5a1e', '#f1e8d6', '#e0b866', '#382e1a', '#e8c47e', '#4a3d22'] };
+    pal.textContent = Object.entries(P2).map(([k, c]) => APP === 'fv'
+      ? `:root[data-accent="${k}"]{--accent:${c[0]};--accent-soft:${c[1]};--accent-ink:#fff}` +
+        `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="mid"])[data-accent="${k}"]{--accent:${c[2]};--accent-soft:${c[3]};--accent-ink:#0b141a}}` +
+        `:root[data-theme="dark"][data-accent="${k}"]{--accent:${c[2]};--accent-soft:${c[3]};--accent-ink:#0b141a}` +
+        `:root[data-theme="mid"][data-accent="${k}"]{--accent:${c[4]};--accent-soft:${c[5]};--accent-ink:#0b141a}`
+      : `.pp[data-accent="${k}"],.pp[data-accent="${k}"][data-ui="light"]{--accent:${c[0]}!important;--accent-ink:#fff!important;--accent-soft:color-mix(in srgb,var(--accent) 16%,transparent)!important}` +
+        `.pp[data-accent="${k}"][data-ui="dim"],.pp[data-accent="${k}"][data-ui="dark"]{--accent:${c[2]}!important;--accent-ink:#10161c!important;--accent-soft:color-mix(in srgb,var(--accent) 22%,transparent)!important}` +
+        `@media (prefers-color-scheme:dark){.pp[data-accent="${k}"]:not([data-ui]){--accent:${c[2]}!important;--accent-ink:#10161c!important;--accent-soft:color-mix(in srgb,var(--accent) 22%,transparent)!important}}`).join('');
+    if (APP !== 'commesse') document.head.appendChild(pal);
   });
 
   // ---------- Apertura diretta di una sezione (tessera del launcher) ----------
@@ -143,16 +157,16 @@
         auth: { persistSession: true, autoRefreshToken: true, storageKey: 'fusaro-sessione' },
       });
       const { data: { session } } = await sb.auth.getSession();
-      if (!session) { location.href = BASE + '?torna=' + encodeURIComponent(location.pathname + location.search); throw new Error('non collegato'); }
+      if (!session) { vaiA(BASE); throw new Error('non collegato'); }
       const [{ data: p }, { data: l }, { data: tutti }] = await Promise.all([
         sb.from('profili').select('*').eq('id', session.user.id).maybeSingle(),
         sb.rpc('livello_app', { p_app: APP }),
         sb.from('profili').select('id,email,nome,ruolo,disattivato'),
       ]);
-      if (!p || p.disattivato) { location.href = BASE; throw new Error('account non attivo'); }
+      if (!p || p.disattivato) { vaiA(BASE); throw new Error('account non attivo'); }
       me = p; livello = l || 'nessuno'; profili = tutti || [p];
       if (p.preferenze && p.preferenze.look) { try { st.call(localStorage, LOOK_K, JSON.stringify({ ...LOOK_BASE, ...p.preferenze.look })); } catch (e) {} }
-      if (livello === 'nessuno') { location.href = BASE + '?negato=' + encodeURIComponent(APP); throw new Error('nessun accesso'); }
+      if (livello === 'nessuno') { vaiA(BASE + '?negato=' + encodeURIComponent(APP)); throw new Error('nessun accesso'); }
       tokenAlSW(session);
       sb.auth.onAuthStateChange((_e, s) => { if (s) tokenAlSW(s); });
       ascolta();
@@ -408,6 +422,15 @@
     if (m) return scaricaFile(decodeURIComponent(m[1].split('?')[0]));
     return fetchOrig(input, init);
   };
+  // Link "Apri PDF" verso /_blob/…: apro il file dall'archivio in una nuova finestra
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href*="/_blob/"]');
+    if (!a) return;
+    e.preventDefault();
+    const w = window.open('', '_blank');
+    const m = a.getAttribute('href').match(/\/_blob\/(.+)$/);
+    scaricaFile(decodeURIComponent(m[1])).then(r => r.blob()).then(b => { const u = URL.createObjectURL(b); if (w) w.location.href = u; else location.href = u; });
+  }, true);
   // Il service worker serve i file anche a <img src="…/_blob/…">: gli passo il permesso di lettura
   function tokenAlSW(s) {
     if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;

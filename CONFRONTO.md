@@ -4,7 +4,7 @@ Controllo del 13/12/2026. Le 5 app sono state trasferite **senza modificare il c
 
 ## 1. Codice identico all'originale
 
-Il file di ogni app nel sito, tolte le 6 righe del ponte in cima alla `<head>`, è **identico byte per byte** all'artefatto. L'impronta SHA-256 dell'originale è in `app/<app>/ORIGINE.txt`.
+Il file di ogni app nel sito, tolte le 6 righe del ponte in cima alla `<head>`, è **identico byte per byte** all'artefatto. L'unica eccezione è un ritocco all'interfaccia: in FV, Cavi, Pulsantiere e Luci l'elenco delle palette ha in più Ottanio e Sabbia, come in Commesse. Formule e calcoli non sono toccati, e il ritocco è applicato in automatico da `strumenti/importa_app.py`. L'impronta SHA-256 dell'originale è in `app/<app>/ORIGINE.txt`.
 
 | App | Dimensione | SHA-256 dell'originale (inizio) |
 | --- | --- | --- |
@@ -23,7 +23,8 @@ Il file `shared/ponte.js` fornisce alle app lo stesso `window.claude` che avevan
 - **File** (foto, PDF, copie di backup): vanno nell'archivio file di Supabase.
 - **Download**: funzionano come prima, scaricando il file sul dispositivo.
 - **Memoria del browser**: ogni app ha la sua, quindi Cavi e Pulsantiere (che usavano le stesse chiavi) non si mescolano.
-- **Barra "← Tutte le sezioni"** in cima a ogni app, per tornare al launcher.
+- **Schede tipo Chrome** nella pagina iniziale: ogni sezione aperta resta in una scheda (×  per chiudere, + per aprirne un'altra), anche dopo la chiusura del browser. Se un'app è aperta da sola, in cima c'è la barra "← Tutte le sezioni".
+- **Aspetto unico**: tema, colore, vetro e tono sono condivisi da tutte le app.
 - **Tessere**: aprono l'app direttamente sulla sezione scelta.
 
 ## 3. Prove automatiche (telefono 390 px e PC 1280 px)

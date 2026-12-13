@@ -9,6 +9,6 @@ window.FZ_CONFIG = {
   // Mostra "Crea account" nella pagina di accesso. Lasciarlo attivo solo finché non è
   // registrato l'amministratore, poi metterlo a false e disattivare anche le iscrizioni
   // in Supabase → Authentication → Sign In / Providers.
-  permettiRegistrazione: true,
+  permettiRegistrazione: false,
   nomeSito: 'App Fusaro Impianti',
 };
