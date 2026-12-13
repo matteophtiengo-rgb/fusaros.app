@@ -115,7 +115,7 @@ h2{font-size:15px;line-height:1.3;margin:24px 0 12px;color:var(--text-2);font-we
 .campo{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
 .campo[hidden],[hidden]{display:none!important}
 .campo label{font-size:14px;font-weight:500}
-input[type=email],input[type=password],input[type=text],select{min-height:var(--tap);padding:0 12px;border-radius:var(--radius-s);
+input[type=email],input[type=password],input[type=text],input[type=tel],input[type=search],select{min-height:var(--tap);padding:0 12px;border-radius:var(--radius-s);
   border:1px solid var(--line-2);background:var(--card);width:100%;min-width:0}
 .riga-azioni{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
 .msg{font-size:14px;margin:8px 0 0;min-height:1.4em}
@@ -136,3 +136,45 @@ input[type=email],input[type=password],input[type=text],select{min-height:var(--
 .interruttore{display:inline-flex;align-items:center;gap:8px;min-height:var(--tap);cursor:pointer;font-size:14px}
 .interruttore input{width:20px;height:20px}
 .piede{color:var(--text-2);font-size:13px;text-align:center;padding:24px var(--pad) 32px}
+
+/* Launcher */
+.home-testa{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap)}
+.cerca{position:relative;margin:12px 0 4px}
+.cerca i{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--text-2);pointer-events:none}
+.cerca input{min-height:var(--tap);width:100%;padding:0 12px 0 42px;border-radius:var(--radius);border:1px solid var(--line-2);background:var(--card)}
+.gruppo h2{margin-top:24px}
+.sez-barra{display:flex;align-items:center;gap:var(--gap);flex-wrap:wrap;margin:4px 0 8px}
+.sez-strumenti{display:flex;gap:var(--gap);align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.sez-strumenti .cerca{flex:1 1 240px;margin:0}
+.lista{display:flex;flex-direction:column;gap:8px}
+.riga{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;text-align:left;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
+.riga:hover{border-color:var(--line-2)}
+.riga-ico{width:36px;height:36px;flex:none;border-radius:var(--radius-s);display:grid;place-items:center;background:var(--card-2);color:var(--text-2)}
+.riga-ico i{font-size:20px}
+.riga-testo{flex:1;min-width:0;display:flex;flex-direction:column}
+.riga-testo b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.riga-testo small{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.riga>.ti-chevron-right{color:var(--text-2);font-size:20px;flex:none}
+.scheda{margin-bottom:var(--gap)}
+.scheda-testa{display:flex;align-items:center;justify-content:space-between;gap:var(--gap);margin-bottom:12px}
+.campi{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:0 var(--gap)}
+.campi .largo{grid-column:1/-1}
+textarea{min-height:88px;padding:10px 12px;border-radius:var(--radius-s);border:1px solid var(--line-2);background:var(--card);width:100%;font:inherit;color:inherit;resize:vertical}
+input:disabled,select:disabled,textarea:disabled{opacity:.75;background:var(--card-2)}
+.doppi{margin:6px 0 10px;padding-left:18px}
+.doppi li{margin:2px 0}
+.doppi .btn-link{min-height:32px;padding:0}
+.avviso>div{min-width:0}
+.perm-dett{border-top:1px solid var(--line);padding-top:8px}
+.perm-dett summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:500;list-style:none}
+.perm-dett summary::before{content:"\203A";display:inline-block;width:20px;font-size:20px;transition:transform .15s}
+.perm-dett[open] summary::before{transform:rotate(90deg)}
+.perm-dett summary::-webkit-details-marker{display:none}
+.perm-app{margin:8px 0 14px}
+.perm-testa{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 12px;margin-bottom:8px;
+  border-radius:var(--radius-s);background:var(--card-2);font-size:14px;font-weight:600}
+.perm-testa span{flex:1;min-width:0}
+.perm-testa select{flex:none;width:156px;font-weight:400}
+
+.scheda-testa h2{color:var(--text);font-size:17px;letter-spacing:0}

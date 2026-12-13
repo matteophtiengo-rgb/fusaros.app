@@ -56,6 +56,15 @@ export async function livello(app) {
   return data;
 }
 
+// Le tessere visibili all'utente collegato, con il suo livello su ognuna
+export async function mieSezioni() {
+  const sb = await client();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('mie_sezioni');
+  if (error) throw error;
+  return data || [];
+}
+
 // Da chiamare all'avvio di ogni app: se non sei collegato torni alla pagina iniziale.
 export async function richiediLogin(app) {
   const s = await sessione();
@@ -95,4 +104,4 @@ export function esc(s) {
 }
 
 export const fz = { CONFIG, configurato, client, sessione, profilo, livello, richiediLogin, esci,
-  soggettiSimili, applicaTema, temaAttuale, RUOLI, LIVELLI, esc };
+  mieSezioni, soggettiSimili, applicaTema, temaAttuale, RUOLI, LIVELLI, esc };

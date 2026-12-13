@@ -9,11 +9,12 @@ Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centr
 
 | Percorso | Contenuto |
 | --- | --- |
-| `index.html` | Pagina iniziale: accesso, schede delle app, utenti e permessi |
-| `shared/` | Parti comuni: `config.js` (collegamento all'archivio), `fusaro.js` (login, permessi, tema), `fusaro.css`, logo |
+| `index.html` | Launcher: accesso e tutte le tessere, divise in gruppi |
+| `shared/` | Parti comuni: `config.js` (collegamento all'archivio), `fusaro.js` (login, permessi, tema), `launcher.js`, `fusaro.css`, `icone.css`, logo |
+| `sezioni/` | Una sezione per file, scaricata solo quando la apri (per ora `soggetti.js`) |
+| `sw.js`, `manifest.webmanifest` | Cache per aperture veloci e installazione come app sul telefono |
 | `supabase/schema.sql` | Script che crea tabelle, numerazione delle commesse, controllo doppioni e regole di accesso |
 | `tests/` | Prove automatiche dello script e della pagina |
-| `commesse/`, `fv/`, `cavi/`, `pulsantiere/`, `luci/`, `fv3d/` | Le app, man mano che vengono trasferite (per ora le schede aprono le versioni attuali) |
 
 ## Messa in funzione
 
@@ -34,6 +35,18 @@ Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centr
 | Esterno | Solo le commesse e le app assegnate una per una |
 
 Le regole stanno nel database (Row Level Security). Anche chi aggira le pagine non legge i dati senza permesso.
+
+## Tessere e permessi
+
+Le 23 tessere sono nella tabella `sezioni`. Ognuna appartiene a un'app (commesse, fv, cavi, pulsantiere, luci, fv3d, archivio).
+
+- Il **livello dell'app intera** (nessuno, lettura, modifica) vale per tutte le sue tessere e protegge anche i dati nel database.
+- Il **livello della singola sezione** decide quali tessere si vedono e se si aprono in sola lettura.
+- Credenziali, Utenti e permessi e La mia impresa si vedono solo dagli amministratori.
+
+Una tessera gialla ("Versione attuale") apre l'artefatto di oggi. Quando una sezione viene trasferita, si scrive il suo file in `sezioni/` e lo si indica nella colonna `modulo`: la tessera diventa verde ("Archivio centrale").
+
+Per tenere leggero il launcher, all'apertura si scaricano circa 30 KB compressi, più la libreria di Supabase. Ogni sezione si scarica solo quando la apri, oppure in anticipo quando il dito o il mouse si avvicina alla tessera. Le icone sono solo quelle usate (`tests/genera_icone.py`) invece del font completo.
 
 ## Numerazione delle commesse
 

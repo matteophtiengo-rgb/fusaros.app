@@ -94,3 +94,15 @@ select pg_temp.prova('anonimo legge soggetti', $q$select * from public.soggetti$
 reset role;
 
 select 'righe nel registro: ' || count(*) from public.registro;
+
+-- SEZIONI
+reset role;
+insert into public.permessi (utente, app, sezione, livello) values ('00000000-0000-0000-0000-000000000002','fv','fv_fiscali','lettura');
+select pg_temp.come('00000000-0000-0000-0000-000000000001'); set role authenticated;
+select 'admin tessere: ' || count(*) from public.mie_sezioni(); reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000002'); set role authenticated;
+select 'editor tessere: ' || count(*) || ' · credenziali=' || public.livello_sezione('credenziali') || ' · fv_fiscali=' || public.livello_sezione('fv_fiscali') || ' · quadri=' || public.livello_sezione('quadri') || ' · soggetti=' || public.livello_sezione('soggetti') from public.mie_sezioni(); reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000003'); set role authenticated;
+select 'lettore tessere: ' || count(*) || ' · livelli=' || string_agg(distinct livello, ',') from public.mie_sezioni(); reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select 'esterno tessere: ' || coalesce(string_agg(codice || '=' || livello, ', '), '-') from public.mie_sezioni(); reset role;

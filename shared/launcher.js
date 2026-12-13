@@ -1,0 +1,281 @@
+// Launcher: accesso, tessere per gruppo, sezioni caricate su richiesta, utenti e permessi.
+import { fz, configurato, client, esc, RUOLI, LIVELLI, applicaTema, temaAttuale } from './fusaro.js';
+
+const $ = id => document.getElementById(id);
+const VISTE = ['v-carica', 'v-accesso', 'v-password', 'v-home', 'v-sezione'];
+function mostra(v) { VISTE.forEach(x => $(x).classList.toggle('nascosto', x !== v)); }
+function avviso(tipo, html) {
+  $('avvisi').innerHTML = html ? `<div class="avviso avviso-${tipo}"><i class="ti ti-${tipo === 'err' ? 'alert-circle' : tipo === 'ok' ? 'circle-check' : 'info-circle'}" aria-hidden="true"></i><p>${html}</p></div>` : '';
+}
+function msg(el, testo, ok) { $(el).textContent = testo; $(el).className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+let sb = null, prof = null, sezioni = [], modoRegistra = false;
+const caricati = new Map();   // moduli già scaricati
+
+// ---------------- Menu utente e tema ----------------
+const menu = $('menu'), btnMenu = $('btn-menu');
+function apriMenu(si) { menu.classList.toggle('nascosto', !si); btnMenu.setAttribute('aria-expanded', si); }
+btnMenu.onclick = e => { e.stopPropagation(); apriMenu(menu.classList.contains('nascosto')); };
+document.addEventListener('click', e => { if (!$('menu-wrap').contains(e.target)) apriMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') apriMenu(false); });
+menu.addEventListener('click', e => { if (e.target.closest('a')) apriMenu(false); });
+function segnaTema() { menu.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === temaAttuale())); }
+menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { applicaTema(b.dataset.tema); segnaTema(); });
+segnaTema();
+$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
+$('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
+
+function aggiornaMenu() {
+  $('menu-collegato').classList.toggle('nascosto', !prof);
+  $('m-utenti').classList.toggle('nascosto', prof?.ruolo !== 'admin');
+  $('menu-testa').innerHTML = prof
+    ? `<b>${esc(prof.nome || prof.email)}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)} · ${esc(prof.email || '')}</small>`
+    : `<b>Non collegato</b><small>Accedi per vedere le tue app</small>`;
+}
+
+// ---------------- Tessere ----------------
+function tipoTessera(z) {
+  if (z.modulo) return 'modulo';
+  if (z.url_attuale) return 'esterna';
+  return 'sviluppo';
+}
+function tessera(z) {
+  const t = tipoTessera(z);
+  const tags = [];
+  if (t === 'esterna') tags.push('<span class="tag tag-warn">Versione attuale</span>');
+  if (t === 'sviluppo') tags.push('<span class="tag">In sviluppo</span>');
+  if (t === 'modulo' && !z.modulo.startsWith('interno:')) tags.push('<span class="tag tag-ok">Archivio centrale</span>');
+  if (z.livello === 'lettura') tags.push('<span class="tag">Sola lettura</span>');
+  const attr = t === 'modulo' ? `href="#/s/${esc(z.codice)}" data-modulo="${esc(z.modulo)}"`
+    : t === 'esterna' ? `href="${esc(z.url_attuale)}" target="_blank" rel="noopener"`
+    : 'aria-disabled="true" tabindex="-1"';
+  return `<a class="tile" ${attr} data-cerca="${esc((z.nome + ' ' + (z.descrizione || '') + ' ' + z.gruppo).toLowerCase())}">
+    <span class="tile-ico"><i class="ti ti-${esc(z.icona || 'apps')}" aria-hidden="true"></i></span>
+    <b>${esc(z.nome)}</b><span class="desc">${esc(z.descrizione || '')}</span>
+    <span class="etichette">${tags.join('')}</span></a>`;
+}
+function disegnaTessere() {
+  const gruppi = [];
+  for (const z of sezioni) {
+    let g = gruppi.find(x => x.nome === z.gruppo);
+    if (!g) gruppi.push(g = { nome: z.gruppo, ord: z.gruppo_ordine, voci: [] });
+    g.voci.push(z);
+  }
+  gruppi.sort((a, b) => a.ord - b.ord);
+  $('gruppi').innerHTML = gruppi.map(g => `<div class="gruppo"><h2>${esc(g.nome)}</h2>
+    <div class="griglia">${g.voci.sort((a, b) => a.ordine - b.ordine).map(tessera).join('')}</div></div>`).join('');
+  $('nessuna-app').classList.toggle('nascosto', sezioni.length > 0);
+  filtra();
+}
+function filtra() {
+  const q = $('cerca').value.trim().toLowerCase();
+  let visibili = 0;
+  document.querySelectorAll('#gruppi .gruppo').forEach(g => {
+    let n = 0;
+    g.querySelectorAll('.tile').forEach(t => { const ok = !q || t.dataset.cerca.includes(q); t.classList.toggle('nascosto', !ok); if (ok) n++; });
+    g.classList.toggle('nascosto', n === 0); visibili += n;
+  });
+  $('nessun-risultato').classList.toggle('nascosto', !q || visibili > 0);
+}
+$('cerca').addEventListener('input', filtra);
+// Scarico in anticipo il modulo quando il dito o il mouse si avvicina alla tessera
+['pointerenter', 'touchstart', 'focusin'].forEach(ev => $('gruppi').addEventListener(ev, e => {
+  const t = e.target.closest?.('[data-modulo]');
+  if (t && !t.dataset.modulo.startsWith('interno:')) precarica(t.dataset.modulo);
+}, { passive: true, capture: true }));
+function precarica(percorso) {
+  if (!caricati.has(percorso)) caricati.set(percorso, import('../' + percorso));
+  return caricati.get(percorso);
+}
+
+async function caricaSezioni() {
+  if (!configurato) {
+    const { CATALOGO } = await import('./catalogo.js');
+    sezioni = CATALOGO.filter(z => z.ruolo_minimo !== 'admin').map(z => ({ ...z, livello: 'modifica' }));
+    return;
+  }
+  sezioni = await fz.mieSezioni();
+}
+
+function apriHome() {
+  mostra('v-home');
+  $('nome-pagina').textContent = 'App Fusaro Impianti';
+  document.title = 'App Fusaro Impianti';
+  if (prof) {
+    const nome = (prof.nome || '').replace(/^(ing|arch|geom|dott|dr|per\.? ?ind|p\.? ?i)\.?\s+/i, '').split(' ')[0];
+    $('saluto').textContent = nome ? `Ciao ${nome}` : 'Le tue app';
+    $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le sezioni e le commesse che ti sono state assegnate.' : 'Scegli da dove partire.';
+  }
+  disegnaTessere();
+}
+
+// ---------------- Sezioni ----------------
+async function apriSezione(codice) {
+  const z = sezioni.find(x => x.codice === codice);
+  if (!z || !z.modulo) { avviso('warn', 'Questa sezione non è disponibile per il tuo account.'); location.hash = '#/'; return; }
+  mostra('v-sezione'); window.scrollTo(0, 0);
+  $('sez-titolo').textContent = z.nome;
+  $('nome-pagina').textContent = z.nome;
+  document.title = z.nome + ' · Fusaro Impianti';
+  $('sez-lettura').classList.toggle('nascosto', z.livello !== 'lettura');
+  const corpo = $('sez-corpo');
+  corpo.innerHTML = '<p class="sotto">Caricamento…</p>';
+  const ctx = { sb, profilo: prof, livello: z.livello, solaLettura: z.livello !== 'modifica', sezione: z, avviso, esc, fz };
+  try {
+    if (z.modulo === 'interno:utenti') return await sezioneUtenti(corpo);
+    const mod = await precarica(z.modulo);
+    corpo.innerHTML = '';
+    await mod.monta(corpo, ctx);
+  } catch (err) {
+    corpo.innerHTML = `<div class="avviso avviso-err"><i class="ti ti-alert-circle" aria-hidden="true"></i><p>Non riesco ad aprire la sezione: ${esc(err.message)}</p></div>`;
+  }
+}
+
+function instrada() {
+  avviso('', '');
+  const m = location.hash.match(/^#\/s\/([a-z0-9_]+)/);
+  if (m && (prof || !configurato)) apriSezione(m[1]); else apriHome();
+}
+window.addEventListener('hashchange', () => { if (prof || !configurato) instrada(); });
+
+// ---------------- Accesso ----------------
+function mostraAccesso() {
+  mostra('v-accesso');
+  $('nome-pagina').textContent = 'Accesso';
+  $('acc-registra').hidden = !fz.CONFIG.permettiRegistrazione;
+  impostaModo(false);
+}
+function impostaModo(registra) {
+  modoRegistra = registra;
+  $('acc-titolo').textContent = registra ? 'Crea account' : 'Accedi';
+  $('acc-invia').textContent = registra ? 'Crea account' : 'Entra';
+  $('campo-nome').hidden = !registra;
+  $('acc-pw').autocomplete = registra ? 'new-password' : 'current-password';
+  $('acc-registra').textContent = registra ? 'Ho già un account' : 'Crea account';
+  $('acc-msg').textContent = ''; $('acc-msg').className = 'msg';
+}
+$('acc-registra').onclick = () => impostaModo(!modoRegistra);
+
+$('f-accesso').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('acc-email').value.trim(), pw = $('acc-pw').value, nome = $('acc-nome').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi un indirizzo e-mail valido.');
+  if (pw.length < 8) return msg('acc-msg', 'La password deve avere almeno 8 caratteri.');
+  if (modoRegistra && !nome) return msg('acc-msg', 'Scrivi nome e cognome.');
+  if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
+  $('acc-invia').disabled = true;
+  try {
+    if (modoRegistra) {
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome }, emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+      if (!data.session) { msg('acc-msg', 'Ti ho mandato un\'e-mail: apri il link per confermare l\'account, poi accedi.', true); return; }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) throw error;
+    }
+    await dopoAccesso();
+  } catch (err) {
+    msg('acc-msg', /Invalid login/i.test(err.message) ? 'E-mail o password non corrette.' : err.message);
+  } finally { $('acc-invia').disabled = false; }
+};
+$('acc-dimenticata').onclick = async () => {
+  const email = $('acc-email').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail, poi premi "Password dimenticata?".');
+  if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  msg('acc-msg', error ? error.message : 'Se l\'indirizzo è registrato, ti arriva un\'e-mail con il link per scegliere una nuova password.', !error);
+};
+$('f-password').onsubmit = async e => {
+  e.preventDefault();
+  const a = $('pw-nuova').value, b = $('pw-ripeti').value;
+  if (a.length < 8) return msg('pw-msg', 'Almeno 8 caratteri.');
+  if (a !== b) return msg('pw-msg', 'Le due password non coincidono.');
+  if (!sb) return msg('pw-msg', 'L\'archivio non è ancora collegato.');
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return msg('pw-msg', error.message);
+  $('f-password').reset();
+  await dopoAccesso();
+  avviso('ok', 'Password salvata.');
+};
+
+async function dopoAccesso() {
+  prof = await fz.profilo();
+  aggiornaMenu();
+  if (!prof) { avviso('err', 'Profilo non trovato. Controlla di aver eseguito lo script dell\'archivio su Supabase.'); mostraAccesso(); return; }
+  if (prof.disattivato) { avviso('err', 'Il tuo account è disattivato. Rivolgiti all\'amministratore.'); await sb.auth.signOut(); prof = null; aggiornaMenu(); mostraAccesso(); return; }
+  await caricaSezioni();
+  instrada();
+}
+
+// ---------------- Utenti e permessi (solo amministratore) ----------------
+async function sezioneUtenti(corpo) {
+  if (!configurato) { corpo.innerHTML = '<p class="sotto">Disponibile quando l\'archivio è collegato.</p>'; return; }
+  const [r1, r2, r3, r4] = await Promise.all([
+    sb.from('profili').select('*').order('nome'),
+    sb.from('permessi').select('*'),
+    sb.from('app_elenco').select('codice,nome,ordine').order('ordine'),
+    sb.from('sezioni').select('codice,app,nome,ordine,ruolo_minimo').order('ordine'),
+  ]);
+  const err = r1.error || r2.error || r3.error || r4.error;
+  if (err) { corpo.innerHTML = `<p class="msg err">${esc(err.message)}</p>`; return; }
+  const utenti = r1.data, perm = r2.data, apps = r3.data, sez = r4.data.filter(z => z.ruolo_minimo !== 'admin');
+  const sel = (v, opts, extra) => `<select ${extra}>${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const livelloDi = (u, app, s) => perm.find(p => p.utente === u && p.app === app && p.sezione === s)?.livello || '';
+  corpo.innerHTML = `<p class="sotto">I nuovi account nascono "Esterno" senza accesso. Scegli il ruolo, poi se serve limita le app o le singole sezioni.
+    Il livello dell'app intera protegge anche i dati nel database; quello della sezione decide quali tessere si vedono.
+    Per invitare un collega: Supabase → Authentication → Users → Invite user.</p>
+    <div class="utenti">${utenti.map(u => {
+      const io = u.id === prof.id;
+      const blocchi = apps.map(a => {
+        const voci = sez.filter(z => z.app === a.codice);
+        if (!voci.length) return '';
+        return `<div class="perm-app"><label class="perm-testa"><span>${esc(a.nome)} · app intera</span>
+            ${sel(livelloDi(u.id, a.codice, '*'), { '': 'Come da ruolo', ...LIVELLI }, `data-perm="${u.id}|${a.codice}|*" aria-label="${esc(a.nome)}: livello dell'app"`)}</label>
+          <div class="perm">${voci.map(z => `<label><span>${esc(z.nome)}</span>
+            ${sel(livelloDi(u.id, a.codice, z.codice), { '': 'Come l\'app', ...LIVELLI }, `data-perm="${u.id}|${a.codice}|${z.codice}" aria-label="${esc(z.nome)}: livello"`)}</label>`).join('')}</div></div>`;
+      }).join('');
+      return `<div class="utente">
+        <div class="utente-testa">
+          <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${esc(u.email || '')}</small></div>
+          ${sel(u.ruolo, RUOLI, `data-ruolo="${u.id}" aria-label="Ruolo di ${esc(u.nome || u.email)}" ${io ? 'disabled' : ''}`)}
+          <label class="interruttore"><input type="checkbox" data-disatt="${u.id}" ${u.disattivato ? 'checked' : ''} ${io ? 'disabled' : ''}> Disattivato</label>
+        </div>
+        ${u.ruolo === 'admin' ? '<p class="sotto" style="margin:0">L\'amministratore ha accesso a tutte le sezioni.</p>'
+          : `<details class="perm-dett"><summary>Accesso alle app e alle sezioni</summary>${blocchi}</details>`}
+      </div>`;
+    }).join('')}</div>`;
+  corpo.querySelector('.utenti').addEventListener('change', async e => {
+    const t = e.target; let r;
+    if (t.dataset.ruolo) r = await sb.from('profili').update({ ruolo: t.value }).eq('id', t.dataset.ruolo);
+    else if (t.dataset.disatt) r = await sb.from('profili').update({ disattivato: t.checked }).eq('id', t.dataset.disatt);
+    else if (t.dataset.perm) {
+      const [utente, app, sezione] = t.dataset.perm.split('|');
+      r = t.value ? await sb.from('permessi').upsert({ utente, app, sezione, livello: t.value })
+                  : await sb.from('permessi').delete().match({ utente, app, sezione });
+    } else return;
+    if (r.error) avviso('err', 'Modifica non salvata: ' + esc(r.error.message));
+    else { avviso('ok', 'Salvato.'); if (t.dataset.ruolo) sezioneUtenti(corpo); }
+  });
+}
+
+// ---------------- Avvio ----------------
+(async () => {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!configurato) {
+    await caricaSezioni();
+    instrada();
+    avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le tessere gialle aprono le versioni attuali delle app. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
+    return;
+  }
+  try {
+    sb = await client();
+    sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') mostra('v-password'); });
+    if (location.hash.includes('type=recovery')) { mostra('v-password'); return; }
+    const s = await fz.sessione();
+    if (s) await dopoAccesso(); else mostraAccesso();
+  } catch (err) {
+    avviso('err', 'Non riesco a collegarmi all\'archivio: ' + esc(err.message));
+    mostraAccesso();
+  }
+})();

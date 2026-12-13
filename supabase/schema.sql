@@ -49,7 +49,52 @@ insert into public.app_elenco (codice, nome, descrizione, icona, percorso, url_a
  ('cavi',        'Gestione cavi',               'Pressacavi e piastre, lista cavi, quadri BT',             'plug',       'cavi/',        'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', 'leggera', 30),
  ('pulsantiere', 'Pulsantiere domotica',        'Case e stanze, tasti, foglio cantiere, distinta',         'device-tablet','pulsantiere/','https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', 'leggera', 40),
  ('luci',        'Progettazione luci',          'Planimetrie, punti luce, verifiche, vista 3D',            'bulb',       'luci/',        'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', '3d',      50),
+ ('archivio',    'Archivio comune',             'Soggetti, articoli, impresa',                             'database',   null,           null,                                                'leggera',  5),
  ('fv3d',        'Fotovoltaico 3D',             'Falde, moduli, ombre e stringhe (in sviluppo)',           'cube',       'fv3d/',        null,                                                '3d',      60)
+on conflict (codice) do nothing;
+
+-- 2b. SEZIONI (le tessere del launcher) -------------------------------
+-- Ogni tessera appartiene a un'app: i permessi si danno per app ('*')
+-- o per singola sezione. ruolo_minimo = 'admin' la mostra solo agli amministratori.
+create table if not exists public.sezioni (
+  codice        text primary key,
+  app           text not null references public.app_elenco(codice) on delete cascade,
+  gruppo        text not null,
+  gruppo_ordine int  not null default 0,
+  nome          text not null,
+  descrizione   text,
+  icona         text,
+  ordine        int  not null default 0,
+  url_attuale   text,               -- versione attuale finché la sezione non è trasferita
+  modulo        text,               -- file della sezione nel sito (es. 'sezioni/soggetti.js')
+  ruolo_minimo  text check (ruolo_minimo in ('admin')),
+  attiva        boolean not null default true
+);
+
+insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizione, icona, ordine, url_attuale, modulo, ruolo_minimo) values
+ ('commesse',     'commesse',    'Commesse e archivi', 10, 'Commesse',            'Lavori, cantieri, progetti e case in un elenco unico', 'folders',        10, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('soggetti',     'archivio',    'Commesse e archivi', 10, 'Clienti e proprietari','Soggetti, con controllo dei doppioni',               'address-book',   20, null, 'sezioni/soggetti.js', null),
+ ('articoli',     'archivio',    'Commesse e archivi', 10, 'Articoli',            'Catalogo unico: materiali, cavi, apparecchi, comandi, moduli', 'package', 30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('computi',      'commesse',    'Documenti',          20, 'Computi',             'Computi metrici e preventivi',                        'calculator',     10, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('dichiarazioni','commesse',    'Documenti',          20, 'Dichiarazioni',       'Dichiarazioni di conformità DM 37/08',                'file-certificate',20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('manutenzioni', 'commesse',    'Documenti',          20, 'Manutenzioni',        'Registri e interventi di manutenzione',               'shield-check',   30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('manuali',      'commesse',    'Documenti',          20, 'Manuali d''uso',      'Manuali per impianti elettrici e fotovoltaici',       'book',           40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('cabine',       'commesse',    'Documenti',          20, 'Cabine MT',           'Documentazione delle cabine di media tensione',       'bolt',           50, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null),
+ ('impianti_fv',  'fv',          'Fotovoltaico',       30, 'Impianti FV',         'Impianti, pratiche e iter di connessione',            'solar-panel',    10, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
+ ('fv_tecnici',   'fv',          'Fotovoltaico',       30, 'Dati tecnici',        'Moduli, inverter, accumuli, stringhe',                'sun',            20, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
+ ('fv_fiscali',   'fv',          'Fotovoltaico',       30, 'Dati fiscali',        'Titolari, regime, dati per GSE',                      'receipt',        30, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
+ ('credenziali',  'fv',          'Fotovoltaico',       30, 'Credenziali',         'Accessi ai portali (solo amministratori)',            'key',            40, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, 'admin'),
+ ('cci',          'fv',          'Fotovoltaico',       30, 'CCI',                 'Controllori centrali d''impianto',                    'cpu',            50, 'https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn', null, null),
+ ('quadri',       'cavi',        'Quadri e cavi',      40, 'Quadri',              'Quadri CE, quadri BT e schema quadro',                'layout-grid',    10, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
+ ('pressacavi',   'cavi',        'Quadri e cavi',      40, 'Pressacavi e piastre','Scelta pressacavi e forature delle piastre',          'box',            20, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
+ ('lista_cavi',   'cavi',        'Quadri e cavi',      40, 'Lista cavi',          'Elenco cavi con partenze, arrivi e metri',            'plug',           30, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
+ ('cavo_singolo', 'cavi',        'Quadri e cavi',      40, 'Cavo singolo',        'Calcolo rapido di una linea',                         'calculator',     40, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
+ ('riempimento',  'cavi',        'Quadri e cavi',      40, 'Riempimento tubi e canali','Verifica del riempimento',                       'ruler-2',        50, 'https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c', null, null),
+ ('pulsantiere',  'pulsantiere', 'Domotica',           50, 'Pulsantiere',         'Case, tasti, foglio di cantiere e distinta',          'device-tablet',  10, 'https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH', null, null),
+ ('luci',         'luci',        'Progettazione 3D',   60, 'Progettazione luci',  'Planimetrie, punti luce, verifiche, vista 3D',        'bulb',           10, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null),
+ ('fv3d',         'fv3d',        'Progettazione 3D',   60, 'Fotovoltaico 3D',     'Falde, moduli, ombre e stringhe (in sviluppo)',       'cube',           20, null, null, null),
+ ('utenti',       'archivio',    'Amministrazione',    90, 'Utenti e permessi',   'Ruoli e accesso alle sezioni',                        'users',          10, null, 'interno:utenti', 'admin'),
+ ('impresa',      'archivio',    'Amministrazione',    90, 'La mia impresa',      'Dati di Fusaro Impianti per i documenti',             'building',       20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin')
 on conflict (codice) do nothing;
 
 -- 3. UTENTI E PERMESSI --------------------------------------------------
@@ -391,6 +436,36 @@ begin
   return l;
 end $$;
 
+-- Livello su una singola sezione: prima la riga della sezione, poi quella dell'app
+create or replace function public.livello_sezione(p_sezione text)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare r text; z record; l text;
+begin
+  r := public.mio_ruolo();
+  if r is null then return 'nessuno'; end if;
+  select * into z from public.sezioni where codice = p_sezione and attiva;
+  if not found then return 'nessuno'; end if;
+  if r = 'admin' then return 'modifica'; end if;
+  if z.ruolo_minimo = 'admin' then return 'nessuno'; end if;
+  select livello into l from public.permessi where utente = auth.uid() and app = z.app and sezione = p_sezione;
+  if l is null then l := public.livello_app(z.app); end if;
+  if r = 'viewer' and l = 'modifica' then l := 'lettura'; end if;
+  return l;
+end $$;
+
+-- Le tessere che l'utente collegato può vedere, con il suo livello (una sola chiamata dal launcher)
+create or replace function public.mie_sezioni()
+returns table (codice text, app text, gruppo text, gruppo_ordine int, nome text, descrizione text,
+               icona text, ordine int, url_attuale text, modulo text, livello text)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select s.codice, s.app, s.gruppo, s.gruppo_ordine, s.nome, s.descrizione, s.icona, s.ordine,
+           s.url_attuale, s.modulo, public.livello_sezione(s.codice) as livello
+      from public.sezioni s where s.attiva) t
+   where t.livello <> 'nessuno'
+   order by t.gruppo_ordine, t.ordine
+$$;
+
 -- Può modificare l'archivio comune: admin, o editor con almeno un'app in modifica
 create or replace function public.puo_scrivere_comuni()
 returns boolean language sql stable security definer set search_path = public as $$
@@ -451,6 +526,7 @@ $$;
 
 -- Attivo le regole su tutte le tabelle
 alter table public.app_elenco         enable row level security;
+alter table public.sezioni            enable row level security;
 alter table public.profili            enable row level security;
 alter table public.permessi           enable row level security;
 alter table public.impresa            enable row level security;
@@ -478,6 +554,9 @@ end $$;
 -- App
 create policy app_leggi   on public.app_elenco for select to authenticated using (public.mio_ruolo() is not null);
 create policy app_admin   on public.app_elenco for all    to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy sezioni_leggi on public.sezioni for select to authenticated using (public.mio_ruolo() is not null);
+create policy sezioni_admin on public.sezioni for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Profili: ognuno vede il proprio; gli interni vedono i nomi dei colleghi; solo l'admin modifica
 create policy profili_leggi on public.profili for select to authenticated
@@ -580,6 +659,8 @@ grant usage on all sequences in schema public to authenticated;
 grant execute on function public.soggetti_simili(text,text,text,uuid) to authenticated;
 grant execute on function public.livello_app(text) to authenticated;
 grant execute on function public.mio_ruolo() to authenticated;
+grant execute on function public.livello_sezione(text) to authenticated;
+grant execute on function public.mie_sezioni() to authenticated;
 
 -- 8. ARCHIVIO FILE (STORAGE) --------------------------------------------
 -- Bucket privato 'allegati'. I file si organizzano per commessa:

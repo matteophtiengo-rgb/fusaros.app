@@ -28,25 +28,36 @@ PROFILI = [
 ]
 PERMESSI = [dict(utente='u2',app='cavi',sezione='*',livello='nessuno'), dict(utente='u3',app='fv',sezione='*',livello='lettura')]
 
+import re as _re
+_cat = json.loads(_re.search(r'export const CATALOGO = (\[.*\]);', (SITO/'shared/catalogo.js').read_text(), _re.S).group(1))
+SOGGETTI = [dict(id='s1',tipo='persona_fisica',denominazione='Mario Rossi',cf='RSSMRA80A01F205X',piva=None,comune='Vicenza',prov='VI'),
+            dict(id='s2',tipo='persona_giuridica',denominazione='Condominio Aurora di Via Roma 12 con nome molto lungo per la prova',cf=None,piva='01234567890',comune='Schio',prov='VI')]
 FINTO = """
 const DB = %s;
+const CAT = %s;
 let sessione = null;
 function q(tab){ let rows = DB[tab] || []; const b = {
-  select(){return b}, order(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
+  select(){return b}, order(){return b}, limit(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
   match(){return Promise.resolve({error:null})}, delete(){return b},
+  insert(r){DB[tab].push({...r,id:'n'+Date.now()}); return Promise.resolve({error:null})},
   update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(){return Promise.resolve({error:null})},
   maybeSingle(){return Promise.resolve({data:rows[0]||null,error:null})},
   then(ok){return Promise.resolve({data:rows,error:null}).then(ok)} }; return b; }
+function ruolo(){ return DB.profili.find(x=>x.id===sessione?.user.id)?.ruolo; }
+function liv(z){ const u=sessione.user.id, r=ruolo(); if(r==='admin') return 'modifica'; if(z.ruolo_minimo==='admin') return 'nessuno';
+  const p=DB.permessi.find(x=>x.utente===u&&x.app===z.app&&(x.sezione===z.codice||x.sezione==='*'));
+  let l=p?p.livello:(r==='editor'?'modifica':r==='viewer'?'lettura':'nessuno'); return l; }
 export function createClient(){ return {
   auth:{ getSession:async()=>({data:{session:sessione}}), onAuthStateChange(){},
     signInWithPassword:async({email})=>{ sessione={user:{id: email.startsWith('esterno')?'u3':'u1'}}; return {error:null}; },
     signOut:async()=>{sessione=null}, signUp:async()=>({data:{session:null},error:null}),
     resetPasswordForEmail:async()=>({error:null}), updateUser:async()=>({error:null}) },
   from:q,
-  rpc:async(fn,a)=>{ const u=sessione?.user.id; const p=DB.permessi.find(x=>x.utente===u&&x.app===a.p_app);
-    const r=DB.profili.find(x=>x.id===u).ruolo; let l=p?p.livello:(r==='admin'||r==='editor'?'modifica':r==='viewer'?'lettura':'nessuno');
-    if(r==='admin') l='modifica'; return {data:l,error:null}; } }; }
-""" % json.dumps(dict(app_elenco=APPS, profili=PROFILI, permessi=PERMESSI))
+  rpc:async(fn,a)=>{
+    if(fn==='mie_sezioni') return {data:CAT.map(z=>({...z,livello:liv(z)})).filter(z=>z.livello!=='nessuno'),error:null};
+    if(fn==='soggetti_simili') return {data:DB.soggetti.filter(x=>(a.p_cf&&x.cf===a.p_cf)||x.denominazione.toLowerCase().includes((a.p_denominazione||'').toLowerCase().split(' ')[0])).map(x=>({...x,motivo:'nome simile',somiglianza:.6})),error:null};
+    return {data:'modifica',error:null}; } }; }
+""" % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
 
 FORMATI = {'telefono': (390, 844), 'tablet': (820, 1180), 'pc': (1440, 900)}
 errori = []
@@ -71,31 +82,52 @@ with sync_playwright() as p:
             # 1. anteprima senza archivio
             ctx, pg = pagina(fmt, tema, False)
             pg.goto(BASE); pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(600)
+            n = pg.locator('.tile').count()
+            if n != 20: errori.append(f'{fmt}/{tema} anteprima: {n} tessere invece di 20')
             pg.screenshot(path=str(OUT / f'anteprima-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} anteprima: scorrimento laterale')
-            # menu aperto
+            pg.fill('#cerca', 'quadr'); pg.wait_for_timeout(100)
+            nv = pg.locator('.tile:not(.nascosto)').count()
+            if nv != 5: errori.append(f'{fmt}/{tema}: ricerca "quadr" mostra {nv} tessere')
+            pg.fill('#cerca', '')
             pg.click('#btn-menu'); pg.wait_for_timeout(200)
             box = pg.locator('#menu').bounding_box()
             if box['x'] < 0 or box['x'] + box['width'] > FORMATI[fmt][0]: errori.append(f'{fmt}/{tema}: menu esce dallo schermo')
             pg.screenshot(path=str(OUT / f'menu-{fmt}-{tema}.png'))
             ctx.close()
-            # 2. archivio finto: accesso, home admin, utenti, esterno
+            # 2. archivio finto
             ctx, pg = pagina(fmt, tema, True)
-            pg.goto(BASE); pg.wait_for_selector('#v-accesso:not(.nascosto)'); pg.wait_for_timeout(400)
-            pg.click('#acc-invia'); pg.wait_for_timeout(150)  # campi vuoti → errore
-            pg.screenshot(path=str(OUT / f'accesso-{fmt}-{tema}.png'), full_page=True)
+            pg.goto(BASE); pg.wait_for_selector('#v-accesso:not(.nascosto)'); pg.wait_for_timeout(300)
+            pg.click('#acc-invia'); pg.wait_for_timeout(150)
             if not pg.inner_text('#acc-msg').strip(): errori.append(f'{fmt}/{tema}: nessun errore con campi vuoti')
+            if pg.locator('#campo-nome').is_visible(): errori.append(f'{fmt}/{tema}: campo nome visibile in accesso')
             pg.fill('#acc-email', 'matteo@fusaroimpianti.it'); pg.fill('#acc-pw', 'password123'); pg.click('#acc-invia')
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
+            n = pg.locator('.tile').count()
+            if n != 23: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 23')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
-            pg.click('#btn-menu'); pg.click('#m-utenti'); pg.wait_for_selector('.utente'); pg.wait_for_timeout(300)
+            # sezione soggetti caricata su richiesta
+            pg.click('a.tile[href="#/s/soggetti"]'); pg.wait_for_selector('.riga'); pg.wait_for_timeout(300)
+            pg.screenshot(path=str(OUT / f'soggetti-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} soggetti: scorrimento laterale')
+            pg.click('#sg-nuovo'); pg.wait_for_selector('#sg-form')
+            pg.click('#sg-form button[type=submit]'); pg.wait_for_timeout(100)
+            if 'nome' not in pg.inner_text('#sg-msg'): errori.append(f'{fmt}/{tema}: manca errore nome vuoto')
+            pg.fill('#sg-denominazione', 'Mario Rossi'); pg.click('#sg-form button[type=submit]')
+            pg.wait_for_selector('.doppi'); pg.wait_for_timeout(200)
+            pg.screenshot(path=str(OUT / f'doppione-{fmt}-{tema}.png'), full_page=True)
+            pg.click('#sg-comunque'); pg.wait_for_timeout(400)
+            if 'Salvato' not in pg.inner_text('#avvisi'): errori.append(f'{fmt}/{tema}: salva comunque non riuscito')
+            # utenti e permessi
+            pg.goto(BASE + '#/s/utenti'); pg.wait_for_selector('.utente'); pg.wait_for_timeout(200)
+            pg.locator('.perm-dett summary').first.click(); pg.wait_for_timeout(200)
             pg.screenshot(path=str(OUT / f'utenti-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} utenti: scorrimento laterale')
             pg.click('#btn-menu'); pg.click('#m-esci'); pg.wait_for_selector('#v-accesso:not(.nascosto)')
             pg.fill('#acc-email', 'esterno@studio.it'); pg.fill('#acc-pw', 'password123'); pg.click('#acc-invia')
             pg.wait_for_selector('#v-home:not(.nascosto)'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
-            if n != 1: errori.append(f'{fmt}/{tema}: esterno vede {n} app invece di 1')
+            if n != 4: errori.append(f'{fmt}/{tema}: esterno vede {n} tessere invece di 4')
             pg.screenshot(path=str(OUT / f'home-esterno-{fmt}-{tema}.png'), full_page=True)
             ctx.close()
     br.close()
