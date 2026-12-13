@@ -48,7 +48,7 @@ export async function profilo() {
 export function idApp(p) {
   if (!p) return '';
   if (p.ruolo === 'admin') return 'admin';
-  return String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id;
+  return p.utente || String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id;
 }
 function salvaIdentita(p) {
   try { localStorage.setItem('fusaro-identita', JSON.stringify({ id: idApp(p), uid: p.id, nome: p.nome || '', ruolo: p.ruolo })); } catch {}

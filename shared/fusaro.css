@@ -270,3 +270,6 @@ html[data-glass] .tile-ico{background:linear-gradient(145deg,color-mix(in srgb,#
 body.in-scheda .fz-top,body.in-scheda main,body.in-scheda .piede{display:none}
 body.con-schede .fz-top{top:46px}
 @media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab>i{display:none}}
+
+.utente-nome{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--text-2)}
+.utente-nome input{min-height:36px;max-width:200px}

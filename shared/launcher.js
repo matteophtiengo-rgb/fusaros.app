@@ -42,7 +42,7 @@ segnaTema();
 $('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
-$('m-nome').onclick = () => { apriMenu(false); $('nome-nuovo').value = prof?.nome || ''; $('nome-msg').textContent = ''; mostra('v-nome'); $('nome-nuovo').focus(); };
+$('m-nome').onclick = () => { apriMenu(false); $('nome-nuovo').value = prof?.nome || ''; $('utente-nuovo').value = prof?.utente || ''; $('nome-msg').textContent = ''; mostra('v-nome'); $('nome-nuovo').focus(); };
 $('nome-annulla').onclick = () => instrada();
 $('f-nome').onsubmit = async e => {
   e.preventDefault();
@@ -51,14 +51,20 @@ $('f-nome').onsubmit = async e => {
   let r = await sb.rpc('aggiorna_mio_nome', { p_nome: nome });
   if (r.error && /function|schema cache/i.test(r.error.message)) r = await sb.from('profili').update({ nome }).eq('id', prof.id);
   if (r.error) return msg('nome-msg', 'Non salvato: ' + r.error.message);
-  prof = await fz.profilo(); aggiornaMenu(); instrada(); avviso('ok', 'Nome aggiornato.');
+  const ut = $('utente-nuovo').value.trim().toLowerCase();
+  if (ut && ut !== (prof.utente || '')) {
+    const u = await sb.rpc('aggiorna_mio_utente', { p_utente: ut });
+    if (u.error) return msg('nome-msg', /function|schema cache/i.test(u.error.message) ? 'Per il nome utente va prima rilanciato lo script del database.' : 'Nome utente non salvato: ' + u.error.message);
+    if (u.data) return msg('nome-msg', u.data);
+  }
+  prof = await fz.profilo(); aggiornaMenu(); instrada(); avviso('ok', 'Profilo aggiornato.');
 };
 
 function aggiornaMenu() {
   $('menu-collegato').classList.toggle('nascosto', !prof);
   $('m-utenti').classList.toggle('nascosto', prof?.ruolo !== 'admin');
   $('menu-testa').innerHTML = prof
-    ? `<b>${esc(prof.nome || prof.email)}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)} · ${esc(prof.email || '')}</small>`
+    ? `<b>${esc(prof.nome || prof.email)}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)}${prof.utente ? ' · ' + esc(prof.utente) : ''} · ${esc(prof.email || '')}</small>`
     : `<b>Non collegato</b><small>Accedi per vedere le tue app</small>`;
 }
 
@@ -303,6 +309,7 @@ function impostaModo(registra) {
   $('acc-titolo').textContent = registra ? 'Crea account' : 'Accedi';
   $('acc-invia').textContent = registra ? 'Crea account' : 'Entra';
   $('campo-nome').hidden = !registra;
+  $('acc-email-lab').textContent = registra ? 'E-mail' : 'E-mail o nome utente';
   $('acc-pw').autocomplete = registra ? 'new-password' : 'current-password';
   $('acc-registra').textContent = registra ? 'Ho già un account' : 'Crea account';
   $('acc-msg').textContent = ''; $('acc-msg').className = 'msg';
@@ -311,7 +318,13 @@ $('acc-registra').onclick = () => impostaModo(!modoRegistra);
 
 $('f-accesso').onsubmit = async e => {
   e.preventDefault();
-  const email = $('acc-email').value.trim(), pw = $('acc-pw').value, nome = $('acc-nome').value.trim();
+  let email = $('acc-email').value.trim(); const pw = $('acc-pw').value, nome = $('acc-nome').value.trim();
+  if (!email) return msg('acc-msg', modoRegistra ? 'Scrivi la tua e-mail.' : 'Scrivi la tua e-mail o il tuo nome utente.');
+  if (!email.includes('@') && !modoRegistra && sb) {
+    const r = await sb.rpc('email_per_accesso', { p_utente: email });
+    if (r.error || !r.data) return msg('acc-msg', 'Nome utente non trovato. Prova con l\'e-mail.');
+    email = r.data;
+  }
   if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi un indirizzo e-mail valido.');
   if (pw.length < 8) return msg('acc-msg', 'La password deve avere almeno 8 caratteri.');
   if (modoRegistra && !nome) return msg('acc-msg', 'Scrivi nome e cognome.');
@@ -332,9 +345,10 @@ $('f-accesso').onsubmit = async e => {
   } finally { $('acc-invia').disabled = false; }
 };
 $('acc-dimenticata').onclick = async () => {
-  const email = $('acc-email').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail, poi premi "Password dimenticata?".');
+  let email = $('acc-email').value.trim();
   if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
+  if (email && !email.includes('@')) { const r = await sb.rpc('email_per_accesso', { p_utente: email }); email = r.data || ''; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail o il nome utente, poi premi "Password dimenticata?".');
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   msg('acc-msg', error ? error.message : 'Se l\'indirizzo è registrato, ti arriva un\'e-mail con il link per scegliere una nuova password.', !error);
 };
@@ -391,7 +405,8 @@ async function sezioneUtenti(corpo) {
       }).join('');
       return `<div class="utente">
         <div class="utente-testa">
-          <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${esc(u.email || '')}</small></div>
+          <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${esc(u.email || '')}</small>
+            <label class="utente-nome"><span>Nome utente</span><input type="text" value="${esc(u.utente || '')}" data-utente="${u.id}" autocapitalize="none" spellcheck="false" aria-label="Nome utente di ${esc(u.nome || u.email)}"></label></div>
           ${sel(u.ruolo, RUOLI, `data-ruolo="${u.id}" aria-label="Ruolo di ${esc(u.nome || u.email)}" ${io ? 'disabled' : ''}`)}
           <label class="interruttore"><input type="checkbox" data-disatt="${u.id}" ${u.disattivato ? 'checked' : ''} ${io ? 'disabled' : ''}> Disattivato</label>
         </div>
@@ -403,6 +418,12 @@ async function sezioneUtenti(corpo) {
     const t = e.target; let r;
     if (t.dataset.ruolo) r = await sb.from('profili').update({ ruolo: t.value }).eq('id', t.dataset.ruolo);
     else if (t.dataset.disatt) r = await sb.from('profili').update({ disattivato: t.checked }).eq('id', t.dataset.disatt);
+    else if (t.dataset.utente) {
+      const v = t.value.trim().toLowerCase();
+      if (!/^[a-z0-9._-]{3,30}$/.test(v)) { avviso('err', 'Il nome utente deve avere da 3 a 30 caratteri: lettere, numeri, punto, trattino.'); return; }
+      r = await sb.from('profili').update({ utente: v }).eq('id', t.dataset.utente);
+      if (r.error && /duplicate|unique/i.test(r.error.message)) { avviso('err', 'Questo nome utente è già usato.'); return; }
+    }
     else if (t.dataset.perm) {
       const [utente, app, sezione] = t.dataset.perm.split('|');
       r = t.value ? await sb.from('permessi').upsert({ utente, app, sezione, livello: t.value })

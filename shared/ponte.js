@@ -161,7 +161,7 @@
       const [{ data: p }, { data: l }, { data: tutti }] = await Promise.all([
         sb.from('profili').select('*').eq('id', session.user.id).maybeSingle(),
         sb.rpc('livello_app', { p_app: APP }),
-        sb.from('profili').select('id,email,nome,ruolo,disattivato'),
+        sb.from('profili').select('id,email,nome,ruolo,disattivato,utente'),
       ]);
       if (!p || p.disattivato) { vaiA(BASE); throw new Error('account non attivo'); }
       me = p; livello = l || 'nessuno'; profili = tutti || [p];
@@ -177,7 +177,7 @@
 
   // Nome utente dentro l'app: 'admin' per l'amministratore, altrimenti la parte dell'e-mail prima della @
   const idApp = p => p.ruolo === 'admin' ? 'admin'
-    : (String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id);
+    : (p.utente || String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id);
 
   // ---------- Archivio in memoria, allineato con il database ----------
   const cache = new Map();          // percorso -> Map(id -> dati)

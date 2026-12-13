@@ -126,3 +126,17 @@ reset role;
 select pg_temp.come('00000000-0000-0000-0000-000000000004'); set role authenticated;
 select 'esterno legge documenti pulsantiere: ' || count(*) from public.documenti_app where app = 'pulsantiere';
 reset role;
+
+-- NOME UTENTE
+reset role;
+select 'nomi utente: ' || string_agg(coalesce(utente,'-'), ', ' order by email) from public.profili;
+set role anon;
+select 'accesso con "EDITOR": ' || coalesce(public.email_per_accesso('EDITOR'), 'nessuno');
+select 'accesso con "inesistente": ' || coalesce(public.email_per_accesso('inesistente'), 'nessuno');
+reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000002'); set role authenticated;
+select 'cambio in "admin" (già usato?): ' || coalesce(public.aggiorna_mio_utente('admin'), 'ok');
+select 'cambio in "luca": ' || coalesce(public.aggiorna_mio_utente('luca'), 'ok');
+select 'cambio in "x": ' || coalesce(public.aggiorna_mio_utente('x'), 'ok');
+reset role;
+select 'dopo: ' || string_agg(coalesce(utente,'-'), ', ' order by email) from public.profili;

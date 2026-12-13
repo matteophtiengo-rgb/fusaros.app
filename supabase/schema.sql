@@ -155,12 +155,40 @@ create table if not exists public.permessi (
 create or replace function public.nuovo_utente()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profili (id, email, nome, ruolo)
+  insert into public.profili (id, email, nome, ruolo, utente)
   values (new.id, new.email,
           coalesce(new.raw_user_meta_data->>'nome', split_part(new.email,'@',1)),
-          case when exists (select 1 from public.profili) then 'external' else 'admin' end)
+          case when exists (select 1 from public.profili) then 'external' else 'admin' end,
+          (select case when exists (select 1 from public.profili where lower(utente) = b) then b || '.' || substr(md5(new.id::text), 1, 4) else b end
+             from (select lower(regexp_replace(split_part(new.email, '@', 1), '[^a-zA-Z0-9._-]', '', 'g')) as b) x))
   on conflict (id) do nothing;
   return new;
+end $$;
+
+-- Nome utente per entrare anche senza scrivere l'e-mail (es. 'matteo')
+alter table public.profili add column if not exists utente text;
+update public.profili set utente = lower(regexp_replace(split_part(email, '@', 1), '[^a-zA-Z0-9._-]', '', 'g'))
+ where utente is null and email is not null
+   and not exists (select 1 from public.profili q where lower(q.utente) = lower(regexp_replace(split_part(profili.email, '@', 1), '[^a-zA-Z0-9._-]', '', 'g')));
+create unique index if not exists profili_utente on public.profili (lower(utente));
+
+-- Dal nome utente all'e-mail, solo per l'accesso (account attivi)
+create or replace function public.email_per_accesso(p_utente text)
+returns text language sql stable security definer set search_path = public as $$
+  select email from public.profili where lower(utente) = lower(btrim(p_utente)) and not disattivato limit 1
+$$;
+revoke all on function public.email_per_accesso(text) from public;
+grant execute on function public.email_per_accesso(text) to anon, authenticated;
+
+-- Ognuno può cambiare il proprio nome utente, se non è già usato
+create or replace function public.aggiorna_mio_utente(p_utente text)
+returns text language plpgsql security definer set search_path = public as $$
+declare u text := lower(btrim(p_utente));
+begin
+  if u !~ '^[a-z0-9._-]{3,30}$' then return 'Il nome utente deve avere da 3 a 30 caratteri: lettere, numeri, punto, trattino.'; end if;
+  if exists (select 1 from public.profili where lower(utente) = u and id <> auth.uid()) then return 'Questo nome utente è già usato.'; end if;
+  update public.profili set utente = u where id = auth.uid();
+  return null;
 end $$;
 
 -- Preferenze personali (vista delle tessere, gruppi chiusi…), seguono l'utente su ogni dispositivo
@@ -744,6 +772,7 @@ grant execute on function public.livello_sezione(text) to authenticated;
 grant execute on function public.mie_sezioni() to authenticated;
 grant execute on function public.salva_preferenze(jsonb) to authenticated;
 grant execute on function public.aggiorna_mio_nome(text) to authenticated;
+grant execute on function public.aggiorna_mio_utente(text) to authenticated;
 
 -- 8. ARCHIVIO FILE (STORAGE) --------------------------------------------
 -- Bucket privato 'allegati'. I file si organizzano per commessa:

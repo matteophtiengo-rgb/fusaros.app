@@ -52,7 +52,7 @@
         <div id="menu-collegato" class="nascosto">
           <div class="sep"></div>
           <a id="m-utenti" class="nascosto" role="menuitem" href="#/s/utenti"><i class="ti ti-users" aria-hidden="true"></i>Utenti e permessi</a>
-          <button id="m-nome" role="menuitem"><i class="ti ti-edit" aria-hidden="true"></i>Modifica il mio nome</button>
+          <button id="m-nome" role="menuitem"><i class="ti ti-edit" aria-hidden="true"></i>Il mio profilo</button>
           <button id="m-password" role="menuitem"><i class="ti ti-key" aria-hidden="true"></i>Cambia password</button>
           <button id="m-esci" role="menuitem"><i class="ti ti-logout" aria-hidden="true"></i>Esci</button>
         </div>
@@ -73,8 +73,8 @@
       <h1 id="acc-titolo">Accedi</h1>
       <p class="sotto" id="acc-sotto">Un solo accesso per tutte le app Fusaro.</p>
       <form id="f-accesso" novalidate>
-        <div class="campo"><label for="acc-email">E-mail</label>
-          <input id="acc-email" type="email" autocomplete="username" required placeholder="nome@fusaroimpianti.it"></div>
+        <div class="campo"><label for="acc-email" id="acc-email-lab">E-mail o nome utente</label>
+          <input id="acc-email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="matteo oppure nome@fusaroimpianti.it"></div>
         <div class="campo" id="campo-nome" hidden><label for="acc-nome">Nome e cognome</label>
           <input id="acc-nome" type="text" autocomplete="name"></div>
         <div class="campo" id="campo-pw"><label for="acc-pw">Password</label>
@@ -92,11 +92,13 @@
   <!-- Il mio nome -->
   <section id="v-nome" class="nascosto">
     <div class="accesso card">
-      <h1>Il mio nome</h1>
-      <p class="sotto">Compare nel saluto, nel menu e nelle app.</p>
+      <h1>Il mio profilo</h1>
+      <p class="sotto">Il nome compare nel saluto, nel menu e nelle app. Con il nome utente puoi entrare senza scrivere l'e-mail.</p>
       <form id="f-nome" novalidate>
         <div class="campo"><label for="nome-nuovo">Nome e cognome</label>
           <input id="nome-nuovo" type="text" autocomplete="name" required></div>
+        <div class="campo"><label for="utente-nuovo">Nome utente</label>
+          <input id="utente-nuovo" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="matteo"></div>
         <button class="btn btn-pri" type="submit" style="width:100%">Salva</button>
         <p class="msg" id="nome-msg" role="alert"></p>
         <div class="riga-azioni"><button type="button" class="btn-link" id="nome-annulla">Annulla</button></div>

@@ -54,6 +54,7 @@ export function createClient(){ return {
     resetPasswordForEmail:async()=>({error:null}), updateUser:async()=>({error:null}) },
   from:q,
   rpc:async(fn,a)=>{
+    if(fn==='email_per_accesso') return {data: a.p_utente==='matteo' ? 'matteo@fusaroimpianti.it' : null, error:null};
     if(fn==='mie_sezioni') return {data:CAT.map(z=>({...z,livello:liv(z)})).filter(z=>z.livello!=='nessuno'),error:null};
     if(fn==='soggetti_simili') return {data:DB.soggetti.filter(x=>(a.p_cf&&x.cf===a.p_cf)||x.denominazione.toLowerCase().includes((a.p_denominazione||'').toLowerCase().split(' ')[0])).map(x=>({...x,motivo:'nome simile',somiglianza:.6})),error:null};
     if(fn==='livello_app') return {data:liv({app:a.p_app,codice:'*'}),error:null};
@@ -118,7 +119,9 @@ with sync_playwright() as p:
             pg.click('#acc-invia'); pg.wait_for_timeout(150)
             if not pg.inner_text('#acc-msg').strip(): errori.append(f'{fmt}/{tema}: nessun errore con campi vuoti')
             if pg.locator('#campo-nome').is_visible(): errori.append(f'{fmt}/{tema}: campo nome visibile in accesso')
-            pg.fill('#acc-email', 'matteo@fusaroimpianti.it'); pg.fill('#acc-pw', 'password123'); pg.click('#acc-invia')
+            pg.fill('#acc-email', 'sconosciuto'); pg.fill('#acc-pw', 'password123'); pg.click('#acc-invia'); pg.wait_for_timeout(300)
+            if 'non trovato' not in pg.inner_text('#acc-msg'): errori.append(f'{fmt}/{tema}: nome utente sconosciuto non segnalato')
+            pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
             if n != 23: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 23')
