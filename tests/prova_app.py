@@ -36,6 +36,8 @@ with sync_playwright() as p:
         pg = ctx.new_page(); err = []
         pg.on('pageerror', lambda e: err.append(str(e)[:200]))
         pg.on('console', lambda m: m.type == 'error' and not re.search(r'favicon|ERR_|Failed to load resource', m.text) and err.append(m.text[:200]))
+        if not collegata:  # originale e anteprima senza archivio
+            pg.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'',supabaseAnonKey:''};", content_type='application/javascript'))
         if collegata:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG, content_type='application/javascript'))
             pg.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))

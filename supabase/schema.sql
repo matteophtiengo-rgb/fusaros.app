@@ -171,6 +171,12 @@ returns void language sql security definer set search_path = public as $$
   update public.profili set preferenze = coalesce(p, '{}'::jsonb) where id = auth.uid()
 $$;
 
+-- Ognuno può correggere il proprio nome (non il ruolo)
+create or replace function public.aggiorna_mio_nome(p_nome text)
+returns void language sql security definer set search_path = public as $$
+  update public.profili set nome = nullif(btrim(p_nome), '') where id = auth.uid()
+$$;
+
 drop trigger if exists su_nuovo_utente on auth.users;
 create trigger su_nuovo_utente after insert on auth.users
   for each row execute function public.nuovo_utente();
@@ -737,6 +743,7 @@ grant execute on function public.mio_ruolo() to authenticated;
 grant execute on function public.livello_sezione(text) to authenticated;
 grant execute on function public.mie_sezioni() to authenticated;
 grant execute on function public.salva_preferenze(jsonb) to authenticated;
+grant execute on function public.aggiorna_mio_nome(text) to authenticated;
 
 -- 8. ARCHIVIO FILE (STORAGE) --------------------------------------------
 -- Bucket privato 'allegati'. I file si organizzano per commessa:

@@ -2,7 +2,7 @@
 import { fz, configurato, client, esc, RUOLI, LIVELLI, applicaTema, temaAttuale } from './fusaro.js';
 
 const $ = id => document.getElementById(id);
-const VISTE = ['v-carica', 'v-accesso', 'v-password', 'v-home', 'v-sezione'];
+const VISTE = ['v-carica', 'v-accesso', 'v-password', 'v-nome', 'v-home', 'v-sezione'];
 function mostra(v) { VISTE.forEach(x => $(x).classList.toggle('nascosto', x !== v)); }
 function avviso(tipo, html) {
   $('avvisi').innerHTML = html ? `<div class="avviso avviso-${tipo}"><i class="ti ti-${tipo === 'err' ? 'alert-circle' : tipo === 'ok' ? 'circle-check' : 'info-circle'}" aria-hidden="true"></i><p>${html}</p></div>` : '';
@@ -25,6 +25,17 @@ segnaTema();
 $('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); } catch {} prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
+$('m-nome').onclick = () => { apriMenu(false); $('nome-nuovo').value = prof?.nome || ''; $('nome-msg').textContent = ''; mostra('v-nome'); $('nome-nuovo').focus(); };
+$('nome-annulla').onclick = () => instrada();
+$('f-nome').onsubmit = async e => {
+  e.preventDefault();
+  const nome = $('nome-nuovo').value.trim().replace(/\s+/g, ' ');
+  if (nome.length < 2) return msg('nome-msg', 'Scrivi nome e cognome.');
+  let r = await sb.rpc('aggiorna_mio_nome', { p_nome: nome });
+  if (r.error && /function|schema cache/i.test(r.error.message)) r = await sb.from('profili').update({ nome }).eq('id', prof.id);
+  if (r.error) return msg('nome-msg', 'Non salvato: ' + r.error.message);
+  prof = await fz.profilo(); aggiornaMenu(); instrada(); avviso('ok', 'Nome aggiornato.');
+};
 
 function aggiornaMenu() {
   $('menu-collegato').classList.toggle('nascosto', !prof);

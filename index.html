@@ -36,6 +36,7 @@
         <div id="menu-collegato" class="nascosto">
           <div class="sep"></div>
           <a id="m-utenti" class="nascosto" role="menuitem" href="#/s/utenti"><i class="ti ti-users" aria-hidden="true"></i>Utenti e permessi</a>
+          <button id="m-nome" role="menuitem"><i class="ti ti-edit" aria-hidden="true"></i>Modifica il mio nome</button>
           <button id="m-password" role="menuitem"><i class="ti ti-key" aria-hidden="true"></i>Cambia password</button>
           <button id="m-esci" role="menuitem"><i class="ti ti-logout" aria-hidden="true"></i>Esci</button>
         </div>
@@ -68,6 +69,21 @@
           <button type="button" class="btn-link" id="acc-dimenticata">Password dimenticata?</button>
           <button type="button" class="btn-link" id="acc-registra" hidden>Crea account</button>
         </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Il mio nome -->
+  <section id="v-nome" class="nascosto">
+    <div class="accesso card">
+      <h1>Il mio nome</h1>
+      <p class="sotto">Compare nel saluto, nel menu e nelle app.</p>
+      <form id="f-nome" novalidate>
+        <div class="campo"><label for="nome-nuovo">Nome e cognome</label>
+          <input id="nome-nuovo" type="text" autocomplete="name" required></div>
+        <button class="btn btn-pri" type="submit" style="width:100%">Salva</button>
+        <p class="msg" id="nome-msg" role="alert"></p>
+        <div class="riga-azioni"><button type="button" class="btn-link" id="nome-annulla">Annulla</button></div>
       </form>
     </div>
   </section>

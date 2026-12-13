@@ -70,6 +70,8 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         pg.on('console', lambda m: m.type == 'error' and errori.append(f'{fmt}/{tema}: {m.text}'))
         pg.on('pageerror', lambda e: errori.append(f'{fmt}/{tema}: {e}'))
+        if not finto:  # anteprima: archivio non collegato
+            pg.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'',supabaseAnonKey:'',permettiRegistrazione:true};", content_type='application/javascript'))
         if finto:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG_FINTA, content_type='application/javascript'))
             pg.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))
@@ -118,6 +120,9 @@ with sync_playwright() as p:
             n = pg.locator('.tile').count()
             if n != 23: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 23')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
+            pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
+            pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
+            pg.click('#nome-annulla'); pg.wait_for_selector('#v-home:not(.nascosto)')
             # sezione soggetti caricata su richiesta
             pg.click('a.tile-link[href="#/s/soggetti"]'); pg.wait_for_selector('.riga'); pg.wait_for_timeout(300)
             pg.screenshot(path=str(OUT / f'soggetti-{fmt}-{tema}.png'), full_page=True)
