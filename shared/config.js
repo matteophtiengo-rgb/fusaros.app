@@ -4,8 +4,8 @@
 // La chiave "anon public" può stare qui: i dati sono protetti dal login e dalle regole
 // del database. La chiave "service_role" NON va mai messa qui.
 window.FZ_CONFIG = {
-  supabaseUrl: '',        // es. 'https://abcdefgh.supabase.co'
-  supabaseAnonKey: '',    // chiave "anon public"
+  supabaseUrl: 'https://sxhvoarzlfkbyxcwdrel.supabase.co',
+  supabaseAnonKey: 'sb_publishable_6Zsci9QxHKbJ4sI45Ruv3g_AGX4CDAY',   // chiave pubblica ("publishable")
   // Mostra "Crea account" nella pagina di accesso. Lasciarlo attivo solo finché non è
   // registrato l'amministratore, poi metterlo a false e disattivare anche le iscrizioni
   // in Supabase → Authentication → Sign In / Providers.
