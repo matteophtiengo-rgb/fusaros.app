@@ -1,0 +1,3 @@
+Copia identica dell'artefatto originale, importata il 13/12/2026.
+SHA-256 del codice originale (senza le righe del ponte): 549f22a93e435d2c83925305222608cb4f2768fc1b9f75b2cbedcab1ff982f41
+Dimensione originale: 329745 byte

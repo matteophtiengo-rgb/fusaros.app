@@ -106,3 +106,23 @@ select pg_temp.come('00000000-0000-0000-0000-000000000003'); set role authentica
 select 'lettore tessere: ' || count(*) || ' · livelli=' || string_agg(distinct livello, ',') from public.mie_sezioni(); reset role;
 select pg_temp.come('00000000-0000-0000-0000-000000000004'); set role authenticated;
 select 'esterno tessere: ' || coalesce(string_agg(codice || '=' || livello, ', '), '-') from public.mie_sezioni(); reset role;
+
+-- PREFERENZE: ognuno salva le sue, senza poter toccare ruolo o altro
+select pg_temp.come('00000000-0000-0000-0000-000000000003'); set role authenticated;
+select public.salva_preferenze('{"vista":"grande","chiusi":["Documenti"]}');
+reset role;
+select 'preferenze lettore: ' || preferenze::text || ' · ruolo ' || ruolo from public.profili where email = 'lettore@fusaro.it';
+
+-- DOCUMENTI DELLE APP
+reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000002'); set role authenticated;
+select pg_temp.prova('editor salva documento pulsantiere', $q$insert into public.documenti_app (app, percorso, id, dati) values ('pulsantiere','projects','p1','{"nome":"Casa"}')$q$, false);
+select pg_temp.prova('editor salva documento cavi (nessuno)', $q$insert into public.documenti_app (app, percorso, id, dati) values ('cavi','orders','o1','{}')$q$, true);
+reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000003'); set role authenticated;
+select 'lettore legge documenti pulsantiere: ' || count(*) from public.documenti_app where app = 'pulsantiere';
+select pg_temp.prova('lettore modifica documento', $q$update public.documenti_app set dati = '{}' where id = 'p1'$q$, true);
+reset role;
+select pg_temp.come('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select 'esterno legge documenti pulsantiere: ' || count(*) from public.documenti_app where app = 'pulsantiere';
+reset role;

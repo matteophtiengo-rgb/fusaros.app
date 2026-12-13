@@ -22,7 +22,7 @@ menu.addEventListener('click', e => { if (e.target.closest('a')) apriMenu(false)
 function segnaTema() { menu.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === temaAttuale())); }
 menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { applicaTema(b.dataset.tema); segnaTema(); });
 segnaTema();
-$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); } catch {} prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
 
@@ -37,6 +37,7 @@ function aggiornaMenu() {
 // ---------------- Tessere ----------------
 function tipoTessera(z) {
   if (z.modulo) return 'modulo';
+  if (z.pagina) return 'pagina';
   if (z.url_attuale) return 'esterna';
   return 'sviluppo';
 }
@@ -44,16 +45,24 @@ function tessera(z) {
   const t = tipoTessera(z);
   const tags = [];
   if (t === 'esterna') tags.push('<span class="tag tag-warn">Versione attuale</span>');
+  if (t === 'pagina') tags.push(configurato ? '<span class="tag tag-ok">Archivio centrale</span>' : '<span class="tag tag-warn">Solo su questo dispositivo</span>');
   if (t === 'sviluppo') tags.push('<span class="tag">In sviluppo</span>');
   if (t === 'modulo' && !z.modulo.startsWith('interno:')) tags.push('<span class="tag tag-ok">Archivio centrale</span>');
   if (z.livello === 'lettura') tags.push('<span class="tag">Sola lettura</span>');
   const attr = t === 'modulo' ? `href="#/s/${esc(z.codice)}" data-modulo="${esc(z.modulo)}"`
+    : t === 'pagina' ? `href="${esc(encodeURI(z.pagina))}" data-pagina="1"`
     : t === 'esterna' ? `href="${esc(z.url_attuale)}" target="_blank" rel="noopener"`
     : 'aria-disabled="true" tabindex="-1"';
-  return `<a class="tile" ${attr} data-cerca="${esc((z.nome + ' ' + (z.descrizione || '') + ' ' + z.gruppo).toLowerCase())}">
-    <span class="tile-ico"><i class="ti ti-${esc(z.icona || 'apps')}" aria-hidden="true"></i></span>
-    <b>${esc(z.nome)}</b><span class="desc">${esc(z.descrizione || '')}</span>
-    <span class="etichette">${tags.join('')}</span></a>`;
+  const stato = t === 'esterna' ? 'warn' : t === 'sviluppo' ? 'off' : t === 'pagina' ? (configurato ? 'ok' : 'warn') : (z.modulo.startsWith('interno:') ? '' : 'ok');
+  const aperta = prefs.aperte?.includes(z.codice);
+  return `<div class="tile${aperta ? ' aperta' : ''}${t === 'sviluppo' ? ' spenta' : ''}" data-codice="${esc(z.codice)}" data-cerca="${esc((z.nome + ' ' + (z.descrizione || '') + ' ' + z.gruppo).toLowerCase())}">
+    <a class="tile-link" ${attr}>
+      <span class="tile-ico">${stato ? `<span class="pallino pallino-${stato}" aria-hidden="true"></span>` : ''}<i class="ti ti-${esc(z.icona || 'apps')}" aria-hidden="true"></i></span>
+      <b>${esc(z.nome)}</b>
+      <span class="tile-dett"><span class="desc">${esc(z.descrizione || '')}</span><span class="etichette">${tags.join('')}</span></span>
+    </a>
+    <button type="button" class="tile-info" aria-expanded="${aperta}" aria-label="${aperta ? 'Riduci' : 'Espandi'} ${esc(z.nome)}"><i class="ti ti-${aperta ? 'chevron-up' : 'info-circle'}" aria-hidden="true"></i></button>
+  </div>`;
 }
 function disegnaTessere() {
   const gruppi = [];
@@ -63,8 +72,15 @@ function disegnaTessere() {
     g.voci.push(z);
   }
   gruppi.sort((a, b) => a.ord - b.ord);
-  $('gruppi').innerHTML = gruppi.map(g => `<div class="gruppo"><h2>${esc(g.nome)}</h2>
-    <div class="griglia">${g.voci.sort((a, b) => a.ordine - b.ordine).map(tessera).join('')}</div></div>`).join('');
+  $('gruppi').className = 'vista-' + (prefs.vista || 'compatta');
+  $('gruppi').innerHTML = gruppi.map((g, i) => {
+    const chiuso = prefs.chiusi?.includes(g.nome);
+    return `<div class="gruppo${chiuso ? ' chiuso' : ''}" data-gruppo="${esc(g.nome)}">
+      <h2><button type="button" class="gruppo-testa" aria-expanded="${!chiuso}" aria-controls="gr-${i}">
+        <i class="ti ti-chevron-down" aria-hidden="true"></i><span>${esc(g.nome)}</span><small>${g.voci.length}</small></button></h2>
+      <div class="griglia" id="gr-${i}">${g.voci.sort((a, b) => a.ordine - b.ordine).map(tessera).join('')}</div></div>`;
+  }).join('');
+  segnaVista();
   $('nessuna-app').classList.toggle('nascosto', sezioni.length > 0);
   filtra();
 }
@@ -74,7 +90,7 @@ function filtra() {
   document.querySelectorAll('#gruppi .gruppo').forEach(g => {
     let n = 0;
     g.querySelectorAll('.tile').forEach(t => { const ok = !q || t.dataset.cerca.includes(q); t.classList.toggle('nascosto', !ok); if (ok) n++; });
-    g.classList.toggle('nascosto', n === 0); visibili += n;
+    g.classList.toggle('nascosto', n === 0); g.classList.toggle('cercando', !!q); visibili += n;
   });
   $('nessun-risultato').classList.toggle('nascosto', !q || visibili > 0);
 }
@@ -88,6 +104,45 @@ function precarica(percorso) {
   if (!caricati.has(percorso)) caricati.set(percorso, import('../' + percorso));
   return caricati.get(percorso);
 }
+
+// ---------------- Preferenze di visualizzazione (per utente) ----------------
+let prefs = { vista: 'compatta', chiusi: [], aperte: [] };
+const PREF_K = () => 'fusaro-prefs-' + (prof?.id || 'anteprima');
+function leggiPrefs() {
+  let p = prof?.preferenze && Object.keys(prof.preferenze).length ? prof.preferenze : null;
+  if (!p) { try { p = JSON.parse(localStorage.getItem(PREF_K()) || 'null'); } catch {} }
+  prefs = { vista: 'compatta', chiusi: [], aperte: [], ...(p || {}) };
+}
+let timerPrefs = null;
+function salvaPrefs() {
+  try { localStorage.setItem(PREF_K(), JSON.stringify(prefs)); } catch {}
+  if (sb && prof) { clearTimeout(timerPrefs); timerPrefs = setTimeout(() => sb.rpc('salva_preferenze', { p: prefs }).then(() => {}, () => {}), 600); }
+}
+function segnaVista() {
+  document.querySelectorAll('.vista-scelta [data-vista]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vista === (prefs.vista || 'compatta')));
+}
+document.querySelectorAll('.vista-scelta [data-vista]').forEach(b => b.onclick = () => {
+  prefs.vista = b.dataset.vista; salvaPrefs();
+  $('gruppi').className = 'vista-' + prefs.vista; segnaVista();
+});
+$('gruppi').addEventListener('click', e => {
+  const testa = e.target.closest('.gruppo-testa');
+  if (testa) {
+    const g = testa.closest('.gruppo'), nome = g.dataset.gruppo, chiudi = !g.classList.contains('chiuso');
+    g.classList.toggle('chiuso', chiudi); testa.setAttribute('aria-expanded', !chiudi);
+    prefs.chiusi = chiudi ? [...new Set([...(prefs.chiusi || []), nome])] : (prefs.chiusi || []).filter(x => x !== nome);
+    salvaPrefs(); return;
+  }
+  const info = e.target.closest('.tile-info');
+  if (info) {
+    const t = info.closest('.tile'), cod = t.dataset.codice, apri = !t.classList.contains('aperta');
+    t.classList.toggle('aperta', apri); info.setAttribute('aria-expanded', apri);
+    info.setAttribute('aria-label', (apri ? 'Riduci ' : 'Espandi ') + t.querySelector('b').textContent);
+    info.querySelector('i').className = 'ti ti-' + (apri ? 'chevron-up' : 'info-circle');
+    prefs.aperte = apri ? [...new Set([...(prefs.aperte || []), cod])] : (prefs.aperte || []).filter(x => x !== cod);
+    salvaPrefs();
+  }
+});
 
 async function caricaSezioni() {
   if (!configurato) {
@@ -204,6 +259,7 @@ async function dopoAccesso() {
   aggiornaMenu();
   if (!prof) { avviso('err', 'Profilo non trovato. Controlla di aver eseguito lo script dell\'archivio su Supabase.'); mostraAccesso(); return; }
   if (prof.disattivato) { avviso('err', 'Il tuo account è disattivato. Rivolgiti all\'amministratore.'); await sb.auth.signOut(); prof = null; aggiornaMenu(); mostraAccesso(); return; }
+  leggiPrefs();
   await caricaSezioni();
   instrada();
 }
@@ -263,9 +319,10 @@ async function sezioneUtenti(corpo) {
 (async () => {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!configurato) {
+    leggiPrefs();
     await caricaSezioni();
     instrada();
-    avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le tessere gialle aprono le versioni attuali delle app. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
+    avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le app funzionano già, ma i dati restano solo su questo dispositivo. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
     return;
   }
   try {

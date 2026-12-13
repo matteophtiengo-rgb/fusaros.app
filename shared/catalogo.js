@@ -12,7 +12,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Lavori"
  },
  {
   "codice": "soggetti",
@@ -25,7 +26,8 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": null,
   "modulo": "sezioni/soggetti.js",
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": null
  },
  {
   "codice": "articoli",
@@ -38,7 +40,8 @@ export const CATALOGO = [
   "ordine": 30,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Listino materiale"
  },
  {
   "codice": "computi",
@@ -51,7 +54,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Computi"
  },
  {
   "codice": "dichiarazioni",
@@ -64,7 +68,8 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Dichiarazioni"
  },
  {
   "codice": "manutenzioni",
@@ -77,7 +82,8 @@ export const CATALOGO = [
   "ordine": 30,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Manutenzioni"
  },
  {
   "codice": "manuali",
@@ -90,7 +96,8 @@ export const CATALOGO = [
   "ordine": 40,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Manuali d'uso"
  },
  {
   "codice": "cabine",
@@ -103,7 +110,8 @@ export const CATALOGO = [
   "ordine": 50,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/commesse/?apri=Cabine MT"
  },
  {
   "codice": "impianti_fv",
@@ -116,7 +124,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/fv/?apri=Impianti"
  },
  {
   "codice": "fv_tecnici",
@@ -129,7 +138,8 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": "https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/fv/?apri=Dati tecnici impianti"
  },
  {
   "codice": "fv_fiscali",
@@ -142,7 +152,8 @@ export const CATALOGO = [
   "ordine": 30,
   "url_attuale": "https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/fv/?apri=Dati fiscali impianti"
  },
  {
   "codice": "credenziali",
@@ -155,7 +166,8 @@ export const CATALOGO = [
   "ordine": 40,
   "url_attuale": "https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn",
   "modulo": null,
-  "ruolo_minimo": "admin"
+  "ruolo_minimo": "admin",
+  "pagina": "app/fv/?apri=Credenziali"
  },
  {
   "codice": "cci",
@@ -168,7 +180,8 @@ export const CATALOGO = [
   "ordine": 50,
   "url_attuale": "https://claude.ai/artifact/19rWJ9oheeipFazi5eZiyn",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/fv/?apri=CCI"
  },
  {
   "codice": "quadri",
@@ -181,7 +194,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/cavi/?apri=Quadri BT"
  },
  {
   "codice": "pressacavi",
@@ -194,7 +208,8 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": "https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/cavi/?apri=Pressacavi e piastre"
  },
  {
   "codice": "lista_cavi",
@@ -207,7 +222,8 @@ export const CATALOGO = [
   "ordine": 30,
   "url_attuale": "https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/cavi/?apri=Lista cavi"
  },
  {
   "codice": "cavo_singolo",
@@ -220,7 +236,8 @@ export const CATALOGO = [
   "ordine": 40,
   "url_attuale": "https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/cavi/?apri=Cavo singolo"
  },
  {
   "codice": "riempimento",
@@ -233,7 +250,8 @@ export const CATALOGO = [
   "ordine": 50,
   "url_attuale": "https://claude.ai/artifact/2vifSHm6B5VRGndbALcz6c",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/cavi/?apri=Riempimento tubi e canali"
  },
  {
   "codice": "pulsantiere",
@@ -246,7 +264,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/AZ4at64FSCciBRQCwmZuRH",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/pulsantiere/"
  },
  {
   "codice": "luci",
@@ -259,7 +278,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": "https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv",
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": "app/luci/"
  },
  {
   "codice": "fv3d",
@@ -272,7 +292,8 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": null,
   "modulo": null,
-  "ruolo_minimo": null
+  "ruolo_minimo": null,
+  "pagina": null
  },
  {
   "codice": "utenti",
@@ -285,7 +306,8 @@ export const CATALOGO = [
   "ordine": 10,
   "url_attuale": null,
   "modulo": "interno:utenti",
-  "ruolo_minimo": "admin"
+  "ruolo_minimo": "admin",
+  "pagina": null
  },
  {
   "codice": "impresa",
@@ -298,6 +320,7 @@ export const CATALOGO = [
   "ordine": 20,
   "url_attuale": "https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge",
   "modulo": null,
-  "ruolo_minimo": "admin"
+  "ruolo_minimo": "admin",
+  "pagina": "app/commesse/?apri=La mia impresa"
  }
 ];

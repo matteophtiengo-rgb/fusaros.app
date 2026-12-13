@@ -1,6 +1,6 @@
 // Modulo comune delle app Fusaro Impianti: archivio, login, permessi, tema.
 // Ogni app lo importa con:  import { fz } from '../shared/fusaro.js';
-import { CONFIG } from './config.js';
+export const CONFIG = window.FZ_CONFIG || {};
 
 const CDN_SUPABASE = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
@@ -44,10 +44,22 @@ export async function profilo() {
   if (!sb || !s) return null;
   const { data, error } = await sb.from('profili').select('*').eq('id', s.user.id).maybeSingle();
   if (error) throw error;
+  if (data) salvaIdentita(data);
   return data;
 }
 
 // Restituisce 'nessuno' | 'lettura' | 'modifica' per l'utente collegato
+// Nome utente usato dentro le app trasferite: l'amministratore è 'admin', gli altri la parte
+// dell'e-mail prima della @ (es. luca.bianchi). Lo legge il ponte delle app.
+export function idApp(p) {
+  if (!p) return '';
+  if (p.ruolo === 'admin') return 'admin';
+  return String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id;
+}
+function salvaIdentita(p) {
+  try { localStorage.setItem('fusaro-identita', JSON.stringify({ id: idApp(p), uid: p.id, nome: p.nome || '', ruolo: p.ruolo })); } catch {}
+}
+
 export async function livello(app) {
   const sb = await client();
   if (!sb) return 'nessuno';
@@ -80,6 +92,7 @@ export async function richiediLogin(app) {
 export async function esci() {
   const sb = await client();
   if (sb) await sb.auth.signOut();
+  try { localStorage.removeItem('fusaro-identita'); } catch {}
   location.href = new URL('../', import.meta.url).href;
 }
 

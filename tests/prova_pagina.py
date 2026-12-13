@@ -12,7 +12,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8765), handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = 'http://127.0.0.1:8765/'
 
-CONFIG_FINTA = """export const CONFIG = { supabaseUrl:'https://finto.supabase.co', supabaseAnonKey:'finta', permettiRegistrazione:true, nomeSito:'App Fusaro Impianti' };"""
+CONFIG_FINTA = """window.FZ_CONFIG = { supabaseUrl:'https://finto.supabase.co', supabaseAnonKey:'finta', permettiRegistrazione:true, nomeSito:'App Fusaro Impianti' };"""
 APPS = [
  dict(codice='commesse',nome='Gestione documenti commesse',descrizione='Lavori, computi, dichiarazioni, quadri CE, manutenzioni',icona='folders',gruppo='leggera',url_attuale='https://claude.ai/a1',percorso='commesse/',ordine=10,attiva=True),
  dict(codice='fv',nome='Archivio impianti FV',descrizione='Cantieri, impianti, pratiche, credenziali, CCI',icona='solar-panel',gruppo='leggera',url_attuale='https://claude.ai/a2',percorso='fv/',ordine=20,attiva=True),
@@ -90,6 +90,18 @@ with sync_playwright() as p:
             nv = pg.locator('.tile:not(.nascosto)').count()
             if nv != 5: errori.append(f'{fmt}/{tema}: ricerca "quadr" mostra {nv} tessere')
             pg.fill('#cerca', '')
+            # vista compatta (predefinita): espando una tessera e chiudo un gruppo
+            pg.locator('.tile-info').first.click(); pg.wait_for_timeout(150)
+            if not pg.locator('.tile.aperta .tile-dett').first.is_visible(): errori.append(f'{fmt}/{tema}: tessera non si espande')
+            pg.locator('.gruppo-testa').nth(1).click(); pg.wait_for_timeout(150)
+            pg.screenshot(path=str(OUT / f'compatta-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} compatta: scorrimento laterale')
+            pg.click('[data-vista=grande]'); pg.wait_for_timeout(150)
+            pg.screenshot(path=str(OUT / f'grande-{fmt}-{tema}.png'), full_page=True)
+            pg.reload(); pg.wait_for_selector('#gruppi.vista-grande .tile')  # la scelta resta salvata
+            if pg.locator('.gruppo.chiuso').count() != 1: errori.append(f'{fmt}/{tema}: gruppo chiuso non ricordato')
+            pg.click('[data-vista=compatta]')
+            pg.locator('.gruppo.chiuso .gruppo-testa').click()
             pg.click('#btn-menu'); pg.wait_for_timeout(200)
             box = pg.locator('#menu').bounding_box()
             if box['x'] < 0 or box['x'] + box['width'] > FORMATI[fmt][0]: errori.append(f'{fmt}/{tema}: menu esce dallo schermo')
@@ -107,7 +119,7 @@ with sync_playwright() as p:
             if n != 23: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 23')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
             # sezione soggetti caricata su richiesta
-            pg.click('a.tile[href="#/s/soggetti"]'); pg.wait_for_selector('.riga'); pg.wait_for_timeout(300)
+            pg.click('a.tile-link[href="#/s/soggetti"]'); pg.wait_for_selector('.riga'); pg.wait_for_timeout(300)
             pg.screenshot(path=str(OUT / f'soggetti-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} soggetti: scorrimento laterale')
             pg.click('#sg-nuovo'); pg.wait_for_selector('#sg-form')

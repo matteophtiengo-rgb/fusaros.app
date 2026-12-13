@@ -11,7 +11,10 @@ Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centr
 | --- | --- |
 | `index.html` | Launcher: accesso e tutte le tessere, divise in gruppi |
 | `shared/` | Parti comuni: `config.js` (collegamento all'archivio), `fusaro.js` (login, permessi, tema), `launcher.js`, `fusaro.css`, `icone.css`, logo |
-| `sezioni/` | Una sezione per file, scaricata solo quando la apri (per ora `soggetti.js`) |
+| `app/` | Le 5 app trasferite dagli artefatti, con il codice identico all'originale (vedi `CONFRONTO.md`) |
+| `shared/ponte.js` | Collega le app trasferite al login unico e all'archivio centrale |
+| `strumenti/importa_app.py` | Reimporta un'app quando viene aggiornata nell'artefatto |
+| `sezioni/` | Sezioni nuove, scritte direttamente sull'archivio centrale (per ora `soggetti.js`) |
 | `sw.js`, `manifest.webmanifest` | Cache per aperture veloci e installazione come app sul telefono |
 | `supabase/schema.sql` | Script che crea tabelle, numerazione delle commesse, controllo doppioni e regole di accesso |
 | `tests/` | Prove automatiche dello script e della pagina |
@@ -44,7 +47,7 @@ Le 23 tessere sono nella tabella `sezioni`. Ognuna appartiene a un'app (commesse
 - Il **livello della singola sezione** decide quali tessere si vedono e se si aprono in sola lettura.
 - Credenziali, Utenti e permessi e La mia impresa si vedono solo dagli amministratori.
 
-Una tessera gialla ("Versione attuale") apre l'artefatto di oggi. Quando una sezione viene trasferita, si scrive il suo file in `sezioni/` e lo si indica nella colonna `modulo`: la tessera diventa verde ("Archivio centrale").
+Ogni tessera apre l'app trasferita (colonna `pagina`) direttamente sulla sezione giusta, oppure una sezione nuova (colonna `modulo`).
 
 Per tenere leggero il launcher, all'apertura si scaricano circa 30 KB compressi, più la libreria di Supabase. Ogni sezione si scarica solo quando la apri, oppure in anticipo quando il dito o il mouse si avvicina alla tessera. Le icone sono solo quelle usate (`tests/genera_icone.py`) invece del font completo.
 

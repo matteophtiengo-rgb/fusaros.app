@@ -8,6 +8,7 @@
 <link rel="icon" href="shared/logo-fusaro.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="modulepreload" href="shared/fusaro.js">
+<script src="shared/config.js"></script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="shared/icone.css">
 <link rel="stylesheet" href="shared/fusaro.css">
@@ -93,8 +94,14 @@
     <div class="home-testa">
       <div><h1 id="saluto">Le tue app</h1><p class="sotto" id="saluto-sotto">Scegli da dove partire.</p></div>
     </div>
-    <div class="cerca"><i class="ti ti-search" aria-hidden="true"></i>
-      <input id="cerca" type="search" placeholder="Cerca una sezione" aria-label="Cerca una sezione" autocomplete="off"></div>
+    <div class="home-strumenti">
+      <div class="cerca"><i class="ti ti-search" aria-hidden="true"></i>
+        <input id="cerca" type="search" placeholder="Cerca una sezione" aria-label="Cerca una sezione" autocomplete="off"></div>
+      <div class="vista-scelta" role="group" aria-label="Dimensione delle tessere">
+        <button type="button" data-vista="compatta" aria-pressed="true" aria-label="Tessere compatte" title="Tessere compatte"><i class="ti ti-layout-list" aria-hidden="true"></i></button>
+        <button type="button" data-vista="grande" aria-pressed="false" aria-label="Tessere grandi" title="Tessere grandi"><i class="ti ti-layout-grid" aria-hidden="true"></i></button>
+      </div>
+    </div>
     <div id="gruppi"></div>
     <p class="sotto nascosto" id="nessun-risultato">Nessuna sezione trovata.</p>
     <p class="sotto nascosto" id="nessuna-app">Non hai ancora accesso a nessuna sezione. Chiedi all'amministratore di abilitarti.</p>

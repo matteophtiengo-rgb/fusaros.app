@@ -67,6 +67,7 @@ create table if not exists public.sezioni (
   ordine        int  not null default 0,
   url_attuale   text,               -- versione attuale finché la sezione non è trasferita
   modulo        text,               -- file della sezione nel sito (es. 'sezioni/soggetti.js')
+  pagina        text,               -- app trasferita che contiene la sezione (es. 'app/cavi/?apri=Lista cavi')
   ruolo_minimo  text check (ruolo_minimo in ('admin')),
   attiva        boolean not null default true
 );
@@ -96,6 +97,33 @@ insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizion
  ('utenti',       'archivio',    'Amministrazione',    90, 'Utenti e permessi',   'Ruoli e accesso alle sezioni',                        'users',          10, null, 'interno:utenti', 'admin'),
  ('impresa',      'archivio',    'Amministrazione',    90, 'La mia impresa',      'Dati di Fusaro Impianti per i documenti',             'building',       20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin')
 on conflict (codice) do nothing;
+
+-- Se la tabella esisteva già (script rilanciato), aggiungo la colonna
+alter table public.sezioni add column if not exists pagina text;
+
+-- Le tessere aprono le app trasferite nel sito, direttamente sulla sezione giusta
+update public.sezioni s set pagina = v.pagina from (values
+ ('commesse',     'app/commesse/?apri=Lavori'),
+ ('articoli',     'app/commesse/?apri=Listino materiale'),
+ ('computi',      'app/commesse/?apri=Computi'),
+ ('dichiarazioni','app/commesse/?apri=Dichiarazioni'),
+ ('manutenzioni', 'app/commesse/?apri=Manutenzioni'),
+ ('manuali',      'app/commesse/?apri=Manuali d''uso'),
+ ('cabine',       'app/commesse/?apri=Cabine MT'),
+ ('impresa',      'app/commesse/?apri=La mia impresa'),
+ ('impianti_fv',  'app/fv/?apri=Impianti'),
+ ('fv_tecnici',   'app/fv/?apri=Dati tecnici impianti'),
+ ('fv_fiscali',   'app/fv/?apri=Dati fiscali impianti'),
+ ('credenziali',  'app/fv/?apri=Credenziali'),
+ ('cci',          'app/fv/?apri=CCI'),
+ ('quadri',       'app/cavi/?apri=Quadri BT'),
+ ('pressacavi',   'app/cavi/?apri=Pressacavi e piastre'),
+ ('lista_cavi',   'app/cavi/?apri=Lista cavi'),
+ ('cavo_singolo', 'app/cavi/?apri=Cavo singolo'),
+ ('riempimento',  'app/cavi/?apri=Riempimento tubi e canali'),
+ ('pulsantiere',  'app/pulsantiere/'),
+ ('luci',         'app/luci/')
+) as v(codice, pagina) where s.codice = v.codice and s.pagina is null;
 
 -- 3. UTENTI E PERMESSI --------------------------------------------------
 -- Un profilo per ogni account di Supabase Auth (creato in automatico).
@@ -134,6 +162,14 @@ begin
   on conflict (id) do nothing;
   return new;
 end $$;
+
+-- Preferenze personali (vista delle tessere, gruppi chiusi…), seguono l'utente su ogni dispositivo
+alter table public.profili add column if not exists preferenze jsonb not null default '{}'::jsonb;
+
+create or replace function public.salva_preferenze(p jsonb)
+returns void language sql security definer set search_path = public as $$
+  update public.profili set preferenze = coalesce(p, '{}'::jsonb) where id = auth.uid()
+$$;
 
 drop trigger if exists su_nuovo_utente on auth.users;
 create trigger su_nuovo_utente after insert on auth.users
@@ -355,6 +391,37 @@ create table if not exists public.allegati (
   creato_da   uuid default auth.uid()
 );
 
+-- Documenti delle app esistenti (trasferite così come sono, con tutte le loro formule).
+-- Ogni app salva qui le sue raccolte con lo stesso schema che usava negli artefatti:
+-- percorso = raccolta (es. 'orders', 'team/archivio/computi'), id = documento.
+create table if not exists public.documenti_app (
+  app           text not null references public.app_elenco(codice),
+  percorso      text not null,
+  id            text not null,
+  dati          jsonb not null default '{}'::jsonb,
+  creato        timestamptz not null default now(),
+  aggiornato    timestamptz not null default now(),
+  aggiornato_da uuid default auth.uid(),
+  primary key (app, percorso, id)
+);
+create index if not exists documenti_app_percorso on public.documenti_app (app, percorso);
+
+create or replace function public.tocca_documento()
+returns trigger language plpgsql as $$
+begin new.aggiornato := now(); new.aggiornato_da := auth.uid(); return new; end $$;
+drop trigger if exists documenti_app_aggiornato on public.documenti_app;
+create trigger documenti_app_aggiornato before update on public.documenti_app
+  for each row execute function public.tocca_documento();
+
+-- Aggiornamenti in tempo reale tra dispositivi (pubblicazione di Supabase Realtime)
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'documenti_app') then
+    execute 'alter publication supabase_realtime add table public.documenti_app';
+  end if;
+end $$;
+
 -- Trigger "ultima modifica"
 do $$
 declare t text;
@@ -454,13 +521,14 @@ begin
 end $$;
 
 -- Le tessere che l'utente collegato può vedere, con il suo livello (una sola chiamata dal launcher)
+drop function if exists public.mie_sezioni();
 create or replace function public.mie_sezioni()
 returns table (codice text, app text, gruppo text, gruppo_ordine int, nome text, descrizione text,
-               icona text, ordine int, url_attuale text, modulo text, livello text)
+               icona text, ordine int, url_attuale text, modulo text, pagina text, livello text)
 language sql stable security definer set search_path = public as $$
   select * from (
     select s.codice, s.app, s.gruppo, s.gruppo_ordine, s.nome, s.descrizione, s.icona, s.ordine,
-           s.url_attuale, s.modulo, public.livello_sezione(s.codice) as livello
+           s.url_attuale, s.modulo, s.pagina, public.livello_sezione(s.codice) as livello
       from public.sezioni s where s.attiva) t
    where t.livello <> 'nessuno'
    order by t.gruppo_ordine, t.ordine
@@ -541,6 +609,7 @@ alter table public.progetti           enable row level security;
 alter table public.credenziali        enable row level security;
 alter table public.allegati           enable row level security;
 alter table public.registro           enable row level security;
+alter table public.documenti_app      enable row level security;
 
 -- Tolgo le regole precedenti (lo script si può rilanciare)
 do $$
@@ -647,6 +716,12 @@ create policy allegati_nuovo on public.allegati for insert to authenticated with
 create policy allegati_canc on public.allegati for delete to authenticated using (
   public.is_admin() or (creato_da = auth.uid() and public.livello_app(coalesce(app,'commesse')) = 'modifica'));
 
+-- Documenti delle app: leggere con livello lettura o modifica sull'app, scrivere con modifica
+create policy documenti_leggi on public.documenti_app for select to authenticated using (public.livello_app(app) <> 'nessuno');
+create policy documenti_nuovo on public.documenti_app for insert to authenticated with check (public.livello_app(app) = 'modifica');
+create policy documenti_mod   on public.documenti_app for update to authenticated using (public.livello_app(app) = 'modifica') with check (public.livello_app(app) = 'modifica');
+create policy documenti_canc  on public.documenti_app for delete to authenticated using (public.livello_app(app) = 'modifica');
+
 -- Registro: lo legge solo l'admin; si scrive solo dai trigger
 create policy registro_admin on public.registro for select to authenticated using (public.is_admin());
 
@@ -661,6 +736,7 @@ grant execute on function public.livello_app(text) to authenticated;
 grant execute on function public.mio_ruolo() to authenticated;
 grant execute on function public.livello_sezione(text) to authenticated;
 grant execute on function public.mie_sezioni() to authenticated;
+grant execute on function public.salva_preferenze(jsonb) to authenticated;
 
 -- 8. ARCHIVIO FILE (STORAGE) --------------------------------------------
 -- Bucket privato 'allegati'. I file si organizzano per commessa:
@@ -674,12 +750,14 @@ drop policy if exists allegati_file_canc on storage.objects;
 
 create policy allegati_file_leggi on storage.objects for select to authenticated using (
   bucket_id = 'allegati' and (public.is_interno()
+    or public.livello_app(split_part(name,'/',1)) <> 'nessuno'
     or public.esterno_vede_commessa(public.uuid_o_null(split_part(name,'/',1)))));
 create policy allegati_file_carica on storage.objects for insert to authenticated with check (
   bucket_id = 'allegati' and (public.puo_scrivere_comuni()
+    or public.livello_app(split_part(name,'/',1)) = 'modifica'
     or public.esterno_vede_commessa(public.uuid_o_null(split_part(name,'/',1)))));
 create policy allegati_file_canc on storage.objects for delete to authenticated using (
-  bucket_id = 'allegati' and public.is_admin());
+  bucket_id = 'allegati' and (public.is_admin() or public.livello_app(split_part(name,'/',1)) = 'modifica'));
 
 -- Fine. Primo passo dopo lo script: registrati dalla pagina iniziale
 -- delle app; il primo account diventa amministratore.
