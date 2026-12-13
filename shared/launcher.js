@@ -1,5 +1,6 @@
 // Launcher: accesso, tessere per gruppo, sezioni caricate su richiesta, utenti e permessi.
-import { fz, configurato, client, esc, RUOLI, LIVELLI, applicaTema, temaAttuale } from './fusaro.js';
+import { fz, configurato, client, esc, RUOLI, LIVELLI, applicaLook, leggiLook, scriviLook } from './fusaro.js';
+import { PALETTE } from './aspetto.js';
 
 const $ = id => document.getElementById(id);
 const VISTE = ['v-carica', 'v-accesso', 'v-password', 'v-nome', 'v-home', 'v-sezione'];
@@ -19,8 +20,24 @@ btnMenu.onclick = e => { e.stopPropagation(); apriMenu(menu.classList.contains('
 document.addEventListener('click', e => { if (!$('menu-wrap').contains(e.target)) apriMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') apriMenu(false); });
 menu.addEventListener('click', e => { if (e.target.closest('a')) apriMenu(false); });
-function segnaTema() { menu.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === temaAttuale())); }
-menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => { applicaTema(b.dataset.tema); segnaTema(); });
+// Aspetto: stesse scelte di Gestione documenti commesse, valgono per tutte le app
+$('palette-scelta').innerHTML = Object.entries(PALETTE).map(([k, p]) =>
+  `<button type="button" data-palette="${k}" aria-pressed="false" title="${esc(p.n)}" aria-label="Colore ${esc(p.n)}"><span style="background:${k === 'classica' ? '#a4521a' : p.l.accent}"></span><small>${esc(p.n)}</small></button>`).join('');
+function segnaTema() {
+  const l = leggiLook();
+  menu.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === l.tema));
+  menu.querySelectorAll('[data-palette]').forEach(b => b.setAttribute('aria-pressed', b.dataset.palette === l.palette));
+  $('opz-vetro').checked = l.glass !== false; $('opz-caldo').checked = l.tone === 'caldo';
+}
+function cambiaLook(patch) {
+  const l = { ...leggiLook(), ...patch };
+  scriviLook(l); applicaLook(l); segnaTema();
+  prefs.look = l; salvaPrefs();
+}
+menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => cambiaLook({ tema: b.dataset.tema }));
+menu.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => cambiaLook({ palette: b.dataset.palette }));
+$('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
+$('opz-caldo').onchange = e => cambiaLook({ tone: e.target.checked ? 'caldo' : 'grigio' });
 segnaTema();
 $('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); } catch {} prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
@@ -123,6 +140,7 @@ function leggiPrefs() {
   let p = prof?.preferenze && Object.keys(prof.preferenze).length ? prof.preferenze : null;
   if (!p) { try { p = JSON.parse(localStorage.getItem(PREF_K()) || 'null'); } catch {} }
   prefs = { vista: 'compatta', chiusi: [], aperte: [], ...(p || {}) };
+  if (prefs.look) { scriviLook(prefs.look); applicaLook(prefs.look); segnaTema(); }
 }
 let timerPrefs = null;
 function salvaPrefs() {

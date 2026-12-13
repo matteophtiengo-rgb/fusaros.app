@@ -51,6 +51,10 @@ Ogni tessera apre l'app trasferita (colonna `pagina`) direttamente sulla sezione
 
 Per tenere leggero il launcher, all'apertura si scaricano circa 30 KB compressi, più la libreria di Supabase. Ogni sezione si scarica solo quando la apri, oppure in anticipo quando il dito o il mouse si avvicina alla tessera. Le icone sono solo quelle usate (`tests/genera_icone.py`) invece del font completo.
 
+## Aspetto comune
+
+Tema (Chiaro, Penombra, Scuro, Sistema), colore, vetro e tono sono quelli di Gestione documenti commesse e valgono per la pagina iniziale e per tutte le app. Si scelgono dal menu utente oppure dalle impostazioni di qualsiasi app: la scelta passa alle altre e segue l'utente su ogni dispositivo (`shared/aspetto.js`, `shared/ponte.js`).
+
 ## Numerazione delle commesse
 
 Il numero si assegna in automatico: **C + anno a 2 cifre + progressivo**, per esempio C27000, C27001… e ricomincia da 000 ogni anno. Le commesse dei periodi precedenti tengono il loro numero originale, che resta anche in `numero_origine`.

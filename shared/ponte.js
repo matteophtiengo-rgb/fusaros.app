@@ -24,9 +24,57 @@
   const PREF = 'app.' + APP + '.';
   const comune = k => /^(fusaro-|sb-)/.test(String(k));
   const S = Storage.prototype, g = S.getItem, st = S.setItem, rm = S.removeItem;
-  S.getItem = function (k) { return g.call(this, comune(k) || this !== window.localStorage ? k : PREF + k); };
-  S.setItem = function (k, v) { return st.call(this, comune(k) || this !== window.localStorage ? k : PREF + k, v); };
-  S.removeItem = function (k) { return rm.call(this, comune(k) || this !== window.localStorage ? k : PREF + k); };
+
+  // ---------- Aspetto comune (tema, palette, vetro, tono) ----------
+  // Si sceglie nella pagina iniziale o in qualsiasi app e vale ovunque: ogni app lo legge
+  // nella sua chiave di sempre, con i nomi che già usava.
+  const LOOK_K = 'fusaro-look', LOOK_BASE = { tema: 'auto', palette: 'classica', glass: true, tone: 'grigio' };
+  const lookGlobale = () => { try { return { ...LOOK_BASE, ...(JSON.parse(g.call(localStorage, LOOK_K)) || {}) }; } catch (e) { return { ...LOOK_BASE }; } };
+  // Nelle app React (Cavi, Pulsantiere, Luci) la penombra si chiama 'dim', nelle altre 'mid'
+  const aDim = t => t === 'mid' ? 'dim' : t, daDim = t => t === 'dim' ? 'mid' : (t || 'auto');
+  const ADATTA = {
+    commesse: { chiave: 'dico-theme',
+      leggi: (o, l) => ({ ...(o || {}), t: l.tema, p: l.palette, g: l.glass, k: l.tone }),
+      estrai: o => ({ tema: o.t || 'auto', palette: o.p || 'classica', glass: o.g !== false, tone: o.k === 'caldo' ? 'caldo' : 'grigio' }) },
+    fv: { chiave: 'archivio-fv-aspetto',
+      leggi: (o, l) => ({ ...(o || {}), theme: l.tema === 'auto' ? 'system' : l.tema, accent: l.palette, tone: l.tone, glass: l.glass }),
+      estrai: o => ({ tema: !o.theme || o.theme === 'system' ? 'auto' : o.theme, palette: o.accent || 'classica', glass: o.glass !== false, tone: o.tone === 'caldo' ? 'caldo' : 'grigio' }) },
+    cavi: { chiave: 'pp.settings.v1',
+      leggi: (o, l) => ({ ...(o || {}), ui: { ...((o && o.ui) || {}), theme: aDim(l.tema), accent: l.palette, tone: l.tone, glass: l.glass } }),
+      estrai: o => o && o.ui ? ({ tema: daDim(o.ui.theme), palette: o.ui.accent || 'classica', glass: o.ui.glass !== false, tone: o.ui.tone === 'caldo' ? 'caldo' : 'grigio' }) : null },
+    luci: { chiave: 'fusaro.progettazione.luci.settings',
+      leggi: (o, l) => ({ ...(o || {}), theme: aDim(l.tema), accent: l.palette, tone: l.tone, glass: l.glass }),
+      estrai: o => o ? ({ tema: daDim(o.theme), palette: o.accent || 'classica', glass: o.glass !== false, tone: o.tone === 'caldo' ? 'caldo' : 'grigio' }) : null },
+  };
+  ADATTA.pulsantiere = ADATTA.cavi;
+  const AD = ADATTA[APP];
+  let timerLook = null;
+  // All'avvio le app scrivono il loro aspetto predefinito: lo ignoro e tengo solo i cambi
+  // fatti dall'utente (dopo i primi secondi), così l'aspetto comune non viene sovrascritto.
+  const avvioFino = Date.now() + 4000;
+  function salvaLook(l) {
+    if (!l || Date.now() < avvioFino) return;
+    const att = lookGlobale(), nuovo = { ...att, ...l };
+    if (JSON.stringify(att) === JSON.stringify(nuovo)) return;
+    try { st.call(localStorage, LOOK_K, JSON.stringify(nuovo)); } catch (e) {}
+    clearTimeout(timerLook);
+    timerLook = setTimeout(() => { try { if (sb && me) { me.preferenze = { ...(me.preferenze || {}), look: nuovo }; sb.rpc('salva_preferenze', { p: me.preferenze }).then(() => {}, () => {}); } } catch (e) {} }, 800);
+  }
+  const chiave = (self, k) => comune(k) || self !== window.localStorage ? k : PREF + k;
+  S.getItem = function (k) {
+    const v = g.call(this, chiave(this, k));
+    if (AD && this === window.localStorage && k === AD.chiave) {
+      let o = null; try { o = v ? JSON.parse(v) : null; } catch (e) {}
+      return JSON.stringify(AD.leggi(o, lookGlobale()));
+    }
+    return v;
+  };
+  S.setItem = function (k, v) {
+    const r = st.call(this, chiave(this, k), v);
+    if (AD && this === window.localStorage && k === AD.chiave) { try { salvaLook(AD.estrai(JSON.parse(v))); } catch (e) {} }
+    return r;
+  };
+  S.removeItem = function (k) { return rm.call(this, chiave(this, k)); };
 
   // ---------- Identità del login unico, salvata dalla pagina iniziale ----------
   let ident = null;
@@ -103,6 +151,7 @@
       ]);
       if (!p || p.disattivato) { location.href = BASE; throw new Error('account non attivo'); }
       me = p; livello = l || 'nessuno'; profili = tutti || [p];
+      if (p.preferenze && p.preferenze.look) { try { st.call(localStorage, LOOK_K, JSON.stringify({ ...LOOK_BASE, ...p.preferenze.look })); } catch (e) {} }
       if (livello === 'nessuno') { location.href = BASE + '?negato=' + encodeURIComponent(APP); throw new Error('nessun accesso'); }
       tokenAlSW(session);
       sb.auth.onAuthStateChange((_e, s) => { if (s) tokenAlSW(s); });
@@ -203,7 +252,8 @@
       const ruolo = p.ruolo === 'admin' ? 'admin' : p.id === me.id ? (livello === 'modifica' ? 'editor' : 'viewer')
         : p.ruolo === 'viewer' ? 'viewer' : p.ruolo === 'external' ? 'external' : 'editor';
       m.set(idApp(p), { id: idApp(p), nome: p.nome || '', name: p.nome || '', role: ruolo, hash: SEGNO, salt: 'sso',
-        disabled: false, mustChange: false, access: { mode: 'all', grants: {} }, creato: '', created: 0 });
+        disabled: false, mustChange: false, access: { mode: 'all', grants: {} }, creato: '', created: 0,
+        look: p.id === me.id ? lookGlobale() : undefined });
     });
     return m;
   }
@@ -245,7 +295,10 @@
     }
     async set(dati, opz) {
       await avvia();
-      if (virtuale(this.parent)) return;   // gli utenti si gestiscono dalla pagina iniziale
+      if (virtuale(this.parent)) {   // gli utenti si gestiscono dalla pagina iniziale; tengo solo l'aspetto scelto
+        if (this.id === idApp(me) && dati && dati.look) salvaLook({ tema: dati.look.tema, palette: dati.look.palette, glass: dati.look.glass !== false, tone: dati.look.tone === 'caldo' ? 'caldo' : 'grigio' });
+        return;
+      }
       await carica(this.parent);
       let nuovi = pulisci(dati);
       if (opz && opz.merge) nuovi = { ...(raccolta(this.parent).get(this.id) || {}), ...nuovi };

@@ -8,6 +8,7 @@
 <link rel="icon" href="shared/logo-fusaro.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="modulepreload" href="shared/fusaro.js">
+<link rel="modulepreload" href="shared/aspetto.js">
 <script src="shared/config.js"></script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="shared/icone.css">
@@ -28,10 +29,19 @@
       </button>
       <div class="menu nascosto" id="menu" role="menu">
         <div class="menu-testa" id="menu-testa"><b>Non collegato</b><small>Accedi per vedere le tue app</small></div>
-        <div class="tema-scelta" role="group" aria-label="Tema">
-          <button data-tema="chiaro" aria-pressed="false"><i class="ti ti-sun" aria-hidden="true"></i>Chiaro</button>
-          <button data-tema="scuro" aria-pressed="false"><i class="ti ti-moon" aria-hidden="true"></i>Scuro</button>
-          <button data-tema="sistema" aria-pressed="false"><i class="ti ti-device-desktop" aria-hidden="true"></i>Sistema</button>
+        <div class="aspetto">
+          <p class="menu-tit">Tema</p>
+          <div class="tema-scelta" role="group" aria-label="Tema">
+            <button data-tema="light" aria-pressed="false"><i class="ti ti-sun" aria-hidden="true"></i>Chiaro</button>
+            <button data-tema="mid" aria-pressed="false"><i class="ti ti-sun-moon" aria-hidden="true"></i>Penombra</button>
+            <button data-tema="dark" aria-pressed="false"><i class="ti ti-moon" aria-hidden="true"></i>Scuro</button>
+            <button data-tema="auto" aria-pressed="false"><i class="ti ti-device-desktop" aria-hidden="true"></i>Sistema</button>
+          </div>
+          <p class="menu-tit">Colore</p>
+          <div class="palette-scelta" role="group" aria-label="Colore" id="palette-scelta"></div>
+          <label class="menu-opz"><span><i class="ti ti-sparkles" aria-hidden="true"></i>Vetro (liquid glass)</span><input type="checkbox" id="opz-vetro"></label>
+          <label class="menu-opz"><span><i class="ti ti-palette" aria-hidden="true"></i>Tono caldo</span><input type="checkbox" id="opz-caldo"></label>
+          <p class="menu-nota">Vale per la pagina iniziale e per tutte le app.</p>
         </div>
         <div id="menu-collegato" class="nascosto">
           <div class="sep"></div>

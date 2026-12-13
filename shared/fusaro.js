@@ -18,17 +18,11 @@ export async function client() {
   return _client;
 }
 
-// ---- Tema: chiaro / scuro / sistema (uguale in tutte le app) ----
-const TEMA_K = 'fusaro-tema';
-export function temaAttuale() {
-  try { return localStorage.getItem(TEMA_K) || 'sistema'; } catch { return 'sistema'; }
-}
-export function applicaTema(t = temaAttuale()) {
-  if (t === 'chiaro' || t === 'scuro') document.documentElement.dataset.tema = t;
-  else delete document.documentElement.dataset.tema;
-  try { localStorage.setItem(TEMA_K, t); } catch {}
-}
-applicaTema();
+// ---- Aspetto: tema, palette, vetro e tono, uguali in tutte le app (vedi aspetto.js) ----
+import { applicaLook, leggiLook, scriviLook } from './aspetto.js';
+export { applicaLook, leggiLook, scriviLook };
+export function temaAttuale() { return leggiLook().tema; }
+export function applicaTema(t) { const l = leggiLook(); if (t) l.tema = t; scriviLook(l); applicaLook(l); }
 
 // ---- Utente e permessi ----
 export async function sessione() {
@@ -117,4 +111,4 @@ export function esc(s) {
 }
 
 export const fz = { CONFIG, configurato, client, sessione, profilo, livello, richiediLogin, esci,
-  mieSezioni, soggettiSimili, applicaTema, temaAttuale, RUOLI, LIVELLI, esc };
+  mieSezioni, soggettiSimili, applicaTema, temaAttuale, applicaLook, leggiLook, scriviLook, RUOLI, LIVELLI, esc };
