@@ -305,6 +305,10 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     const presto = document.createElement('style'); presto.id = 'fz-presto';
     presto.textContent = 'html[data-fz-unico] :has(> :is(.tb-logo,#btn-home,[aria-label="Vai alla Home"])):not(#fz-testa):not([data-fz-riga]){display:none!important}' +
       'html[data-fz-unico] :is(.wtabs,#wtabs){display:none!important}';
+    // Commesse nel tema chiaro scuriva un po' l'arancio "Classica": stesso arancio delle altre app
+    if (APP === 'commesse' && lookSalvato().palette === 'classica')
+      presto.textContent += 'html[data-fz-unico]:not([data-theme="dark"]):not([data-theme="mid"]){--accent:#a4521a!important}' +
+        '@media (prefers-color-scheme:dark){html[data-fz-unico]:not([data-theme="light"]){--accent:#e08a4c!important}}html[data-fz-unico][data-theme="dark"]{--accent:#e08a4c!important}html[data-fz-unico][data-theme="mid"]{--accent:#eba06a!important}';
     (document.head || document.documentElement).appendChild(presto);
   } catch (e) {}
   document.addEventListener('DOMContentLoaded', () => {

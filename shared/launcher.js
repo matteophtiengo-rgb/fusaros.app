@@ -714,7 +714,7 @@ function sezioneBackup(corpo) {
   const APPS = [['commesse', 'Gestione documenti commesse', 'folders', 'Backup e ripristino'], ['fv', 'Archivio impianti FV', 'solar-panel', 'Backup'],
     ['cavi', 'Gestione cavi', 'plug', 'Backup'], ['pulsantiere', 'Pulsantiere domotica', 'device-tablet', 'Backup'], ['luci', 'Progettazione luci', 'bulb', 'Backup']];
   corpo.innerHTML = `<p class="sotto">Ogni app ha il suo backup: scarica un file con tutti i suoi dati o ripristina un file salvato prima.
-    L'archivio centrale ha in più le copie automatiche giornaliere di Supabase.</p>
+    Con il piano gratuito di Supabase non ci sono copie automatiche dell'archivio centrale: scarica i backup con regolarità e tienili in una cartella sincronizzata.</p>
     <div class="lista">${APPS.map(([k, n, i, l]) => `<button class="riga" data-bk="${k}" data-lab="${esc(l)}" data-nome="${esc(n)}" data-ico="${i}">
       <span class="riga-ico"><i class="ti ti-${i}" aria-hidden="true"></i></span><span class="riga-testo"><b>${esc(n)}</b><small>Apri ${esc(l)}</small></span>
       <i class="ti ti-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>`;
