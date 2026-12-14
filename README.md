@@ -88,7 +88,7 @@ Sezione *Archivi › Importa anagrafiche* (`shared/anagrafiche.js`): si caricano
 
 ## Catalogo Metel
 
-Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nella tabella `metel` (`supabase/metel.sql`, già in `schema.sql`), protetta: lo leggono solo gli utenti con accesso a Commesse. L'amministratore lo carica da *Archivi › Catalogo Metel* con il file TXT (tracciato Metel; stessa lettura di Commesse: prezzi al pezzo, sconto, netto). In Commesse, *Catalogo Metel* cerca sul server (`cerca_metel`) e *Aggiorna i prezzi del listino dal catalogo* usa `metel_per_codici`: il catalogo non viene mai scaricato tutto. I prezzi non vanno mai nel repository.
+Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nella tabella `metel` (`supabase/metel.sql`, già in `schema.sql`), protetta: lo leggono solo gli utenti con accesso a Commesse. L'amministratore lo carica da *Archivi › Catalogo Metel* con il file TXT (tracciato Metel; stessa lettura di Commesse: prezzi al pezzo, sconto, netto). In Commesse, *Catalogo Metel* cerca sul server (`cerca_metel`) e *Aggiorna i prezzi del listino dal catalogo* usa `metel_per_codici`: il catalogo non viene mai scaricato tutto. I prezzi non vanno mai nel repository. In *Listino materiale › Opere compiute › Analisi interne* il pulsante **Ricalcola da Metel** (`strumenti/ricalcola_int.js`) aggiorna i prezzi dei materiali delle analisi interne (categoria aperta o tutte) dal catalogo Metel, o dal listino Metel se un codice manca: prima mostra cosa cambia, segnala le variazioni oltre il 15% e i codici non trovati; la manodopera resta invariata e il nuovo prezzo va nello storico.
 
 ## Velocità
 

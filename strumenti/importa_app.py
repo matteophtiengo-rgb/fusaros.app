@@ -49,6 +49,15 @@ def ritocchi(codice, html):
             if html.count(o) != 1: sys.exit('commesse: punto del catalogo Metel non trovato: ' + o[:60])
             html = html.replace(o, n)
         fatti.append('catalogo Metel dal database')
+        # Ricalcolo rapido delle analisi interne dai prezzi Metel (codice in strumenti/ricalcola_int.js)
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        if html.count(o) != 1: sys.exit('commesse: punto per il ricalcolo delle analisi interne non trovato')
+        codice_ric = (pathlib.Path(__file__).resolve().parent / 'ricalcola_int.js').read_text(encoding='utf-8')
+        html = html.replace(o, codice_ric + o)
+        o = 'Importa estratto linea… <input type="file" id="lsline" accept=".xls,.xlsx,.xlsm,.csv" hidden></label>`'
+        if html.count(o) != 1: sys.exit('commesse: pulsanti delle analisi interne non trovati')
+        html = html.replace(o, o[:-1] + '<button class="btn sm" data-lsric="1" title="Aggiorna i prezzi dei materiali delle analisi interne (della categoria aperta, o tutte) dai prezzi Metel; la manodopera non cambia">${svgI(\'RefreshCw\',14)} Ricalcola da Metel</button>`')
+        fatti.append('ricalcolo delle analisi interne da Metel')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
