@@ -20,12 +20,12 @@ with sync_playwright() as p:
           const db=await window.claude.use('db'); window.__fine=false;
           (async()=>{ for(const it of items){ await db.collection('projects').doc(it.id).set(it); await new Promise(r=>setTimeout(r,60)); } window.__fine=true; })(); }""")
         pg.wait_for_timeout(1800)
-        pg.screenshot(path=f''+str(OUT)+'/{tema}-{w}-durante.png')
+        pg.screenshot(path=f'{OUT}/{tema}-{w}-durante.png')
         vis=pg.evaluate("!!document.getElementById('importa') && !document.getElementById('importa').hidden")
         # tocco per sbaglio sulla scheda casa: non deve cambiare scheda
         pg.mouse.click(20,20); pg.wait_for_timeout(200)
         att=pg.evaluate("document.body.classList.contains('in-scheda')")
         pg.wait_for_function("document.querySelector('#importa-t') && document.querySelector('#importa-t').textContent.startsWith('Importazione completata')", timeout=30000)
-        pg.screenshot(path=f''+str(OUT)+'/{tema}-{w}-fine.png')
+        pg.screenshot(path=f'{OUT}/{tema}-{w}-fine.png')
         print(tema,w,'barra visibile',vis,'ancora nella scheda dopo il tocco',att,'testo',pg.inner_text('.importa-n'),'errori',err)
         ctx.close()
