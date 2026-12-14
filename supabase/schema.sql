@@ -971,16 +971,26 @@ create or replace function public.metel_riga(m public.metel) returns text langua
 $$ select concat_ws(E'\t', m.sigla, m.codice, m.descrizione, m.um, m.listino, m.sconto, m.costo, m.fornitore) $$;
 
 -- Ricerca: tutte le parole devono comparire (in codice, descrizione o produttore), come nel catalogo dell'artefatto
+-- Indice per la ricerca di testo (pg_trgm): senza, una ricerca su tutto il catalogo richiedeva oltre 10 secondi
+create extension if not exists pg_trgm;
+create index if not exists metel_trgm on public.metel using gin ((lower(codice || ' ' || descrizione || ' ' || fornitore)) public.gin_trgm_ops);
+
 create or replace function public.cerca_metel(p_testo text, p_sigle text[] default null, p_limite int default 150)
 returns table (riga text, totale bigint) language plpgsql stable security invoker set search_path = public as $$
-declare parole text[] := array(select x from unnest(regexp_split_to_array(lower(btrim(coalesce(p_testo, ''))), '\s+')) x where x <> '');
+declare
+  parole text[] := array(select x from unnest(regexp_split_to_array(lower(btrim(coalesce(p_testo, ''))), '\s+')) x where x <> '');
+  lunga text;
 begin
   if coalesce(array_length(parole, 1), 0) = 0 then return; end if;
+  -- la parola più lunga passa dall'indice (pg_trgm), le altre si controllano sulle righe trovate
+  select x into lunga from unnest(parole) x order by length(x) desc limit 1;
   return query
     with t as materialized (
       select public.metel_riga(m) as r, m.sigla, m.codice from public.metel m
-       where (p_sigle is null or m.sigla = any(p_sigle))
+       where lower(m.codice || ' ' || m.descrizione || ' ' || m.fornitore) like '%' || replace(replace(replace(lunga, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+         and (p_sigle is null or m.sigla = any(p_sigle))
          and not exists (select 1 from unnest(parole) w where position(w in lower(m.codice || ' ' || m.descrizione || ' ' || m.fornitore)) = 0)
+       limit 5000   -- ricerche molto generiche: conto fino a 5000
     )
     select t.r, (select count(*) from t) from t order by t.sigla, t.codice limit greatest(1, least(p_limite, 500));
 end $$;
