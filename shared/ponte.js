@@ -62,7 +62,7 @@
     timerLook = setTimeout(() => { try { if (sb && me) { me.preferenze = { ...(me.preferenze || {}), look: nuovo }; sb.rpc('salva_preferenze', { p: me.preferenze }).then(() => {}, () => {}); } } catch (e) {} }, 800);
   }
   // ---------- Logo dell'impresa: uno solo per tutte le app ----------
-  // Sta nell'archivio comune (impresa: raccolta 'logos' di Commesse, scelto con logo = 'lib:<id>').
+  // Sta nell'archivio comune: è il logo della copertina di Commesse (impresa.logoCop = 'lib:<id>', immagini in logosCop).
   // Una copia ('fusaro-logo') resta nel browser perché le app lo leggono subito all'avvio.
   // Cavi: impostazioni.report.logo · Pulsantiere e Luci: impostazioni.pdf.logo · FV: config/copertina.logo
   const LOGO_K = 'fusaro-logo', LOGO_SEZ = { cavi: 'report', pulsantiere: 'pdf', luci: 'pdf' }[APP] || null;
@@ -769,11 +769,13 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
   const misura = d => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth || 1, i.naturalHeight || 1]); i.onerror = () => ok([1, 1]); i.src = d; });
   function logoDiImpresa(d) {
     if (!d) return undefined;
-    const sel = pulito(d.logo), lib = Array.isArray(d.logos) ? d.logos : [];
+    // in Commesse è il "logo della copertina" (logoCop); le immagini stanno nelle raccolte logos, logosCop, logosPie…
+    const sel = pulito(d.logoCop != null ? d.logoCop : d.logo), lib = tuttiLoghi(d);
     if (!sel || !sel.startsWith('lib:') && !sel.startsWith('data:')) return null;
     const e = sel.startsWith('data:') ? { id: '', d: sel } : lib.find(x => x && x.id === sel.slice(4));
     return e && e.d ? { id: e.id, d: e.d, w: +e.w || 0, h: +e.h || 0, mime: e.mime || mimeDi(e.d) } : null;
   }
+  const tuttiLoghi = d => Object.keys(d || {}).filter(k => /^logos/.test(k) && Array.isArray(d[k])).flatMap(k => d[k]);
   let logoFirma = null;
   async function aggiornaLogo() {
     const l = logoDiImpresa(archivioC('impresa').get('impresa'));
@@ -788,10 +790,10 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
   // Un'app ha cambiato o tolto il logo: lo scrivo nell'archivio comune (riuso la voce se è già nella raccolta)
   async function impostaLogo(d, info) {
     await avvia(); await caricaComune('impresa');
-    const prev = archivioC('impresa').get('impresa') || {}, lib = Array.isArray(prev.logos) ? prev.logos.slice() : [];
+    const prev = archivioC('impresa').get('impresa') || {}, lib = Array.isArray(prev.logosCop) ? prev.logosCop.slice() : [];
     let sel = '';
     if (d) {
-      let e = lib.find(x => x && x.d === d);
+      let e = tuttiLoghi(prev).find(x => x && x.d === d);
       if (!e) {
         const [w, h] = info && +info.w && +info.h ? [+info.w, +info.h] : await misura(d);
         e = { id: 'fz' + Date.now().toString(36), n: 'Logo ' + ({ fv: 'FV', cavi: 'Quadri e cavi', pulsantiere: 'Domotica', luci: 'Luci' }[APP] || APP), d, w, h, mime: mimeDi(d) };
@@ -799,8 +801,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       }
       sel = 'lib:' + e.id;
     }
-    if (pulito(prev.logo) === sel) return;
-    await scriviComune([{ perc: 'impresa', id: 'impresa', dati: { ...prev, logos: lib, logo: sel } }]);
+    if (pulito(prev.logoCop) === sel) return;
+    await scriviComune([{ perc: 'impresa', id: 'impresa', dati: { ...prev, logosCop: lib, logoCop: sel } }]);
     await aggiornaLogo();
   }
   // FV: la copertina tiene i suoi dati, ma il logo viene dall'archivio comune
