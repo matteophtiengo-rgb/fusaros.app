@@ -632,7 +632,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         vista: d => ({ ...d }),
         // FV ricrea da solo la scheda di un cantiere se, aprendo "Cantieri", non l'ha ancora ricevuta:
         // in quel caso (scheda già esistente, data di creazione diversa) i dati già salvati hanno la precedenza
-        salva: (id, n, prev) => [{ perc: 'lavori', id, dati: prev && n.creato && prev.creato && n.creato !== prev.creato
+        salva: (id, n, prev) => [{ perc: 'lavori', id, dati: prev && n.creato && n.creato !== prev.creato
           ? { ...n, ...prev, ...(prev.clienteId ? {} : n.clienteId ? { clienteId: n.clienteId } : {}) } : unisci(prev, n) }],
       },
     },
