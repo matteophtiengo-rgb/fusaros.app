@@ -994,7 +994,8 @@ $$ select public.metel_riga(m) from public.metel m where upper(m.codice) = any(s
 create or replace function public.metel_svuota() returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'Solo l''amministratore può caricare il catalogo Metel.'; end if;
-  truncate public.metel; delete from public.metel_info;
+  truncate public.metel;
+  delete from public.metel_info where id = 1;   -- con la condizione: Supabase blocca i DELETE senza WHERE
 end $$;
 revoke all on function public.metel_svuota() from public, anon;
 grant execute on function public.metel_svuota() to authenticated;
