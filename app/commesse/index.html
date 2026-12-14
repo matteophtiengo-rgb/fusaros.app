@@ -5485,7 +5485,7 @@ function jobFolders(){
   (vis('manuali')?S.data.manuali:[]).forEach(x=>{ const f=get(jobKey(x.commessa)); f.man.push(x); f.t=Math.max(f.t,x.updatedAt||0); });
   (vis('cabine')?S.data.cabine:[]).forEach(x=>{ const f=get(jobKey(x.commessa)); f.cab.push(x); f.t=Math.max(f.t,x.updatedAt||0); });
   (vis('computi')?S.data.computi:[]).forEach(x=>{ const f=get(jobKey(x.commessa)); f.com.push(x); f.t=Math.max(f.t,x.updatedAt||0); });
-  (vis('manut')?S.data.manutenzioni:[]).forEach(p=>{ const f=get(planJob(p)); f.piani.push(p); f.t=Math.max(f.t,p.updatedAt||0); });
+  (vis('manut')?S.data.manutenzioni:[]).forEach(p=>{ const f=get(planJob(p)); f.piani.push(p); f.t=Math.max(f.t,p.updatedAt||0); }); (vis('lavori')?(S.data.lavori||[]):[]).forEach(r=>{ const k=jobKey(r.job); if(k) get(k); });
   for(const f of F.values()){ const rec=S.data.lavori.find(x=>x.id===jobId(f.key)); const d0=f.dico[0];
     f.auto=d0?(d0.cover?.tdesc||d0.values?.imp_descr||''):(f.quadri[0]?.impianto||f.piani[0]?.values?.imp_descr||'');
     f.descr=rec?.descr||f.auto; f.rec=rec;
@@ -5495,7 +5495,7 @@ function jobFolders(){
 function jobsDatalist(){ return `<datalist id="dl-jobs">${jobFolders().filter(f=>f.key).map(f=>`<option value="${h(f.key)}">${h(f.descr||'')}</option>`).join('')}</datalist>`; }
 function viewLavori(){
   const q=Core.clean(S.q.lavori||''); S.lopen=S.lopen||{};
-  const all=jobFolders().filter(f=>f.dico.length+f.quadri.length+f.piani.length+f.man.length+f.cab.length);
+  const all=jobFolders().filter(f=>f.dico.length+f.quadri.length+f.piani.length+f.man.length+f.cab.length+f.com.length||f.rec);
   const list=all.filter(f=>!q||Core.clean([f.key,f.descr,f.comm,...f.dico.map(d=>d.values?.dico_num),...f.quadri.map(x=>x.num),...f.man.map(x=>[x.titolo,x.sottotitolo,x.cliente].join(' '))].join(' ')).includes(q))
     .sort((a,b)=>(!a.key)-(!b.key)||(b.t-a.t));
   const docRow=(type,x)=>{ if(type==='dico') return `<div class="ldoc"><span class="pill ex">DiCo</span><span class="ldt"><b class="mono">${h(x.values?.dico_num||'—')}</b> ${h(x.values?.imp_descr||'')}<small class="muted"> · ${h(x.values?.dico_data||'')}${x.stato==='emessa'?' · emessa':''}</small></span><span class="row"><button class="btn sm ghost" data-open="${x.id}">Apri</button><button class="btn sm" data-export="${x.id}">Word</button><button class="btn sm" data-exportpdf="${x.id}">PDF</button></span></div>`;

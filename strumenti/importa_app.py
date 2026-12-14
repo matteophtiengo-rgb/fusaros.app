@@ -20,7 +20,17 @@ PAL_OLD = ['{id:"grafite",n:"Grafite",l:"#3f4a55",d:"#aab6c2"}]', '{"id":"grafit
 PAL_NEW = ['{id:"grafite",n:"Grafite",l:"#3f4a55",d:"#aab6c2"},{id:"ottanio",n:"Ottanio",l:"#1d6c70",d:"#6cc6c9"},{id:"sabbia",n:"Sabbia",l:"#7a5a1e",d:"#e0b866"}]',
            '{"id":"grafite","n":"Grafite","l":"#3f4a55","d":"#aab6c2"},{"id":"ottanio","n":"Ottanio","l":"#1d6c70","d":"#6cc6c9"},{"id":"sabbia","n":"Sabbia","l":"#7a5a1e","d":"#e0b866"}]']
 def ritocchi(codice, html):
-    if codice == 'commesse': return html, []
+    if codice == 'commesse':
+        # Lavori comuni a tutte le app: le cartelle dei lavori si formano anche dai lavori dell'archivio
+        # comune (per esempio i cantieri di Archivio FV), non solo dai documenti di Commesse.
+        o = "(vis('manut')?S.data.manutenzioni:[]).forEach(p=>{ const f=get(planJob(p)); f.piani.push(p); f.t=Math.max(f.t,p.updatedAt||0); });\n  for(const f of F.values()){"
+        if html.count(o) != 1: sys.exit('commesse: cartelle dei lavori non trovate')
+        html = html.replace(o, o.replace("\n  for(const f of F.values()){", " (vis('lavori')?(S.data.lavori||[]):[]).forEach(r=>{ const k=jobKey(r.job); if(k) get(k); });\n  for(const f of F.values()){"))
+        o2 = "const all=jobFolders().filter(f=>f.dico.length+f.quadri.length+f.piani.length+f.man.length+f.cab.length);"
+        if html.count(o2) != 1: sys.exit('commesse: elenco dei lavori non trovato')
+        # un lavoro può avere solo un computo o solo calcoli: la cartella si vede anche così
+        html = html.replace(o2, "const all=jobFolders().filter(f=>f.dico.length+f.quadri.length+f.piani.length+f.man.length+f.cab.length+f.com.length||f.rec);")
+        return html, ['cartelle dei lavori anche dai lavori comuni e dai soli computi']
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
         k = html.count(o)

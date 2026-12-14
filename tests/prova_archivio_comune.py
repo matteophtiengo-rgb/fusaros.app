@@ -95,6 +95,12 @@ with sync_playwright() as p:
     c = [d for d in mock if d['app'] == 'archivio' and d['id'] == 'f1'][0]['dati']
     ok(c.get('ragSoc') == 'COMUNE DI PROVA (VE)' and c.get('paTipo') == 'Comune' and c.get('tel') == '0426 1', 'nome cambiato in Commesse arriva in FV, i campi di FV restano')
 
+    pg.goto(B + 'app/commesse/?apri=Lavori'); pg.wait_for_timeout(5000)
+    tl = pg.inner_text('body')
+    ok('790' in tl and 'SCUOLA' in tl and '801' in tl, 'Commesse mostra le cartelle dei lavori creati in FV')
+    pg.locator('text=790').first.click(); pg.wait_for_timeout(800)
+    ok('Nuova' in pg.inner_text('body') or 'DiCo' in pg.inner_text('body'), 'cartella di un lavoro senza documenti si apre')
+    pg.screenshot(path=str(OUT / 'commesse-lavori.png'))
     pg.goto(B + 'app/fv/?apri=Clienti'); pg.wait_for_timeout(5000)
     ok('COMUNE DI PROVA (VE)' in pg.inner_text('body'), 'FV mostra il nome cambiato da Commesse')
     br.close()
