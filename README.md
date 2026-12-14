@@ -86,6 +86,10 @@ Nella barra delle schede, la scheda aperta ha il tasto puntina per fissarla in a
 
 Sezione *Archivi › Importa anagrafiche* (`shared/anagrafiche.js`): si caricano i **Moduli dati anagrafici** compilati (PDF con campi, privati e società; i moduli vuoti sono in `shared/moduli/`). I campi vengono letti nel browser, si controllano e si salvano nell'archivio comune: cliente (con tipo soggetto, CF, P.IVA, PEC, SDI) più gli indirizzi *Domicilio*, *Sede amministrativa*, *Luogo di intervento*. Se esiste già un cliente con stesso CF, P.IVA o nome, si propone di aggiornarlo riempiendo solo i campi vuoti. Tipologia di intervento, uso dell'edificio e note finiscono nelle note del cliente.
 
+## Catalogo Metel
+
+Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nella tabella `metel` (`supabase/metel.sql`, già in `schema.sql`), protetta: lo leggono solo gli utenti con accesso a Commesse. L'amministratore lo carica da *Archivi › Catalogo Metel* con il file TXT (tracciato Metel; stessa lettura di Commesse: prezzi al pezzo, sconto, netto). In Commesse, *Catalogo Metel* cerca sul server (`cerca_metel`) e *Aggiorna i prezzi del listino dal catalogo* usa `metel_per_codici`: il catalogo non viene mai scaricato tutto. I prezzi non vanno mai nel repository.
+
 ## Assistenza
 
 Il pulsante salvagente (in alto in ogni app, e nel menu della pagina iniziale) apre **Richiedi assistenza**: oggetto e descrizione, più app, sezione, pagina, browser e schermo aggiunti da soli. I ticket vanno nella tabella `ticket` (`supabase/ticket.sql`, già in `schema.sql`): chiunque sia attivo può inviarli, **solo gli amministratori li leggono** (sezione *Ticket di assistenza*, con stato, nota interna ed eliminazione; il numero dei ticket aperti compare nel menu).

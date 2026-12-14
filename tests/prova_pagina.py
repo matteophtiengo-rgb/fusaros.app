@@ -42,7 +42,7 @@ function q(tab){ let rows = DB[tab] || []; const b = {
   select(){return b}, order(){return b}, limit(){return b}, range(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
   match(){return Promise.resolve({error:null})}, delete(){return b}, neq(k,v){rows = rows.filter(r=>r[k]!==v); return b},
   insert(r){(DB[tab]=DB[tab]||[]).push({...r,id:'n'+Date.now(),creato:new Date().toISOString(),stato:'aperto',autore:sessione&&sessione.user.id}); return Promise.resolve({error:null})},
-  update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(r){ (Array.isArray(r)?r:[r]).forEach(x=>{ const L=(DB[tab]=DB[tab]||[]); const i=L.findIndex(y=>y.app===x.app&&y.percorso===x.percorso&&y.id===x.id); if(i>=0) L[i]=x; else L.push(x); }); return Promise.resolve({error:null})},
+  update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(r){ (Array.isArray(r)?r:[r]).forEach(x=>{ const L=(DB[tab]=DB[tab]||[]); const chiave=y=>y.id!==undefined?y.app+'|'+y.percorso+'|'+y.id:y.sigla+'|'+y.codice; const i=L.findIndex(y=>chiave(y)===chiave(x)); if(i>=0) L[i]=x; else L.push(x); }); return Promise.resolve({error:null})},
   maybeSingle(){return Promise.resolve({data:rows[0]||null,error:null})},
   then(ok){return Promise.resolve({data:rows,count:rows.length,error:null}).then(ok)} }; return b; }
 function ruolo(){ return DB.profili.find(x=>x.id===sessione?.user.id)?.ruolo; }
@@ -56,6 +56,7 @@ export function createClient(){ return {
     resetPasswordForEmail:async()=>({error:null}), updateUser:async()=>({error:null}) },
   from:q,
   rpc:async(fn,a)=>{
+    if(fn==='metel_svuota'){ DB.metel=[]; DB.metel_info=[]; return {error:null}; }
     if(fn==='email_per_accesso') return {data: a.p_utente==='matteo' ? 'matteo@fusaroimpianti.it' : null, error:null};
     if(fn==='mie_sezioni') return {data:CAT.map(z=>({...z,livello:liv(z)})).filter(z=>z.livello!=='nessuno'),error:null};
     if(fn==='soggetti_simili') return {data:DB.soggetti.filter(x=>(a.p_cf&&x.cf===a.p_cf)||x.denominazione.toLowerCase().includes((a.p_denominazione||'').toLowerCase().split(' ')[0])).map(x=>({...x,motivo:'nome simile',somiglianza:.6})),error:null};
@@ -126,7 +127,7 @@ with sync_playwright() as p:
             pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
-            if n != 49: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 49')
+            if n != 50: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 50')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
             pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
             pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
@@ -192,6 +193,16 @@ with sync_playwright() as p:
             if not ed or ed.get('piva') != '01234560299' or ed.get('pec') != 'edilprova@pec.it' or ed.get('tipoSoggetto') != 'Persona giuridica' or ed.get('sedeComune') != 'Rovigo': errori.append(f'{fmt}/{tema}: nuova società salvata male {ed}')
             if len([r for r in ind if r['d'].get('etichetta') == 'Luogo di intervento']) < 2: errori.append(f'{fmt}/{tema}: luoghi di intervento non salvati come indirizzi')
             pg.evaluate("window.__DB.documenti_app = window.__DB.documenti_app.filter(r=>r.id==='c1'); window.__DB.documenti_app[0].dati={nome:'ROSSI MARIO',cf:'RSSMRA80A01A059X',tel:''}")
+            # catalogo Metel: l'amministratore carica il file del gestionale
+            pg.goto(BASE + '#/s/catalogo_metel'); pg.wait_for_selector('#mt-file', state='attached')
+            pg.set_input_files('#mt-file', str(MODULI / 'metel_prova.TXT')); pg.wait_for_selector('#mt-via')
+            if '3' not in pg.inner_text('#mt-stato'): errori.append(f'{fmt}/{tema}: conteggio articoli Metel sbagliato: {pg.inner_text("#mt-stato")}')
+            pg.click('#mt-via'); pg.wait_for_function("(window.__DB.metel||[]).length===3 && (window.__DB.metel_info||[]).length===1", timeout=15000)
+            m = pg.evaluate("window.__DB.metel.find(r=>r.codice==='VIW20002')")
+            if m['costo'] != '6' or m['listino'] != '6': errori.append(f'{fmt}/{tema}: prezzo per 100 pezzi non riportato al pezzo {m}')
+            pg.screenshot(path=str(OUT / f'metel-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} metel: scorrimento laterale')
+            pg.evaluate("window.__DB.metel=[]; window.__DB.metel_info=[]")
             # ticket di assistenza: l'amministratore li vede, chiunque li invia
             pg.goto(BASE + '#/s/ticket'); pg.wait_for_selector('.ticket'); pg.wait_for_timeout(200)
             pg.locator('.ticket .perm-dett summary').first.click(); pg.wait_for_timeout(150)

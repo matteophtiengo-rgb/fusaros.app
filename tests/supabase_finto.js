@@ -25,7 +25,7 @@ function query(tab) {
     select() { return b; }, order() { return b; }, limit() { return b; },
     eq(k, v) { filtri.push(x => x[k] === v); return b; },
     range(x, y) { da = x; a = y; return b; },
-    maybeSingle() { singolo = true; return Promise.resolve(esegui()); },
+    maybeSingle() { singolo = true; if (tab === 'metel_info') return Promise.resolve({ data: (window.__MOCK_METEL || []).length ? { articoli: window.__MOCK_METEL.length, aggiornato: '14/12/2026', fonte: 'prova.TXT', nomi: { VIW: 'VIMAR SPA', BTI: 'BTICINO' }, sigle: { VIW: 2, BTI: 1 } } : null, error: null }); return Promise.resolve(esegui()); },
     upsert(rec) {
       if (LIVELLO !== 'modifica' && tab === 'documenti_app') return Promise.resolve({ error: { message: 'new row violates row-level security policy' } });
       const l = DB[tab] = DB[tab] || [];
@@ -56,7 +56,16 @@ export function createClient() {
       signInWithPassword: async () => ({ error: null }), signOut: async () => { sessione = null; },
     },
     from: query,
-    rpc: async (fn) => fn === 'livello_app' ? { data: LIVELLO, error: null } : { data: null, error: null },
+    rpc: async (fn, a) => {
+      if (fn === 'livello_app') return { data: LIVELLO, error: null };
+      // catalogo Metel finto (window.__MOCK_METEL = righe "sigla\tcodice\tdescrizione\tum\tlistino\tsconto\tcosto\tfornitore")
+      const M = window.__MOCK_METEL || [];
+      if (fn === 'cerca_metel') { const w = String(a.p_testo).toLowerCase().split(/\s+/).filter(Boolean);
+        const r = M.filter(l => (!a.p_sigle || a.p_sigle.includes(l.split('\t')[0])) && w.every(x => l.toLowerCase().includes(x)));
+        return { data: r.slice(0, a.p_limite).map(riga => ({ riga, totale: r.length })), error: null }; }
+      if (fn === 'metel_per_codici') { const c = a.p_codici.map(x => x.toUpperCase()); return { data: M.filter(l => c.includes(l.split('\t')[1].toUpperCase())), error: null }; }
+      return { data: null, error: null };
+    },
     channel() {
       const c = { on(_t, _f, cb) { ascolti.push(cb); return c; }, subscribe(cb) { setTimeout(() => cb && cb('SUBSCRIBED'), 10); return c; } };
       return c;

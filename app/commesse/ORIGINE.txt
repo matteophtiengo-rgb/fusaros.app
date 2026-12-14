@@ -1,4 +1,4 @@
 Copia identica dell'artefatto originale, importata il 14/12/2026.
 SHA-256 del codice originale (senza le righe del ponte): 0924f783aabfddd0a711ab6f33ab719c6e2cb898276d369ba721ffa2ae0b5e84
 Dimensione originale: 1668989 byte
-Ritocchi all'interfaccia (nessuno a formule e calcoli): cartelle dei lavori anche dai lavori comuni e dai soli computi
+Ritocchi all'interfaccia (nessuno a formule e calcoli): cartelle dei lavori anche dai lavori comuni e dai soli computi, catalogo Metel dal database

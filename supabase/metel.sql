@@ -1,0 +1,76 @@
+-- Catalogo Metel completo nel database (ricerca fatta dal server). Rilanciabile.
+-- Lo leggono gli utenti che hanno accesso a Commesse; lo carica/aggiorna solo l'amministratore.
+-- I prezzi sono quelli del file del gestionale (già scontati): NON vanno mai nel repository pubblico.
+
+create table if not exists public.metel (
+  sigla       text not null,          -- sigla Metel del produttore (es. VIW, BTI)
+  codice      text not null,          -- codice articolo come lo usa il listino di Commesse
+  descrizione text not null default '',
+  um          text not null default '',
+  listino     text not null default '', -- prezzo di listino al pezzo, "1,234"
+  sconto      text not null default '',
+  costo       text not null default '', -- prezzo netto al pezzo, "1,234"
+  fornitore   text not null default '',
+  ean         text not null default '',
+  testo       text generated always as (lower(codice || ' ' || descrizione || ' ' || fornitore)) stored,
+  primary key (sigla, codice)
+);
+create index if not exists metel_codice on public.metel (upper(codice));
+
+create table if not exists public.metel_info (
+  id          int primary key default 1 check (id = 1),
+  articoli    int not null default 0,
+  aggiornato  text,                   -- data del file (gg/mm/aaaa)
+  fonte       text,                   -- nome del file
+  sigle       jsonb not null default '{}'::jsonb,   -- { sigla: numero articoli }
+  nomi        jsonb not null default '{}'::jsonb,   -- { sigla: nome produttore }
+  caricato    timestamptz not null default now()
+);
+
+alter table public.metel enable row level security;
+alter table public.metel_info enable row level security;
+drop policy if exists metel_leggi on public.metel;
+drop policy if exists metel_admin on public.metel;
+drop policy if exists metel_info_leggi on public.metel_info;
+drop policy if exists metel_info_admin on public.metel_info;
+create policy metel_leggi on public.metel for select to authenticated using (public.is_admin() or public.livello_app('commesse') <> 'nessuno');
+create policy metel_admin on public.metel for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy metel_info_leggi on public.metel_info for select to authenticated using (public.is_admin() or public.livello_app('commesse') <> 'nessuno');
+create policy metel_info_admin on public.metel_info for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on public.metel, public.metel_info from anon;
+grant select, insert, update, delete on public.metel, public.metel_info to authenticated;
+
+-- Riga nel formato che usa Commesse: sigla, codice, descrizione, um, listino, sconto, costo, fornitore (separati da tabulazione)
+create or replace function public.metel_riga(m public.metel) returns text language sql immutable as
+$$ select concat_ws(E'\t', m.sigla, m.codice, m.descrizione, m.um, m.listino, m.sconto, m.costo, m.fornitore) $$;
+
+-- Ricerca: tutte le parole devono comparire (in codice, descrizione o produttore), come nel catalogo dell'artefatto
+create or replace function public.cerca_metel(p_testo text, p_sigle text[] default null, p_limite int default 150)
+returns table (riga text, totale bigint) language plpgsql stable security invoker set search_path = public as $$
+declare parole text[] := array(select x from unnest(regexp_split_to_array(lower(btrim(coalesce(p_testo, ''))), '\s+')) x where x <> '');
+begin
+  if coalesce(array_length(parole, 1), 0) = 0 then return; end if;
+  return query
+    with t as materialized (
+      select public.metel_riga(m) as r, m.sigla, m.codice from public.metel m
+       where (p_sigle is null or m.sigla = any(p_sigle))
+         and not exists (select 1 from unnest(parole) w where position(w in m.testo) = 0)
+    )
+    select t.r, (select count(*) from t) from t order by t.sigla, t.codice limit greatest(1, least(p_limite, 500));
+end $$;
+
+-- Per aggiornare i prezzi del listino: righe dei codici richiesti
+create or replace function public.metel_per_codici(p_codici text[])
+returns setof text language sql stable security invoker set search_path = public as
+$$ select public.metel_riga(m) from public.metel m where upper(m.codice) = any(select upper(x) from unnest(p_codici) x) $$;
+
+-- Svuota prima di un nuovo caricamento (solo amministratore)
+create or replace function public.metel_svuota() returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo l''amministratore può caricare il catalogo Metel.'; end if;
+  truncate public.metel; delete from public.metel_info;
+end $$;
+revoke all on function public.metel_svuota() from public, anon;
+grant execute on function public.metel_svuota() to authenticated;
+grant execute on function public.cerca_metel(text, text[], int) to authenticated;
+grant execute on function public.metel_per_codici(text[]) to authenticated;

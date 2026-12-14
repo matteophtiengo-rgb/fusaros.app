@@ -331,3 +331,6 @@ body.con-schede .fz-top{top:46px}
 .an-ind{grid-template-columns:minmax(0,2.4fr) minmax(70px,.6fr) minmax(80px,.7fr) minmax(0,1.6fr) minmax(56px,.5fr)}
 @media (max-width:700px){.an-ind{grid-template-columns:minmax(0,1fr) 96px;grid-template-areas:'via civ' 'com prov' 'cap .'}.an-ind .a-via{grid-area:via}.an-ind .a-civ{grid-area:civ}.an-ind .a-cap{grid-area:cap}.an-ind .a-com{grid-area:com}.an-ind .a-prov{grid-area:prov}}
 .an-scheda textarea{width:100%;box-sizing:border-box}
+
+.barra{height:10px;border-radius:5px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden}
+.barra>span{display:block;height:100%;background:var(--accent);transition:width .2s}

@@ -464,6 +464,20 @@ export const CATALOGO = [
   "pagina": "app/commesse/?apri=Listino materiale"
  },
  {
+  "codice": "catalogo_metel",
+  "app": "archivio",
+  "gruppo": "Archivi",
+  "gruppo_ordine": 60,
+  "nome": "Catalogo Metel",
+  "descrizione": "Carica il listino Metel del gestionale (file TXT)",
+  "icona": "database-import",
+  "ordine": 32,
+  "url_attuale": null,
+  "modulo": "interno:metel",
+  "ruolo_minimo": "admin",
+  "pagina": null
+ },
+ {
   "codice": "anagrafiche",
   "app": "archivio",
   "gruppo": "Archivi",

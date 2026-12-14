@@ -1,0 +1,4 @@
+             INTERRUTTORE 1P 16A BIANCO                   20001                    VIW   PZ                          5,2030,00                          3,648005543000011  VIW20001           VIMAR SPA                                               1             
+             DEVIATORE 1P 16A BIANCO                      20002                    VIW   PZ                        600,0000,00                        600,008005543000028  VIW20002           VIMAR SPA                                             100             
+             CAVO FS17 1,5 NERO                           FS17-1,5N                FF2   M                           0,4010,00                          0,36                                  CAVO IN BOBINA                                          1             
+RIGA DI TESTATA CORTA

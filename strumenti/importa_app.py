@@ -30,7 +30,26 @@ def ritocchi(codice, html):
         if html.count(o2) != 1: sys.exit('commesse: elenco dei lavori non trovato')
         # un lavoro può avere solo un computo o solo calcoli: la cartella si vede anche così
         html = html.replace(o2, "const all=jobFolders().filter(f=>f.dico.length+f.quadri.length+f.piani.length+f.man.length+f.cab.length+f.com.length||f.rec);")
-        return html, ['cartelle dei lavori anche dai lavori comuni e dai soli computi']
+        fatti = ['cartelle dei lavori anche dai lavori comuni e dai soli computi']
+        # Catalogo Metel: nel portale sta nel database e la ricerca la fa il server (window.fzMetel dal ponte);
+        # senza ponte (artefatto) resta tutto come prima
+        sost = [
+            ("async function catManifest(){ if(CAT.man) return CAT.man; if(!BASE) return null;",
+             "async function catManifest(){ if(CAT.man) return CAT.man; if(window.fzMetel){ CAT.man=await window.fzMetel.manifest(); return CAT.man; } if(!BASE) return null;"),
+            ("async function catSearch(words,sigs,limit,onProg){ ",
+             "async function catSearch(words,sigs,limit,onProg){ if(window.fzMetel) return window.fzMetel.cerca(words,sigs,limit); "),
+            ("const recs=new Map();\n  for(let i=0;i<m.shards.length;i++){",
+             "const recs=new Map();\n  if(window.fzMetel){ for(const ln of await window.fzMetel.perCodici(items.map(x=>String(x.cod).trim()))){ const k=Core.clean(ln.split('\\t',2)[1]||''); if(want.has(k)) recs.set(k,catRec(ln)); } } else\n  for(let i=0;i<m.shards.length;i++){"),
+            ("'Scrivi cosa cerchi: la prima ricerca scarica i blocchi dei fornitori scelti (qualche MB), le successive sono immediate.'",
+             "(window.fzMetel?'Scrivi cosa cerchi e premi Cerca: la ricerca si fa sul server.':'Scrivi cosa cerchi: la prima ricerca scarica i blocchi dei fornitori scelti (qualche MB), le successive sono immediate.')"),
+            ("toast('Il catalogo Metel non è disponibile in questa modalità')",
+             "toast(window.fzMetel?'Catalogo Metel non ancora caricato: l\\'amministratore lo carica da Archivi › Catalogo Metel':'Il catalogo Metel non è disponibile in questa modalità')"),
+        ]
+        for o, n in sost:
+            if html.count(o) != 1: sys.exit('commesse: punto del catalogo Metel non trovato: ' + o[:60])
+            html = html.replace(o, n)
+        fatti.append('catalogo Metel dal database')
+        return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
         k = html.count(o)

@@ -865,6 +865,33 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     return c ? { ...dati, logo: c.d, logoW: c.w, logoH: c.h } : { ...dati, logo: '' };
   }
 
+  // ---------- Catalogo Metel dal database (Commesse) ----------
+  // Commesse cercava nei blocchi di testo caricati nell'artefatto; qui la ricerca la fa il server (supabase/metel.sql)
+  if (APP === 'commesse' && configurato) window.fzMetel = {
+    async manifest() {
+      await avvia();
+      const { data, error } = await sb.from('metel_info').select('*').maybeSingle();
+      if (error || !data || !data.articoli) return null;
+      return { articoli: data.articoli, aggiornato: data.aggiornato, fonte: data.fonte, names: data.nomi || {}, shards: [{ sigle: data.sigle || {} }], db: true };
+    },
+    async cerca(testo, sigle, limite) {
+      await avvia();
+      const { data, error } = await sb.rpc('cerca_metel', { p_testo: testo, p_sigle: sigle ? [...sigle] : null, p_limite: limite || 150 });
+      if (error) throw error;
+      return { rows: (data || []).map(r => r.riga), tot: data && data.length ? +data[0].totale : 0 };
+    },
+    async perCodici(codici) {
+      await avvia();
+      const out = [];
+      for (let i = 0; i < codici.length; i += 400) {
+        const { data, error } = await sb.rpc('metel_per_codici', { p_codici: codici.slice(i, i + 400) });
+        if (error) throw error;
+        (data || []).forEach(x => out.push(typeof x === 'string' ? x : x.metel_per_codici));
+      }
+      return out;
+    },
+  };
+
   // ---------- Suggerimenti dall'archivio comune (Cavi, Pulsantiere, Luci) ----------
   // Nei campi Commessa / Cantiere, Cliente e Indirizzo compaiono i lavori, i clienti e gli indirizzi
   // dell'archivio comune. Scegliendo un lavoro, cliente e indirizzo vuoti si compilano da soli.
