@@ -439,7 +439,17 @@ async function dopoAccesso() {
   leggiPrefs();
   await caricaSezioni();
   instrada();
-  leggiSchede(); schede = schede.filter(x => { const c = String(x.codice).split('#')[0]; return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c); }); mostraScheda(attiva);
+  leggiSchede(); schede = schede.filter(x => { const c = String(x.codice).split('#')[0]; return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c); });
+  // schede salvate con la versione precedente (una per sezione): diventano una per app, senza doppioni
+  const viste = new Set();
+  schede = schede.filter(x => {
+    if (!String(x.codice).includes('#')) {
+      const z = sezioni.find(s => s.codice === x.codice), m = z && /^app\/([^/]+)\//.exec(z.pagina || '');
+      if (m && APP_INFO[m[1]]) Object.assign(x, { codice: 'app:' + m[1], titolo: APP_INFO[m[1]][0], icona: APP_INFO[m[1]][1] });
+    }
+    if (viste.has(x.codice)) { if (attiva === x.id) attiva = 'home'; return false; }
+    viste.add(x.codice); return true;
+  }); mostraScheda(attiva);
 }
 
 // ---------------- Utenti e permessi (solo amministratore) ----------------

@@ -110,6 +110,19 @@
       (e.innerText || '').split('\n').some(r => { const x = norm(r); return x === cerca || x.replace(/\s*(beta|nuovo|new)$/, '') === cerca; }));
   }
   let navigazione = null;
+  // Alcune app, finendo di caricare i dati, tornano da sole alla loro Home: se la tessera
+  // della sezione è di nuovo a schermo dopo il clic, la ripremo (al massimo tre volte)
+  function ricontrolla(cerca) {
+    let n = 0;
+    const giro = () => {
+      if (++n > 3 || norm(corrente) !== cerca) return;
+      const h = tastoHome(), inHome = h && (h.classList.contains('is-on') || h.getAttribute('aria-current') === 'page');
+      const el = trovaTessera(cerca);
+      if (el && (inHome || el.closest('.hm, .tiles, .home, [data-home]') || /^(home)$/i.test(document.body.dataset.view || ''))) el.click();
+      setTimeout(giro, 2000);
+    };
+    setTimeout(giro, 1500);
+  }
   function vaiSezione(nome, primaHome) {
     if (navigazione) navigazione();
     const cerca = norm(nome); let fatto = false, homeFatta = false, menuFatto = false;
@@ -117,7 +130,7 @@
     const prova = () => {
       if (fatto) return;
       const el = trovaTessera(cerca);
-      if (el) { fatto = true; stop(); setTimeout(() => el.click(), 50); if (/[?&]apri=/.test(location.search)) history.replaceState(null, '', location.pathname); }
+      if (el) { fatto = true; stop(); setTimeout(() => el.click(), 50); if (/[?&]apri=/.test(location.search)) history.replaceState(null, '', location.pathname); ricontrolla(cerca); }
     };
     const home = () => { homeFatta = true; const h = tastoHome(); if (h) { h.click(); setTimeout(prova, 250); return true; } return false; };
     const obs = new MutationObserver(prova);

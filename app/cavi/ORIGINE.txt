@@ -1,4 +1,4 @@
-Copia identica dell'artefatto originale, importata il 13/12/2026.
+Copia identica dell'artefatto originale, importata il 14/12/2026.
 SHA-256 del codice originale (senza le righe del ponte): fe8a25db27bc772facc02357f7738b6ee39a455702142b08e44825f1b45fb02e
 Dimensione originale: 840427 byte
-Ritocchi all'interfaccia (nessuno a formule e calcoli): palette Ottanio e Sabbia (1)
+Ritocchi all'interfaccia (nessuno a formule e calcoli): palette Ottanio e Sabbia (1), correzione Home con più progetti (pagina bianca)

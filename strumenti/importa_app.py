@@ -33,6 +33,16 @@ def ritocchi(codice, html):
         n = 'l\'archivio comandi (",(cat&&cat.length)||0,")'
         if o not in html: sys.exit('pulsantiere: testo della finestra Backup non trovato')
         html = html.replace(o, n); fatti.append('correzione finestra Backup (pagina bianca)')
+    if codice in ('cavi', 'pulsantiere'):
+        # Errore dell'originale: nella Home "allP" (useState) era dichiarato dopo il "return" anticipato della
+        # scelta del progetto: con più progetti, aprire una sezione "per progetto" rendeva la pagina bianca
+        # (React: "Rendered fewer hooks than expected"). Lo stato ora è dichiarato prima del return.
+        m = re.search(r',\[allP,setAllP\]=useState\((!1|false)\),PMAX=6', html)
+        k = html.find('if(pick)return', html.find('function HomeView('))
+        if not m or k < 0 or m.start() < k: sys.exit(f'{codice}: Home (allP) non trovata')
+        html = html[:m.start()] + ',PMAX=6' + html[m.end():]
+        html = html[:k] + 'const[allP,setAllP]=useState(' + m.group(1) + ');' + html[k:]
+        fatti.append('correzione Home con più progetti (pagina bianca)')
     return html, fatti
 
 INIZIO, FINE = '<!-- FUSARO-PONTE (inizio) -->', '<!-- FUSARO-PONTE (fine) -->'
