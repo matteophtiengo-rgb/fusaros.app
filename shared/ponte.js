@@ -111,11 +111,11 @@
   }
   let navigazione = null;
   // Alcune app, finendo di caricare i dati, tornano da sole alla loro Home: se la tessera
-  // della sezione è di nuovo a schermo dopo il clic, la ripremo (al massimo tre volte)
+  // della sezione è di nuovo a schermo dopo il clic, la ripremo (per circa 15 secondi)
   function ricontrolla(cerca) {
     let n = 0;
     const giro = () => {
-      if (++n > 3 || norm(corrente) !== cerca) return;
+      if (++n > 7 || norm(corrente) !== cerca) return;
       const h = tastoHome(), inHome = h && (h.classList.contains('is-on') || h.getAttribute('aria-current') === 'page');
       const el = trovaTessera(cerca);
       if (el && (inHome || el.closest('.hm, .tiles, .home, [data-home]') || /^(home)$/i.test(document.body.dataset.view || ''))) el.click();
