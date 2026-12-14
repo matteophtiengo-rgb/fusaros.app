@@ -256,6 +256,14 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       else if (b.hasAttribute('data-fz-duplica')) window.top.postMessage({ fz: 'azione', azione: 'duplica', app: APP }, location.origin);
     });
     document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#fz-menu')) apriMenu(false); });
+    // se si cambia sezione dall'interno dell'app, il selettore in alto segue
+    document.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('button, a, [role=button]');
+      if (!b || b.closest('#fz-testa, #fz-menu')) return;
+      const righe = (b.innerText || '').split('\n').map(norm).filter(Boolean);
+      const z = mieSezioni().find(s => righe[0] === norm(s.apri) || righe[0] === norm(s.nome));
+      if (z) { corrente = z.apri; aggiornaEtichetta(); }
+    }, true);
     document.addEventListener('keydown', e => {
       if (menu.hidden) return;
       if (e.key === 'Escape') { apriMenu(false); document.querySelector('#fz-testa .fz-sel')?.focus(); }

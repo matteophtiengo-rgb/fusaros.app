@@ -52,6 +52,7 @@ insert into public.app_elenco (codice, nome, descrizione, icona, percorso, url_a
  ('archivio',    'Archivio comune',             'Soggetti, articoli, impresa',                             'database',   null,           null,                                                'leggera',  5),
  ('fv3d',        'Fotovoltaico 3D',             'Falde, moduli, ombre e stringhe (in sviluppo)',           'cube',       'fv3d/',        null,                                                '3d',      60)
 on conflict (codice) do nothing;
+update public.app_elenco set nome = 'Archivio comune', descrizione = 'Clienti, indirizzi, lavori e dati dell''impresa, comuni a tutte le app' where codice = 'archivio';
 
 -- 2b. SEZIONI (le tessere del launcher) -------------------------------
 -- Ogni tessera appartiene a un'app: i permessi si danno per app ('*')
