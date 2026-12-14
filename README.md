@@ -82,6 +82,14 @@ L'amministratore crea gli account da **Utenti e permessi › Nuovo utente**: nom
 
 Nella barra delle schede, la scheda aperta ha il tasto puntina per fissarla in alto: le fissate stanno a sinistra (solo icona), non hanno la X e seguono l'utente su ogni dispositivo. La prima volta sono fissate Commesse e Impianti FV (se permesse). Se l'amministratore toglie l'accesso, la scheda resta fissata ma bloccata (lucchetto) con un avviso e il tasto per toglierla.
 
+## Assistenza
+
+Il pulsante salvagente (in alto in ogni app, e nel menu della pagina iniziale) apre **Richiedi assistenza**: oggetto e descrizione, più app, sezione, pagina, browser e schermo aggiunti da soli. I ticket vanno nella tabella `ticket` (`supabase/ticket.sql`, già in `schema.sql`): chiunque sia attivo può inviarli, **solo gli amministratori li leggono** (sezione *Ticket di assistenza*, con stato, nota interna ed eliminazione; il numero dei ticket aperti compare nel menu).
+
+## Tema automatico
+
+Con il tema "Sistema" il ponte passa a ogni app "chiaro" o "scuro" già deciso: in automatico alcune app originali mescolavano riquadri chiari e testo chiaro.
+
 ## Importazioni
 
 Quando un'app salva molti documenti di fila (ripristino o importazione) compare una barra di avanzamento e lo schermo resta bloccato fino alla fine; chiudendo la pagina il browser chiede conferma.

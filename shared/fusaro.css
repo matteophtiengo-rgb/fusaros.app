@@ -305,3 +305,21 @@ body.con-schede .fz-top{top:46px}
 .btn-err{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,var(--line-2))}
 .btn-err:hover{background:var(--err-soft)}
 @media (max-width:420px){.campo-riga{flex-wrap:wrap}.campo-riga .btn{width:100%}}
+
+/* Ticket di assistenza */
+.ticket-lista{margin-top:12px}
+.ticket .chi small{display:block}
+.ticket-testo{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ticket-dett{overflow-wrap:anywhere;font-size:13px}
+.segmenti{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:var(--radius-s);background:color-mix(in srgb,var(--text) 6%,transparent)}
+.segmenti button{min-height:40px;padding:0 14px;border:0;border-radius:calc(var(--radius-s) - 2px);background:none;color:var(--text-2);font:inherit;font-weight:500;cursor:pointer}
+.segmenti button[aria-pressed="true"]{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.conta{margin-left:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;display:inline-grid;place-items:center}
+#btn-menu.con-ticket{position:relative}
+#btn-menu.con-ticket::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--card)}
+
+/* segnaposto leggibili anche in chiaro */
+:is(input,textarea)::placeholder{color:color-mix(in srgb,currentColor 58%,transparent);opacity:1}
+
+/* telefono: la scheda aperta resta leggibile anche con i tasti fissa e chiudi */
+@media (max-width:600px){.tab.attiva:not(.fissa){flex:0 0 auto;min-width:168px;max-width:62vw}.tab.attiva.fissa{flex:0 0 auto;min-width:140px;max-width:62vw}}

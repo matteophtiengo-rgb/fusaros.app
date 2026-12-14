@@ -40,6 +40,7 @@ $('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
 $('opz-caldo').onchange = e => cambiaLook({ tone: e.target.checked ? 'caldo' : 'grigio' });
 segnaTema();
 $('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-aiuto').onclick = () => { apriMenu(false); apriAiuto(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
 $('m-nome').onclick = () => { apriMenu(false); $('nome-nuovo').value = prof?.nome || ''; $('utente-nuovo').value = prof?.utente || ''; $('nome-msg').textContent = ''; mostra('v-nome'); $('nome-nuovo').focus(); };
@@ -63,8 +64,10 @@ $('f-nome').onsubmit = async e => {
 function aggiornaMenu() {
   $('menu-collegato').classList.toggle('nascosto', !prof);
   $('m-utenti').classList.toggle('nascosto', prof?.ruolo !== 'admin');
+  $('m-ticket').classList.toggle('nascosto', prof?.ruolo !== 'admin');
+  if (prof?.ruolo === 'admin') contaTicket();
   $('menu-testa').innerHTML = prof
-    ? `<b>${esc(prof.nome || prof.email)}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)}${prof.utente ? ' · ' + esc(prof.utente) : ''} · ${esc(prof.email || '')}</small>`
+    ? `<b>${esc(prof.nome || prof.utente || '')}</b><small>${esc(RUOLI[prof.ruolo] || prof.ruolo)}${prof.utente ? ' · ' + esc(prof.utente) : ''}${prof.email && !senzaEmail(prof.email) ? ' · ' + esc(prof.email) : ''}</small>`
     : `<b>Non collegato</b><small>Accedi per vedere le tue app</small>`;
 }
 
@@ -374,6 +377,7 @@ window.addEventListener('message', e => {
   if (a === 'utenti') { mostraScheda('home'); location.hash = '#/s/utenti'; }
   else if (a === 'profilo') { mostraScheda('home'); $('m-nome').click(); }
   else if (a === 'password') { mostraScheda('home'); $('m-password').click(); }
+  else if (a === 'ticket') contaTicket();
   else if (a === 'esci') { $('m-esci').click(); }
   else if (a === 'duplica') {
     const x = schede.find(y => y.id === attiva); if (!x) return;
@@ -397,6 +401,7 @@ async function apriSezione(codice) {
   try {
     if (z.modulo === 'interno:utenti') return await sezioneUtenti(corpo);
     if (z.modulo === 'interno:backup') return sezioneBackup(corpo);
+    if (z.modulo === 'interno:ticket') return await sezioneTicket(corpo);
     const mod = await precarica(z.modulo);
     corpo.innerHTML = '';
     await mod.monta(corpo, ctx);
@@ -505,6 +510,73 @@ async function dopoAccesso() {
   });
   preparaFissate(); salvaSchede(); mostraScheda(attiva);
 }
+
+// ---------------- Assistenza: ticket (li vedono solo gli amministratori) ----------------
+async function apriAiuto(app, sezione, nomeApp) {
+  const m = await import('./assistenza.js');
+  m.apriAssistenza({ sb, app: app || 'portale', sezione: sezione || '', nomeApp: nomeApp || (app ? '' : 'Pagina iniziale') });
+}
+// Numero di ticket aperti: nel menu e sul pallino del pulsante menu
+async function contaTicket() {
+  if (!sb || prof?.ruolo !== 'admin') return;
+  const r = await sb.from('ticket').select('id', { count: 'exact', head: true }).eq('stato', 'aperto');
+  const n = r.error ? 0 : (r.count || 0);
+  $('m-ticket-n').hidden = !n; $('m-ticket-n').textContent = n;
+  $('btn-menu').classList.toggle('con-ticket', n > 0);
+  $('btn-menu').setAttribute('aria-label', n ? `Menu utente e tema: ${n} ticket aperti` : 'Menu utente e tema');
+}
+const STATI = { aperto: 'Aperto', in_corso: 'In corso', chiuso: 'Chiuso' };
+async function sezioneTicket(corpo) {
+  if (!configurato) { corpo.innerHTML = '<p class="sotto">Disponibile quando l\'archivio è collegato.</p>'; return; }
+  const filtro = sessionStorage.getItem('fusaro-ticket-filtro') || 'aperti';
+  let q = sb.from('ticket').select('*').order('creato', { ascending: false }).limit(200);
+  if (filtro === 'aperti') q = q.neq('stato', 'chiuso');
+  const [r1, r2] = await Promise.all([q, sb.from('profili').select('id,nome,utente,email')]);
+  if (r1.error) { corpo.innerHTML = `<p class="msg err">${esc(erroreTicket(r1.error))}</p>`; return; }
+  const chi = Object.fromEntries((r2.data || []).map(p => [p.id, p]));
+  const nomeDi = id => { const p = chi[id]; return p ? (p.nome || p.utente || 'utente') + (p.email && !senzaEmail(p.email) ? ` · ${p.email}` : '') : 'utente eliminato'; };
+  const data = s => new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+  const appNome = a => a === 'portale' ? 'Pagina iniziale' : (APP_INFO[a] || [a])[0];
+  corpo.innerHTML = `<p class="sotto">Richieste inviate dagli utenti con il pulsante <i class="ti ti-lifebuoy" aria-hidden="true"></i> Assistenza. Le vedono solo gli amministratori: rispondi alla persona per e-mail o di persona, poi aggiorna lo stato.</p>
+    <div class="segmenti" role="group" aria-label="Quali ticket">
+      <button type="button" data-filtro="aperti" aria-pressed="${filtro === 'aperti'}">Da gestire</button>
+      <button type="button" data-filtro="tutti" aria-pressed="${filtro === 'tutti'}">Tutti</button></div>
+    ${r1.data.length ? '' : `<p class="sotto" style="margin-top:12px">${filtro === 'aperti' ? 'Nessun ticket da gestire.' : 'Nessun ticket.'}</p>`}
+    <div class="utenti ticket-lista">${r1.data.map(t => `<article class="utente ticket" data-id="${t.id}">
+      <div class="utente-testa">
+        <div class="chi"><b>${esc(t.oggetto)}</b><small>#${t.id} · ${esc(data(t.creato))} · ${esc(nomeDi(t.autore))}</small>
+          <small>${esc(appNome(t.app))}${t.sezione ? ' · ' + esc(t.sezione) : ''}</small></div>
+        <select data-stato="${t.id}" aria-label="Stato del ticket ${t.id}">${Object.entries(STATI).map(([k, l]) => `<option value="${k}"${k === t.stato ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      </div>
+      <p class="ticket-testo">${esc(t.testo)}</p>
+      <details class="perm-dett"><summary>Dettagli e nota interna</summary>
+        <p class="sotto ticket-dett">${t.dettagli?.pagina ? `Pagina: ${esc(t.dettagli.pagina)}<br>` : ''}${t.dettagli?.schermo ? `Schermo: ${esc(t.dettagli.schermo)}<br>` : ''}${t.dettagli?.browser ? `Browser: ${esc(t.dettagli.browser)}` : ''}</p>
+        <div class="campo"><label for="nota-${t.id}">Nota interna (solo amministratori)</label><textarea id="nota-${t.id}" rows="3">${esc(t.nota_admin || '')}</textarea></div>
+        <div class="azioni"><button type="button" class="btn" data-nota="${t.id}"><i class="ti ti-device-floppy" aria-hidden="true"></i>Salva nota</button>
+          <button type="button" class="btn btn-err" data-elimina-t="${t.id}"><i class="ti ti-trash" aria-hidden="true"></i>Elimina</button></div>
+      </details></article>`).join('')}</div>`;
+  corpo.querySelector('.segmenti').onclick = e => { const b = e.target.closest('[data-filtro]'); if (!b) return; sessionStorage.setItem('fusaro-ticket-filtro', b.dataset.filtro); sezioneTicket(corpo); };
+  const lista = corpo.querySelector('.ticket-lista');
+  lista.addEventListener('change', async e => {
+    const s = e.target.closest('[data-stato]'); if (!s) return;
+    const r = await sb.from('ticket').update({ stato: s.value, aggiornato: new Date().toISOString() }).eq('id', s.dataset.stato);
+    if (r.error) avviso('err', 'Stato non salvato: ' + esc(r.error.message)); else { avviso('ok', `Ticket #${s.dataset.stato}: ${STATI[s.value]}.`); contaTicket(); }
+  });
+  lista.addEventListener('click', async e => {
+    const b = e.target.closest('[data-nota], [data-elimina-t]'); if (!b) return;
+    let r;
+    if (b.dataset.nota) {
+      r = await sb.from('ticket').update({ nota_admin: $('nota-' + b.dataset.nota).value.trim() || null, aggiornato: new Date().toISOString() }).eq('id', b.dataset.nota);
+      if (!r.error) return avviso('ok', 'Nota salvata.');
+    } else {
+      if (b.dataset.conferma !== '1') { b.dataset.conferma = '1'; b.innerHTML = '<i class="ti ti-trash" aria-hidden="true"></i>Conferma: elimina'; setTimeout(() => { if (b.isConnected) { b.dataset.conferma = ''; b.innerHTML = '<i class="ti ti-trash" aria-hidden="true"></i>Elimina'; } }, 6000); return; }
+      r = await sb.from('ticket').delete().eq('id', b.dataset.eliminaT);
+      if (!r.error) { avviso('ok', 'Ticket eliminato.'); contaTicket(); return sezioneTicket(corpo); }
+    }
+    avviso('err', 'Modifica non salvata: ' + esc(r.error.message));
+  });
+}
+const erroreTicket = e => /relation|does not exist|schema cache/i.test(e.message) ? 'Per i ticket va prima eseguito su Supabase lo script supabase/ticket.sql.' : e.message;
 
 // ---------------- Utenti e permessi (solo amministratore) ----------------
 // Gli account creati qui senza e-mail hanno un indirizzo tecnico che non riceve posta (vedi supabase/utenti_admin.sql)

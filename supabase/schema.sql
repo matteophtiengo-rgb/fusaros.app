@@ -122,6 +122,7 @@ insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizion
  ('archivio_apparecchi', 'luci', 'Archivi', 60, 'Archivio apparecchi', 'Apparecchi di illuminazione', 'lamp', 130, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Archivio apparecchi'),
  ('utenti', 'archivio', 'Amministrazione', 90, 'Utenti e permessi', 'Ruoli, nomi utente e accesso alle sezioni', 'users', 10, null, 'interno:utenti', 'admin', null),
  ('impresa', 'commesse', 'Amministrazione', 90, 'La mia impresa', 'Dati di Fusaro Impianti per i documenti', 'building', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=La mia impresa'),
+ ('ticket', 'archivio', 'Amministrazione', 90, 'Ticket di assistenza', 'Segnalazioni e richieste degli utenti', 'lifebuoy', 15, null, 'interno:ticket', 'admin', null),
  ('backup', 'archivio', 'Amministrazione', 90, 'Backup e ripristino', 'Copie di sicurezza di ogni app', 'database-export', 30, null, 'interno:backup', 'admin', null),
  ('attivita', 'commesse', 'Amministrazione', 90, 'Attività e modifiche', 'Chi ha fatto cosa in Commesse', 'history', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=Attività e modifiche')
 on conflict (codice) do update set app = excluded.app, gruppo = excluded.gruppo, gruppo_ordine = excluded.gruppo_ordine,
@@ -129,7 +130,7 @@ on conflict (codice) do update set app = excluded.app, gruppo = excluded.gruppo,
   url_attuale = excluded.url_attuale, modulo = excluded.modulo, ruolo_minimo = excluded.ruolo_minimo, pagina = excluded.pagina, attiva = true;
 
 -- Tessere sostituite (le sezioni accorpate prima sono ora separate come nelle app)
-update public.sezioni set attiva = false where codice not in ('commesse', 'computi', 'dichiarazioni', 'quadri_ce', 'manutenzioni', 'manuali', 'cabine', 'cantieri_fv', 'impianti_fv', 'fv_tecnici', 'fv_fiscali', 'credenziali', 'manuali_fv', 'cci', 'progetti_cavi', 'pressacavi', 'lista_cavi', 'quadri', 'schema_quadro', 'cavo_singolo', 'riempimento', 'pulsantiere', 'elenco_tasti', 'foglio_cantiere', 'distinta_domotica', 'luci', 'planimetria', 'vista_3d', 'punti_luce', 'producibilita', 'riepilogo_luci', 'fv3d', 'listino', 'clienti_commesse', 'progettisti', 'materiali_commesse', 'catalogo_fv', 'soglie_fv', 'archivio_piastre', 'archivio_cavi', 'matrici', 'archivio_comandi', 'archivio_apparecchi', 'utenti', 'impresa', 'backup', 'attivita');
+update public.sezioni set attiva = false where codice not in ('commesse', 'computi', 'dichiarazioni', 'quadri_ce', 'manutenzioni', 'manuali', 'cabine', 'cantieri_fv', 'impianti_fv', 'fv_tecnici', 'fv_fiscali', 'credenziali', 'manuali_fv', 'cci', 'progetti_cavi', 'pressacavi', 'lista_cavi', 'quadri', 'schema_quadro', 'cavo_singolo', 'riempimento', 'pulsantiere', 'elenco_tasti', 'foglio_cantiere', 'distinta_domotica', 'luci', 'planimetria', 'vista_3d', 'punti_luce', 'producibilita', 'riepilogo_luci', 'fv3d', 'listino', 'clienti_commesse', 'progettisti', 'materiali_commesse', 'catalogo_fv', 'soglie_fv', 'archivio_piastre', 'archivio_cavi', 'matrici', 'archivio_comandi', 'archivio_apparecchi', 'utenti', 'ticket', 'impresa', 'backup', 'attivita');
 
 
 
@@ -892,3 +893,32 @@ create policy allegati_file_canc on storage.objects for delete to authenticated 
 
 -- Fine. Primo passo dopo lo script: registrati dalla pagina iniziale
 -- delle app; il primo account diventa amministratore.
+
+-- Ticket di assistenza: tutti gli utenti attivi possono inviarli, solo gli amministratori li vedono. Rilanciabile.
+create table if not exists public.ticket (
+  id          bigint generated always as identity primary key,
+  autore      uuid not null default auth.uid() references public.profili(id) on delete cascade,
+  oggetto     text not null check (length(btrim(oggetto)) between 3 and 200),
+  testo       text not null check (length(testo) <= 8000),
+  app         text,          -- app da cui è partito (commesse, fv…) o 'portale'
+  sezione     text,          -- sezione aperta in quel momento
+  dettagli    jsonb not null default '{}'::jsonb,   -- indirizzo della pagina, browser, schermo
+  stato       text not null default 'aperto' check (stato in ('aperto','in_corso','chiuso')),
+  nota_admin  text,
+  creato      timestamptz not null default now(),
+  aggiornato  timestamptz not null default now()
+);
+alter table public.ticket enable row level security;
+drop policy if exists ticket_invia on public.ticket;
+drop policy if exists ticket_admin_leggi on public.ticket;
+drop policy if exists ticket_admin_modifica on public.ticket;
+drop policy if exists ticket_admin_elimina on public.ticket;
+-- chi invia non rilegge il ticket: lo vedono solo gli amministratori
+create policy ticket_invia on public.ticket for insert to authenticated
+  with check (autore = auth.uid() and exists (select 1 from public.profili p where p.id = auth.uid() and not p.disattivato) and stato = 'aperto');
+create policy ticket_admin_leggi on public.ticket for select to authenticated using (public.is_admin());
+create policy ticket_admin_modifica on public.ticket for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy ticket_admin_elimina on public.ticket for delete to authenticated using (public.is_admin());
+revoke all on public.ticket from anon;
+grant select, insert, update, delete on public.ticket to authenticated;
+

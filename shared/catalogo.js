@@ -632,6 +632,20 @@ export const CATALOGO = [
   "pagina": "app/commesse/?apri=La mia impresa"
  },
  {
+  "codice": "ticket",
+  "app": "archivio",
+  "gruppo": "Amministrazione",
+  "gruppo_ordine": 90,
+  "nome": "Ticket di assistenza",
+  "descrizione": "Segnalazioni e richieste degli utenti",
+  "icona": "lifebuoy",
+  "ordine": 15,
+  "url_attuale": null,
+  "modulo": "interno:ticket",
+  "ruolo_minimo": "admin",
+  "pagina": null
+ },
+ {
   "codice": "backup",
   "app": "archivio",
   "gruppo": "Amministrazione",

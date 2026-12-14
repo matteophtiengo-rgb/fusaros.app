@@ -38,11 +38,11 @@ const CAT = %s;
 let sessione = JSON.parse(localStorage.getItem('fusaro-mock-sess') || 'null');
 function q(tab){ let rows = DB[tab] || []; const b = {
   select(){return b}, order(){return b}, limit(){return b}, range(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
-  match(){return Promise.resolve({error:null})}, delete(){return b},
-  insert(r){DB[tab].push({...r,id:'n'+Date.now()}); return Promise.resolve({error:null})},
+  match(){return Promise.resolve({error:null})}, delete(){return b}, neq(k,v){rows = rows.filter(r=>r[k]!==v); return b},
+  insert(r){(DB[tab]=DB[tab]||[]).push({...r,id:'n'+Date.now(),creato:new Date().toISOString(),stato:'aperto',autore:sessione&&sessione.user.id}); return Promise.resolve({error:null})},
   update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(){return Promise.resolve({error:null})},
   maybeSingle(){return Promise.resolve({data:rows[0]||null,error:null})},
-  then(ok){return Promise.resolve({data:rows,error:null}).then(ok)} }; return b; }
+  then(ok){return Promise.resolve({data:rows,count:rows.length,error:null}).then(ok)} }; return b; }
 function ruolo(){ return DB.profili.find(x=>x.id===sessione?.user.id)?.ruolo; }
 function liv(z){ const u=sessione.user.id, r=ruolo(); if(r==='admin') return 'modifica'; if(z.ruolo_minimo==='admin') return 'nessuno';
   const p=DB.permessi.find(x=>x.utente===u&&x.app===z.app&&(x.sezione===z.codice||x.sezione==='*'));
@@ -61,7 +61,7 @@ export function createClient(){ return {
     return {data:'modifica',error:null}; },
   channel(){ const c={on(){return c},subscribe(cb){return c}}; return c; },
   storage:{from:()=>({upload:async()=>({error:null}),remove:async()=>({error:null}),download:async()=>({data:null,error:{message:'x'}})})} }; }
-""" % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
+""" % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], ticket=[dict(id=7,autore='u2',oggetto='Non salva un impianto',testo='Premo Salva e non succede nulla.',app='fv',sezione='Impianti',dettagli=dict(pagina='app/fv/',schermo='390×844'),stato='aperto',creato='2026-12-14T08:00:00Z')], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
 
 FORMATI = {'telefono': (390, 844), 'tablet': (820, 1180), 'pc': (1440, 900)}
 errori = []
@@ -124,7 +124,7 @@ with sync_playwright() as p:
             pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
-            if n != 47: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 47')
+            if n != 48: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 48')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
             pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
             pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
@@ -169,6 +169,18 @@ with sync_playwright() as p:
             if 'Utente creato' not in pg.inner_text('#nu-msg'): errori.append(f'{fmt}/{tema}: creazione utente non confermata ({pg.inner_text("#nu-msg")})')
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} nuovo utente: scorrimento laterale')
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} utenti: scorrimento laterale')
+            # ticket di assistenza: l'amministratore li vede, chiunque li invia
+            pg.goto(BASE + '#/s/ticket'); pg.wait_for_selector('.ticket'); pg.wait_for_timeout(200)
+            pg.locator('.ticket .perm-dett summary').first.click(); pg.wait_for_timeout(150)
+            pg.screenshot(path=str(OUT / f'ticket-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} ticket: scorrimento laterale')
+            pg.click('#btn-menu'); pg.wait_for_timeout(150)
+            if not pg.locator('#m-ticket-n').is_visible(): errori.append(f'{fmt}/{tema}: numero ticket aperti non mostrato nel menu')
+            pg.click('#m-aiuto'); pg.wait_for_selector('#fz-aiuto')
+            pg.fill('#fa-o', 'Prova'); pg.fill('#fa-d', 'Descrizione di prova'); pg.screenshot(path=str(OUT / f'aiuto-{fmt}-{tema}.png'))
+            pg.click('#fz-aiuto .fa-pri'); pg.wait_for_timeout(400)
+            if 'inviato' not in pg.inner_text('#fz-aiuto .fa-msg'): errori.append(f'{fmt}/{tema}: ticket non inviato')
+            pg.click('#fz-aiuto .fa-no'); pg.wait_for_timeout(100)
             pg.click('#btn-menu'); pg.click('#m-esci'); pg.wait_for_selector('#v-accesso:not(.nascosto)')
             # l'esterno aveva fissato Commesse, poi l'accesso è stato tolto: la scheda resta, bloccata, con un avviso
             pg.evaluate("localStorage.setItem('fusaro-prefs-u3', JSON.stringify({fissate:[{codice:'app:commesse',titolo:'Commesse',icona:'folders',url:'app/commesse/'},{codice:'app:fv',titolo:'Impianti FV',icona:'solar-panel',url:'app/fv/'}]}))")

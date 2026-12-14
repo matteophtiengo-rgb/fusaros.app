@@ -30,7 +30,12 @@
   // Si sceglie nella pagina iniziale o in qualsiasi app e vale ovunque: ogni app lo legge
   // nella sua chiave di sempre, con i nomi che già usava.
   const LOOK_K = 'fusaro-look', LOOK_BASE = { tema: 'auto', palette: 'classica', glass: true, tone: 'grigio' };
-  const lookGlobale = () => { try { return { ...LOOK_BASE, ...(JSON.parse(g.call(localStorage, LOOK_K)) || {}) }; } catch (e) { return { ...LOOK_BASE }; } };
+  const lookSalvato = () => { try { return { ...LOOK_BASE, ...(JSON.parse(g.call(localStorage, LOOK_K)) || {}) }; } catch (e) { return { ...LOOK_BASE }; } };
+  // "Automatico" lo risolvo qui in chiaro o scuro: in modalità automatica alcune app originali
+  // mescolavano colori chiari e scuri (riquadri bianchi con testo chiaro). Così ogni app riceve un tema preciso.
+  const scuroSistema = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return false; } };
+  const risolto = () => scuroSistema() ? 'dark' : 'light';
+  const lookGlobale = () => { const l = lookSalvato(); return l.tema === 'auto' ? { ...l, tema: risolto() } : l; };
   // Nelle app React (Cavi, Pulsantiere, Luci) la penombra si chiama 'dim', nelle altre 'mid'
   const aDim = t => t === 'mid' ? 'dim' : t, daDim = t => t === 'dim' ? 'mid' : (t || 'auto');
   const ADATTA = {
@@ -55,7 +60,9 @@
   const avvioFino = Date.now() + 4000;
   function salvaLook(l) {
     if (!l || Date.now() < avvioFino) return;
-    const att = lookGlobale(), nuovo = { ...att, ...l };
+    const att = lookSalvato();
+    if (att.tema === 'auto' && l.tema === risolto()) l = { ...l, tema: 'auto' };   // resta automatico
+    const nuovo = { ...att, ...l };
     if (JSON.stringify(att) === JSON.stringify(nuovo)) return;
     try { st.call(localStorage, LOOK_K, JSON.stringify(nuovo)); } catch (e) {}
     clearTimeout(timerLook);
@@ -195,7 +202,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
 #fz-testa .fz-b{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;letter-spacing:0;text-transform:none;cursor:pointer;max-width:100%;min-width:0;text-decoration:none;box-sizing:border-box}
 #fz-testa .fz-b:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
 #fz-testa .fz-b:focus-visible,#fz-menu button:focus-visible,#fz-menu a:focus-visible{outline:2px solid var(--fz-acc);outline-offset:2px}
-#fz-testa .fz-casa{width:40px;padding:0;justify-content:center;flex:none}
+html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,currentColor 58%,transparent)!important;opacity:1!important}
+#fz-testa .fz-casa,#fz-testa .fz-aiuto{width:40px;padding:0;justify-content:center;flex:none}
 #fz-testa .fz-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #fz-testa .fz-sez{font-weight:400;opacity:.7}
 #fz-testa .ti,#fz-menu .ti{width:18px;height:18px}
@@ -231,7 +239,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       sez.map(z => `<button type="button" role="menuitem" data-fz-apri="${escH(z.apri)}" aria-current="${norm(z.apri) === norm(corrente)}"><i class="ti ti-${escH(z.icona || 'point')}" aria-hidden="true"></i>${escH(z.nome)}</button>`).join('') +
       `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-apri="Impostazioni" aria-current="${norm(corrente) === 'impostazioni'}"><i class="ti ti-settings" aria-hidden="true"></i>Impostazioni</button>` +
       `<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
-      (inScheda ? `<button type="button" role="menuitem" data-fz-duplica><i class="ti ti-copy" aria-hidden="true"></i>Apri una copia in un'altra scheda</button>` : '');
+      (inScheda ? `<button type="button" role="menuitem" data-fz-duplica><i class="ti ti-copy" aria-hidden="true"></i>Apri una copia in un'altra scheda</button>` : '') +
+      (configurato ? `<hr><button type="button" role="menuitem" data-fz-aiuto><i class="ti ti-lifebuoy" aria-hidden="true"></i>Richiedi assistenza</button>` : '');
     const row = b.getBoundingClientRect(), ink = getComputedStyle(b).color;
     menu.style.setProperty('--fz-ink', ink);
     menu.style.setProperty('--fz-bg', coloreSolido(b));
@@ -247,6 +256,15 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
   function nascondiTorna() {
     document.querySelectorAll('button:not([data-fz-torna])').forEach(b => { if (TORNA.test((b.innerText || b.textContent || '').trim())) { b.setAttribute('data-fz-torna', ''); b.style.display = 'none'; } });
   }
+  // Ticket di assistenza (li vedono solo gli amministratori)
+  async function apriAiuto() {
+    try {
+      await avvia();
+      const m = await import(BASE + 'shared/assistenza.js');
+      const z = mieSezioni().find(s => norm(s.apri) === norm(corrente));
+      m.apriAssistenza({ sb, app: APP, sezione: z ? z.nome : corrente || '', nomeApp: NOMI[APP] ? NOMI[APP][0] : APP });
+    } catch (e) { console.error(e); }
+  }
   function montaTesta() {
     nascondiTorna();
     const h = tastoHome(); if (!h) return;
@@ -260,7 +278,9 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       const [nome, ico] = NOMI[APP] || [APP, 'apps'];
       testa.innerHTML = (inScheda ? '' : `<a class="fz-b fz-casa" href="${BASE}" aria-label="Tutte le app" title="Tutte le app"><i class="ti ti-home" aria-hidden="true"></i></a>`) +
         `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t">${escH(nome)} <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
-        (configurato ? '' : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
+        (configurato ? `<button type="button" class="fz-b fz-aiuto" aria-label="Richiedi assistenza" title="Richiedi assistenza"><i class="ti ti-lifebuoy" aria-hidden="true"></i></button>`
+          : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
+      const aiuto = testa.querySelector('.fz-aiuto'); if (aiuto) aiuto.addEventListener('click', e => { e.stopPropagation(); apriAiuto(); });
       testa.querySelector('.fz-sel').addEventListener('click', e => { e.stopPropagation(); apriMenu(document.getElementById('fz-menu').hidden); });
     }
     riga.insertBefore(testa, riga.firstChild);
@@ -277,6 +297,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       apriMenu(false);
       if (b.dataset.fzApri) vaiSezione(b.dataset.fzApri, true);
       else if (b.hasAttribute('data-fz-home')) { corrente = ''; aggiornaEtichetta(); const h = tastoHome(); if (h) h.click(); }
+      else if (b.hasAttribute('data-fz-aiuto')) apriAiuto();
       else if (b.hasAttribute('data-fz-duplica')) window.top.postMessage({ fz: 'azione', azione: 'duplica', app: APP }, location.origin);
     });
     document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#fz-menu')) apriMenu(false); });
