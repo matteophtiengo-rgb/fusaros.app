@@ -57,9 +57,9 @@ export async function sezioneMetel(corpo, { sb, avviso, esc }) {
 
   // 1) primo passaggio: conto articoli e produttori, così si vede cosa si sta caricando
   async function prepara(file) {
-    const sigle = {}, nomi = {}; let n = 0, scarti = 0;
+    const sigle = {}, nomi = {}, visti = new Set(); let n = 0, scarti = 0;   // n = articoli distinti (stesso produttore e codice contano una volta)
     try {
-      await leggiRighe(file, ln => { const r = rigaMetel(ln); if (!r) { if (ln.trim()) scarti++; return; } n++; sigle[r.sigla] = (sigle[r.sigla] || 0) + 1; if (!nomi[r.sigla] && r.fornitore) nomi[r.sigla] = r.fornitore; },
+      await leggiRighe(file, ln => { const r = rigaMetel(ln); if (!r) { if (ln.trim()) scarti++; return; } const k = r.sigla + '\u0001' + r.codice; if (visti.has(k)) return; visti.add(k); n++; sigle[r.sigla] = (sigle[r.sigla] || 0) + 1; if (!nomi[r.sigla] && r.fornitore) nomi[r.sigla] = r.fornitore; },
         f => barra(`Leggo il file… ${Math.round(f * 100)}%`, f));
     } catch (e) { corpo.querySelector('#mt-stato').innerHTML = `<p class="msg err">File non leggibile: ${esc(e.message)}</p>`; return; }
     if (!n) { corpo.querySelector('#mt-stato').innerHTML = '<p class="msg err">Nel file non ci sono articoli nel tracciato Metel.</p>'; return; }

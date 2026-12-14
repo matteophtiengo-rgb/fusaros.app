@@ -12,10 +12,10 @@ create table if not exists public.metel (
   costo       text not null default '', -- prezzo netto al pezzo, "1,234"
   fornitore   text not null default '',
   ean         text not null default '',
-  testo       text generated always as (lower(codice || ' ' || descrizione || ' ' || fornitore)) stored,
   primary key (sigla, codice)
 );
 create index if not exists metel_codice on public.metel (upper(codice));
+alter table public.metel drop column if exists testo;   -- la ricerca la calcola al volo: risparmia spazio nel database
 
 create table if not exists public.metel_info (
   id          int primary key default 1 check (id = 1),
@@ -54,7 +54,7 @@ begin
     with t as materialized (
       select public.metel_riga(m) as r, m.sigla, m.codice from public.metel m
        where (p_sigle is null or m.sigla = any(p_sigle))
-         and not exists (select 1 from unnest(parole) w where position(w in m.testo) = 0)
+         and not exists (select 1 from unnest(parole) w where position(w in lower(m.codice || ' ' || m.descrizione || ' ' || m.fornitore)) = 0)
     )
     select t.r, (select count(*) from t) from t order by t.sigla, t.codice limit greatest(1, least(p_limite, 500));
 end $$;

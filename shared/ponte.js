@@ -284,7 +284,7 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
       testa = document.createElement('div'); testa.id = 'fz-testa';
       const [nome, ico] = NOMI[APP] || [APP, 'apps'];
       // logo Fusaro Impianti al posto del tasto casa: porta alla pagina iniziale
-      testa.innerHTML = `<a class="fz-logo-a" href="${BASE}" aria-label="Pagina iniziale" title="Pagina iniziale"><img src="${BASE}shared/logo-fusaro.png" alt="Fusaro Impianti"></a>` +
+      testa.innerHTML = `<a class="fz-logo-a" href="${BASE}" aria-label="Pagina iniziale" title="Pagina iniziale"><img src="${BASE}shared/logo-fusaro.png" width="438" height="97" alt="Fusaro Impianti"></a>` +
         `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t">${escH(nome)} <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
         (configurato ? `<button type="button" class="fz-b fz-aiuto" aria-label="Richiedi assistenza" title="Richiedi assistenza"><i class="ti ti-lifebuoy" aria-hidden="true"></i></button>`
           : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
@@ -347,9 +347,14 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     addEventListener('scroll', e => { if (!(e.target && e.target.closest && e.target.closest('#fz-menu'))) apriMenu(false); }, true);   // non quando scorre il menu stesso
     montaTesta(); setInterval(montaTesta, 400);
     // se l'app ridisegna la barra, la nostra intestazione torna subito (senza attendere il controllo periodico)
-    let inAttesa = false;
-    new MutationObserver(() => { if (inAttesa) return; inAttesa = true; requestAnimationFrame(() => { inAttesa = false; const x = document.getElementById('fz-testa'); if (!x || !x.isConnected || !x.parentElement.hasAttribute('data-fz-riga') || x.parentElement !== (tastoHome() || {}).parentElement?.parentElement) montaTesta(); }); })
-      .observe(document.body, { childList: true, subtree: true });
+    // L'osservatore gira subito dopo la modifica e prima che la pagina venga disegnata: così la barra non resta
+    // mai un fotogramma senza la nostra intestazione (prima lampeggiava quando l'app ridisegnava la sua barra)
+    let testaFatta = null;
+    new MutationObserver(() => {
+      const x = testaFatta && testaFatta.isConnected ? testaFatta : document.getElementById('fz-testa');
+      if (x && x.isConnected && x.parentElement && x.parentElement.hasAttribute('data-fz-riga')) { testaFatta = x; return; }
+      montaTesta(); testaFatta = document.getElementById('fz-testa');
+    }).observe(document.body, { childList: true, subtree: true });
     // Palette Ottanio e Sabbia (come in Gestione documenti commesse) anche in questa app
     const pal = document.createElement('style');
     const P2 = { ottanio: ['#1d6c70', '#dcecec', '#6cc6c9', '#183536', '#7fd0d3', '#2a4a4b'], sabbia: ['#7a5a1e', '#f1e8d6', '#e0b866', '#382e1a', '#e8c47e', '#4a3d22'] };
