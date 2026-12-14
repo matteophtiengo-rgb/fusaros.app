@@ -90,6 +90,11 @@ Sezione *Archivi › Importa anagrafiche* (`shared/anagrafiche.js`): si caricano
 
 Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nella tabella `metel` (`supabase/metel.sql`, già in `schema.sql`), protetta: lo leggono solo gli utenti con accesso a Commesse. L'amministratore lo carica da *Archivi › Catalogo Metel* con il file TXT (tracciato Metel; stessa lettura di Commesse: prezzi al pezzo, sconto, netto). In Commesse, *Catalogo Metel* cerca sul server (`cerca_metel`) e *Aggiorna i prezzi del listino dal catalogo* usa `metel_per_codici`: il catalogo non viene mai scaricato tutto. I prezzi non vanno mai nel repository.
 
+## Velocità
+
+- **Copia locale delle raccolte grandi** (dal ponte, per tutte le app): sopra le 200 righe (es. listino materiale di Commesse) la raccolta resta nel browser (IndexedDB, separata per utente, cancellata all'uscita). Alla riapertura si scaricano solo le righe cambiate e l'elenco degli id; se qualcosa non torna si riscarica tutto.
+- **Grafica precompilata**: Cavi, Pulsantiere e Luci usavano Tailwind compilato nel browser a ogni apertura; ora `tw.css` è preparato all'importazione (stessa versione 3.4.17). Confronto pixel per pixel di tutte le sezioni, chiaro/scuro, PC/telefono: identico.
+
 ## Assistenza
 
 Il pulsante salvagente (in alto in ogni app, e nel menu della pagina iniziale) apre **Richiedi assistenza**: oggetto e descrizione, più app, sezione, pagina, browser e schermo aggiunti da soli. I ticket vanno nella tabella `ticket` (`supabase/ticket.sql`, già in `schema.sql`): chiunque sia attivo può inviarli, **solo gli amministratori li leggono** (sezione *Ticket di assistenza*, con stato, nota interna ed eliminazione; il numero dei ticket aperti compare nel menu).

@@ -434,16 +434,57 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
 
   // Ogni raccolta si scarica la prima volta che l'app la apre (a blocchi da 1000 righe)
   const caricate = new Map();
+
+  // Copia locale delle raccolte grandi (es. listino materiale di Commesse): alla riapertura si scaricano
+  // solo le righe cambiate dall'ultima volta e l'elenco degli id (per accorgersi di quelle eliminate).
+  // Sta nel browser dell'utente (IndexedDB), separata per utente; si cancella all'uscita dal portale.
+  const COPIA_MIN = 200, MARGINE_MS = 120000;
+  const idb = () => new Promise((ok, ko) => { const r = indexedDB.open('fusaro-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('raccolte'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  async function copiaLeggi(k) { try { const db = await idb(); return await new Promise(ok => { const q = db.transaction('raccolte').objectStore('raccolte').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+  async function copiaScrivi(k, v) { try { const db = await idb(); db.transaction('raccolte', 'readwrite').objectStore('raccolte').put(v, k); } catch (e) {} }
+  async function utenteId() { try { const { data } = await sb.auth.getSession(); return data.session && data.session.user.id; } catch (e) { return null; } }
+  async function scaricaTutto(percorso, campi, filtro) {
+    const righe = [];
+    for (let da = 0; ; da += 1000) {
+      let q = sb.from('documenti_app').select(campi).eq('app', APP).eq('percorso', percorso);
+      if (filtro) q = filtro(q);
+      const { data, error } = await q.order('id').range(da, da + 999);
+      if (error) throw mappaErrore(error);
+      righe.push(...data);
+      if (data.length < 1000) break;
+    }
+    return righe;
+  }
+  async function caricaRaccolta(percorso) {
+    const uid = await utenteId(), chiaveCopia = uid && [uid, APP, percorso].join('|');
+    const copia = chiaveCopia ? await copiaLeggi(chiaveCopia) : null;
+    const piuRecente = righe => righe.reduce((m, r) => (r.aggiornato && r.aggiornato > m ? r.aggiornato : m), '');
+    if (copia && copia.ts && Array.isArray(copia.righe)) {
+      const dal = new Date(Date.parse(copia.ts) - MARGINE_MS).toISOString();
+      const [nuove, ids] = await Promise.all([
+        scaricaTutto(percorso, 'id,dati,aggiornato', q => q.gt('aggiornato', dal)),
+        scaricaTutto(percorso, 'id'),
+      ]);
+      const m = new Map(copia.righe), vivi = new Set(ids.map(r => r.id));
+      nuove.forEach(r => m.set(r.id, r.dati));
+      for (const id of [...m.keys()]) if (!vivi.has(id)) m.delete(id);
+      if ([...vivi].every(id => m.has(id))) {   // la copia è completa: la uso
+        m.forEach((d, id) => raccolta(percorso).set(id, d));
+        const ts = [copia.ts, piuRecente(nuove)].sort().pop();
+        if (nuove.length || m.size !== copia.righe.length) copiaScrivi(chiaveCopia, { ts, righe: [...m] });
+        return;
+      }
+    }
+    const righe = await scaricaTutto(percorso, 'id,dati,aggiornato');
+    righe.forEach(r => raccolta(percorso).set(r.id, r.dati));
+    if (chiaveCopia && righe.length >= COPIA_MIN) copiaScrivi(chiaveCopia, { ts: piuRecente(righe), righe: righe.map(r => [r.id, r.dati]) });
+  }
+
   function carica(percorso) {
     if (virtuale(percorso)) return Promise.resolve();
     if (alias(percorso)) return caricaAlias(percorso);
     if (!caricate.has(percorso)) caricate.set(percorso, (async () => {
-      for (let da = 0; ; da += 1000) {
-        const { data, error } = await sb.from('documenti_app').select('id,dati').eq('app', APP).eq('percorso', percorso).range(da, da + 999);
-        if (error) { caricate.delete(percorso); throw mappaErrore(error); }
-        data.forEach(r => raccolta(percorso).set(r.id, r.dati));
-        if (data.length < 1000) break;
-      }
+      try { await caricaRaccolta(percorso); } catch (e) { caricate.delete(percorso); throw e; }
       const dd = docAlias(percorso);   // un documento di questa raccolta sta nell'archivio comune
       if (dd) { await caricaComune(dd.perc); sovrapponi(percorso); }
       if (copertinaFv(percorso, 'copertina')) {   // FV: il logo della copertina viene dall'archivio comune

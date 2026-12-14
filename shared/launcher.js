@@ -39,7 +39,7 @@ menu.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => cambiaLoo
 $('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
 $('opz-caldo').onchange = e => cambiaLook({ tone: e.target.checked ? 'caldo' : 'grigio' });
 segnaTema();
-$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); indexedDB.deleteDatabase('fusaro-cache'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-aiuto').onclick = () => { apriMenu(false); apriAiuto(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();

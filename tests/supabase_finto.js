@@ -24,6 +24,7 @@ function query(tab) {
   const b = {
     select() { return b; }, order() { return b; }, limit() { return b; },
     eq(k, v) { filtri.push(x => x[k] === v); return b; },
+    gt(k, v) { window.__MOCK_DELTA = (window.__MOCK_DELTA || 0) + 1; filtri.push(x => (x[k] || '') > v); return b; },
     range(x, y) { da = x; a = y; return b; },
     maybeSingle() { singolo = true; if (tab === 'metel_info') return Promise.resolve({ data: (window.__MOCK_METEL || []).length ? { articoli: window.__MOCK_METEL.length, aggiornato: '14/12/2026', fonte: 'prova.TXT', nomi: { VIW: 'VIMAR SPA', BTI: 'BTICINO' }, sigle: { VIW: 2, BTI: 1 } } : null, error: null }); return Promise.resolve(esegui()); },
     upsert(rec) {
@@ -31,7 +32,8 @@ function query(tab) {
       const l = DB[tab] = DB[tab] || [];
       const i = l.findIndex(x => x.app === rec.app && x.percorso === rec.percorso && x.id === rec.id);
       const vecchio = i >= 0 ? l[i] : null;
-      if (i >= 0) l[i] = { ...rec }; else l.push({ ...rec });
+      const ora = new Date().toISOString();
+      if (i >= 0) l[i] = { ...rec, aggiornato: ora }; else l.push({ ...rec, aggiornato: ora });
       salva();
       setTimeout(() => ascolti.forEach(f => f({ eventType: vecchio ? 'UPDATE' : 'INSERT', new: rec, old: vecchio || {} })), 5);
       return Promise.resolve({ error: null });

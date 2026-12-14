@@ -17,6 +17,7 @@ Le 5 app del portale sono copie degli artefatti Claude originali, collegate al l
    - copia il codice byte per byte, aggiunge le righe del ponte e riapplica i ritocchi elencati in `ritocchi()`;
    - se un ritocco non trova più il suo testo, si ferma con un errore: adatta il ritocco al nuovo codice (o toglilo, se l'artefatto ha già corretto il problema), mai a formule e calcoli;
    - aggiorna `app/<codice>/ORIGINE.txt` (SHA-256 dell'originale e ritocchi applicati).
+   - per Cavi, Pulsantiere e Luci compila anche la grafica Tailwind in `app/<codice>/tw.css` (serve `npx`, scarica la stessa versione usata dall'artefatto). Le classi composte dal programma sono in `strumenti/classi_<codice>.json`: se una modifica aggiunge schermate nuove, rigenerale aprendo tutte le sezioni (vedi `tests/raccogli_classi.py`) prima di importare;
 3. Prove (Chrome in `/usr/bin/google-chrome`):
    - `python3 tests/prova_app.py . /tmp/fz /tmp/prove <codice>` → «errori originale: 0 | anteprima: 0 | collegata: 0»;
    - `python3 tests/prova_archivio_comune.py . /tmp/arch` se l'app è Commesse o FV (clienti, indirizzi, lavori, impresa, logo);

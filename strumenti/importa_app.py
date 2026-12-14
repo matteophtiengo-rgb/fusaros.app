@@ -93,6 +93,34 @@ def ritocchi(codice, html):
 
 INIZIO, FINE = '<!-- FUSARO-PONTE (inizio) -->', '<!-- FUSARO-PONTE (fine) -->'
 
+TW_CDN = re.compile(r'<script src="https://cdn\.tailwindcss\.com/(3\.[0-9.]+)"></script>')
+
+def tailwind_statico(codice, html, dest, root):
+    """Tailwind "Play CDN" compila la grafica nel browser a ogni apertura e osserva la pagina di continuo.
+    Qui la compilo una volta (stessa versione, configurazione di base) in app/<codice>/tw.css.
+    Oltre alle classi scritte nel codice, includo quelle viste davvero durante l'uso (strumenti/classi_<codice>.json),
+    così anche le classi composte dal programma restano."""
+    m = TW_CDN.search(html)
+    if not m: return html, ''
+    versione = m.group(1)
+    import json, subprocess, tempfile
+    classi = root / 'strumenti' / f'classi_{codice}.json'
+    sicure = json.loads(classi.read_text(encoding='utf-8')) if classi.exists() else []
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d)
+        (d / 'pagina.html').write_text(html, encoding='utf-8')
+        (d / 'in.css').write_text('@tailwind base;@tailwind components;@tailwind utilities;', encoding='utf-8')
+        (d / 'tailwind.config.js').write_text('module.exports=' + json.dumps({'content': [str(d / 'pagina.html')], 'safelist': sicure}) + ';', encoding='utf-8')
+        r = subprocess.run(['npx', '--yes', f'tailwindcss@{versione}', '-c', str(d / 'tailwind.config.js'), '-i', str(d / 'in.css'), '-o', str(dest / 'tw.css'), '--minify'],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or not (dest / 'tw.css').exists(): sys.exit(f'{codice}: Tailwind non compilato: {r.stderr[-400:]}')
+    # Play CDN aggiunge il suo stile in fondo a <head>: metto il foglio nello stesso punto, così l'ordine delle regole non cambia
+    html = html[:m.start()] + html[m.end():]
+    k = html.lower().find('</head>')
+    if k < 0: sys.exit(f'{codice}: </head> non trovato')
+    html = html[:k] + '<link rel="stylesheet" href="tw.css">\n' + html[k:]
+    return html, f'grafica Tailwind precompilata (versione {versione}, invece della compilazione nel browser)'
+
 def importa(codice, sorgente):
     root = pathlib.Path(__file__).resolve().parent.parent
     html = pathlib.Path(sorgente).read_bytes().decode('utf-8')  # byte per byte, senza toccare gli a capo
@@ -108,6 +136,8 @@ def importa(codice, sorgente):
     out = html2[:m.end()] + '\n' + ponte + html2[m.end():]
     dest = root / 'app' / codice
     dest.mkdir(parents=True, exist_ok=True)
+    out, tw = tailwind_statico(codice, out, dest, root)
+    if tw: fatti.append(tw)
     (dest / 'index.html').write_bytes(out.encode('utf-8'))
     (dest / 'ORIGINE.txt').write_text(
         f"Copia identica dell'artefatto originale, importata il {datetime.date.today():%d/%m/%Y}.\n"
