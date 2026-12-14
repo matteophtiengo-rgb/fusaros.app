@@ -327,6 +327,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
   const caricate = new Map();
   function carica(percorso) {
     if (virtuale(percorso)) return Promise.resolve();
+    if (alias(percorso)) return caricaAlias(percorso);
     if (!caricate.has(percorso)) caricate.set(percorso, (async () => {
       for (let da = 0; ; da += 1000) {
         const { data, error } = await sb.from('documenti_app').select('id,dati').eq('app', APP).eq('percorso', percorso).range(da, da + 999);
@@ -344,15 +345,33 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       sb.channel('documenti-' + APP)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + APP }, ev => {
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
-          if (!r || !r.percorso || !caricate.has(r.percorso)) return;
+          if (!r || !r.percorso || (r.app && r.app !== APP) || !caricate.has(r.percorso) || alias(r.percorso)) return;
           applica(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
         })
         .subscribe(stato => { if (stato === 'SUBSCRIBED') ok = true; });
+      if (ALIAS_APP) sb.channel('documenti-archivio-' + APP)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + COMUNE }, ev => {
+          const r = ev.new && ev.new.percorso ? ev.new : ev.old;
+          if (!r || !r.percorso || (r.app && r.app !== COMUNE) || !comuniCaricati.has(r.percorso)) return;
+          applicaComune(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
+        })
+        .subscribe();
     } catch (e) {}
+    if (ALIAS_APP) setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
+      if (document.hidden) return;
+      for (const perc of comuniCaricati.keys()) {
+        const { data } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc);
+        if (!data) continue;
+        const visti = new Set(data.map(r => r.id));
+        data.forEach(r => applicaComune(perc, r.id, r.dati));
+        [...archivioC(perc).keys()].forEach(id => { if (!visti.has(id)) applicaComune(perc, id, undefined); });
+      }
+    }, 30000);
     // Se il tempo reale non è disponibile, ricontrollo ogni 20 secondi
     setInterval(async () => {
       if (ok || document.hidden) return;
       for (const percorso of caricate.keys()) {
+        if (alias(percorso)) continue;
         const { data } = await sb.from('documenti_app').select('id,dati').eq('app', APP).eq('percorso', percorso);
         if (!data) continue;
         const visti = new Set(data.map(r => r.id));
@@ -503,6 +522,142 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
   };
   const mostraImport = (el, d) => window.FZ_MOSTRA_IMPORT(el, d);
 
+  // ---------- Archivio comune (clienti, indirizzi, lavori) ----------
+  // Commesse e Archivio FV leggono e scrivono gli stessi clienti, indirizzi e lavori, salvati una
+  // volta sola (app 'archivio'). Ogni app li vede con i nomi dei campi che già usava: qui si
+  // traducono in entrambe le direzioni, senza perdere i campi propri dell'altra app.
+  const COMUNE = 'archivio';
+  const pulito = s => String(s == null ? '' : s).trim();
+  const GIUR_RE = /\b(s\.?\s?r\.?\s?l|s\.?\s?p\.?\s?a|s\.?\s?n\.?\s?c|s\.?\s?a\.?\s?s|scarl|soc\.?|società|cooperativa|coop|consorzio|condominio|casa di cura|fondazione|associazione|ditta|impianti|group|holding)\b/i;
+  const PA_RE = /^(comune|provincia|regione|ministero|unione dei comuni|azienda (ulss|ospedaliera)|istituto comprensivo|scuola)\b/i;
+  const giuridico = d => d.tipoSoggetto === 'Persona giuridica' || d.tipoSoggetto === 'Pubblica amministrazione';
+  const nomeFv = d => giuridico(d) ? pulito(d.ragSoc) : [pulito(d.nomePers), pulito(d.cognome)].filter(Boolean).join(' ') || pulito(d.ragSoc);
+  // nome unico (Commesse) -> campi di FV
+  function nomiFv(nome, d) {
+    const r = {}, n = pulito(nome);
+    const tipo = d.tipoSoggetto || (PA_RE.test(n) ? 'Pubblica amministrazione' : (pulito(d.piva) || GIUR_RE.test(n)) ? 'Persona giuridica' : 'Persona fisica');
+    r.tipoSoggetto = tipo;
+    if (tipo !== 'Persona fisica') { r.ragSoc = n; }
+    else { const i = n.indexOf(' '); r.nomePers = i < 0 ? n : n.slice(0, i); r.cognome = i < 0 ? '' : n.slice(i + 1); r.ragSoc = d.ragSoc && tipo === 'Persona fisica' ? '' : (d.ragSoc || ''); }
+    return r;
+  }
+  const SEDE = [['via', 'sedeVia'], ['civ', 'sedeCivico'], ['cap', 'sedeCap'], ['comune', 'sedeComune'], ['prov', 'sedeProv']];
+  const chiaveInd = a => [a.via, a.civ, a.comune].map(x => pulito(x).toLowerCase()).join('|');
+  const unisci = (prev, nuovi) => ({ ...(prev || {}), ...nuovi });
+
+  const ALIAS_DEF = {
+    commesse: {
+      'team/archivio/clienti': {
+        perc: 'clienti', dip: ['clienti'],
+        vista: d => { const v = { ...d }; if (!pulito(v.nome)) v.nome = nomeFv(v); SEDE.forEach(([a, b]) => { if (v[a] == null && v[b] != null) v[a] = v[b]; }); return v; },
+        salva: (id, n, prev) => {
+          const r = unisci(prev, n);
+          SEDE.forEach(([a, b]) => { r[b] = r[a] == null ? '' : r[a]; });
+          if (!prev || pulito(r.nome) !== nomeFv(prev)) Object.assign(r, nomiFv(r.nome, r));
+          return [{ perc: 'clienti', id, dati: r }];
+        },
+      },
+      'team/archivio/indirizzi': {
+        perc: 'indirizzi', dip: ['indirizzi'],
+        vista: d => { const v = { ...d }; if (v.via == null && v.indirizzo != null) v.via = v.indirizzo; if (v.civ == null && v.civico != null) v.civ = v.civico; return v; },
+        salva: (id, n, prev) => [{ perc: 'indirizzi', id, dati: unisci(prev, n) }],
+      },
+      'team/archivio/lavori': { perc: 'lavori', dip: ['lavori'], vista: d => ({ ...d }), salva: (id, n, prev) => [{ perc: 'lavori', id, dati: unisci(prev, n) }] },
+    },
+    fv: {
+      clienti: {
+        perc: 'clienti', dip: ['clienti', 'indirizzi'],
+        vista: (d, id) => {
+          const v = { ...d };
+          if (!pulito(v.ragSoc) && !pulito(v.nomePers) && !pulito(v.cognome) && pulito(v.nome)) Object.assign(v, nomiFv(v.nome, v));
+          SEDE.forEach(([a, b]) => { if (v[b] == null && v[a] != null) v[b] = v[a]; });
+          v.indirizzi = indirizziDi(id).map(([iid, a]) => {
+            const x = { ...a, indirizzo: a.via == null ? (a.indirizzo || '') : a.via, civico: a.civ == null ? (a.civico || '') : a.civ, _id: iid };
+            delete x.via; delete x.civ; delete x.clienteId; delete x.ord; return x;
+          });
+          return v;
+        },
+        salva: (id, n, prev) => {
+          const r = unisci(prev, n); const arr = Array.isArray(n.indirizzi) ? n.indirizzi : null; delete r.indirizzi;
+          r.nome = nomeFv(r) || pulito(prev && prev.nome);
+          SEDE.forEach(([a, b]) => { if (r[b] != null) r[a] = r[b]; });
+          const ops = [{ perc: 'clienti', id, dati: r }];
+          if (arr) {
+            const esistenti = indirizziDi(id), usati = new Set();
+            arr.forEach((x, i) => {
+              const a = { ...x, via: pulito(x.indirizzo), civ: pulito(x.civico) }; delete a.indirizzo; delete a.civico; delete a._id;
+              let iid = x._id && esistenti.some(([e]) => e === x._id) ? x._id : null;
+              if (!iid) { const m = esistenti.find(([e, d]) => !usati.has(e) && chiaveInd(d) === chiaveInd(a) && chiaveInd(a) !== '||'); if (m) iid = m[0]; }
+              if (!iid) iid = nuovoId();
+              usati.add(iid);
+              const prima = archivioC('indirizzi').get(iid);
+              ops.push({ perc: 'indirizzi', id: iid, dati: { ...(prima || {}), ...a, clienteId: id, ord: i } });
+            });
+            esistenti.forEach(([e]) => { if (!usati.has(e)) ops.push({ perc: 'indirizzi', id: e, dati: undefined }); });
+          }
+          return ops;
+        },
+        elimina: id => [{ perc: 'clienti', id, dati: undefined }],
+      },
+      lavori: {
+        perc: 'lavori', dip: ['lavori'], idVista: id => 'job_' + id, idComune: id => String(id).replace(/^job_/, ''),
+        vista: d => ({ ...d }), salva: (id, n, prev) => [{ perc: 'lavori', id, dati: unisci(prev, n) }],
+      },
+    },
+  };
+  const ALIAS_APP = ALIAS_DEF[APP] || null;
+  const alias = percorso => (ALIAS_APP && ALIAS_APP[percorso]) || null;
+  const comuni = new Map(), comuniCaricati = new Map();
+  const archivioC = perc => { if (!comuni.has(perc)) comuni.set(perc, new Map()); return comuni.get(perc); };
+  const indirizziDi = cid => [...archivioC('indirizzi').entries()].filter(([, a]) => a && a.clienteId === cid)
+    .sort((x, y) => (x[1].ord ?? 1e9) - (y[1].ord ?? 1e9) || String(x[0]).localeCompare(String(y[0])));
+  function caricaComune(perc) {
+    if (!comuniCaricati.has(perc)) comuniCaricati.set(perc, (async () => {
+      for (let da = 0; ; da += 1000) {
+        const { data, error } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc).range(da, da + 999);
+        if (error) { comuniCaricati.delete(perc); throw mappaErrore(error); }
+        data.forEach(r => archivioC(perc).set(r.id, r.dati));
+        if (data.length < 1000) break;
+      }
+    })());
+    return comuniCaricati.get(perc);
+  }
+  function caricaAlias(percorso) {
+    if (!caricate.has(percorso)) caricate.set(percorso, (async () => {
+      const def = alias(percorso);
+      await Promise.all(def.dip.map(caricaComune));
+      ricostruisci(percorso);
+    })().catch(e => { caricate.delete(percorso); throw e; }));
+    return caricate.get(percorso);
+  }
+  // ricalcola la vista di un'app sulla raccolta comune e avvisa chi ascolta solo dei cambi veri
+  function ricostruisci(percorso) {
+    const def = alias(percorso), idV = def.idVista || (x => x), nuova = new Map();
+    archivioC(def.perc).forEach((d, id) => { if (d !== undefined) nuova.set(idV(id), def.vista(d, id)); });
+    const att = raccolta(percorso);
+    [...att.keys()].forEach(id => { if (!nuova.has(id)) applica(percorso, id, undefined); });
+    nuova.forEach((v, id) => applica(percorso, id, v));
+  }
+  function applicaComune(perc, id, dati) {
+    const m = archivioC(perc), prima = m.get(id);
+    if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
+    else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
+    Object.keys(ALIAS_APP || {}).forEach(p => { if (caricate.has(p) && alias(p).dip.includes(perc)) ricostruisci(p); });
+  }
+  async function scriviComune(ops) {
+    for (const o of ops) {
+      const prima = archivioC(o.perc).get(o.id);
+      if (o.dati !== undefined && prima !== undefined && JSON.stringify(prima) === JSON.stringify(o.dati)) continue;
+      applicaComune(o.perc, o.id, o.dati);
+      scritturaInizio();
+      const { error } = o.dati === undefined
+        ? await sb.from('documenti_app').delete().match({ app: COMUNE, percorso: o.perc, id: o.id }).then(r => r, e => ({ error: e }))
+        : await sb.from('documenti_app').upsert({ app: COMUNE, percorso: o.perc, id: o.id, dati: o.dati }).then(r => r, e => ({ error: e }));
+      scritturaFine();
+      if (error) { applicaComune(o.perc, o.id, prima); throw mappaErrore(error); }
+    }
+  }
+
   class Coll {
     constructor(percorso) { this.path = percorso; this.id = percorso.split('/').pop(); }
     doc(id) { return new Doc(this.path + '/' + (id || nuovoId())); }
@@ -536,6 +691,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       await carica(this.parent);
       let nuovi = pulisci(dati);
       if (opz && opz.merge) nuovi = { ...(raccolta(this.parent).get(this.id) || {}), ...nuovi };
+      const def = alias(this.parent);
+      if (def) {
+        const idc = def.idComune ? def.idComune(this.id) : this.id;
+        return scriviComune(def.salva(idc, nuovi, archivioC(def.perc).get(idc)));
+      }
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, nuovi);                     // subito a schermo, come prima
       scritturaInizio();
@@ -560,6 +720,12 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     async delete() {
       await avvia();
       if (virtuale(this.parent)) return;
+      const def = alias(this.parent);
+      if (def) {
+        await carica(this.parent);
+        const idc = def.idComune ? def.idComune(this.id) : this.id;
+        return scriviComune(def.elimina ? def.elimina(idc) : [{ perc: def.perc, id: idc, dati: undefined }]);
+      }
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, undefined);
       scritturaInizio();
