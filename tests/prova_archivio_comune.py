@@ -51,6 +51,11 @@ with sync_playwright() as p:
     ok(az.get('ragSoc') == 'FUSARO IMPIANTI SRL' and az.get('lrNome') == 'Davide' and az.get('lrCognome') == 'Fusaro' and az.get('sedeComune') == 'Adria', f"FV vede i dati dell'impresa di Commesse: {az.get('ragSoc')}")
     pg.evaluate("(async()=>{const db=await window.claude.use('db');const r=db.collection('config').doc('azienda');const s=(await r.get()).data();s.tel='0426 111';s.pec='fusaro@pec.it';await r.set(s);await db.collection('config').doc('pdf').set({profile:'x'});})()")
     pg.wait_for_timeout(600)
+    # FV che ricrea da solo la scheda di un cantiere già esistente non deve cancellarne i dati
+    pg.evaluate("(async()=>{const db=await window.claude.use('db');await db.collection('lavori').doc('job_790').set({job:'790',descr:'',creato:new Date().toISOString(),clienteId:'f1'});})()")
+    pg.wait_for_timeout(500)
+    l790 = [d for d in pg.evaluate("JSON.parse(localStorage.getItem('fusaro-mockdb')).documenti_app") if d['app'] == 'archivio' and d['percorso'] == 'lavori' and d['id'] == '790'][0]['dati']
+    ok(l790.get('descr') == 'SCUOLA' and l790.get('pratiche'), f"cantiere ricreato da FV: descrizione conservata ({l790.get('descr')!r})")
     lav = dict(leggi('fv', 'lavori'))
     ok('job_790' in lav, f'FV vede il lavoro come job_790: {list(lav)}')
     # FV aggiunge un indirizzo e cambia la sede

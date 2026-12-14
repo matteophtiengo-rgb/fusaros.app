@@ -328,6 +328,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       tokenAlSW(session);
       sb.auth.onAuthStateChange((_e, s) => { if (s) tokenAlSW(s); });
       ascolta();
+      // l'archivio comune parte subito, insieme alle altre raccolte dell'app
+      try {
+        Object.values(ALIAS_APP || {}).forEach(d => d.dip.forEach(pc => caricaComune(pc).catch(() => {})));
+        Object.values(ALIAS_DOC[APP] || {}).forEach(d => caricaComune(d.perc).catch(() => {}));
+      } catch (e) {}
       return true;
     })();
     return pronto;
@@ -624,7 +629,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       },
       lavori: {
         perc: 'lavori', dip: ['lavori'], idVista: id => 'job_' + id, idComune: id => String(id).replace(/^job_/, ''),
-        vista: d => ({ ...d }), salva: (id, n, prev) => [{ perc: 'lavori', id, dati: unisci(prev, n) }],
+        vista: d => ({ ...d }),
+        // FV ricrea da solo la scheda di un cantiere se, aprendo "Cantieri", non l'ha ancora ricevuta:
+        // in quel caso (scheda già esistente, data di creazione diversa) i dati già salvati hanno la precedenza
+        salva: (id, n, prev) => [{ perc: 'lavori', id, dati: prev && n.creato && prev.creato && n.creato !== prev.creato
+          ? { ...n, ...prev, ...(prev.clienteId ? {} : n.clienteId ? { clienteId: n.clienteId } : {}) } : unisci(prev, n) }],
       },
     },
   };
