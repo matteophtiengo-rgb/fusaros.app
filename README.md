@@ -55,6 +55,27 @@ Per tenere leggero il launcher, all'apertura si scaricano circa 30 KB compressi,
 
 Tema (Chiaro, Penombra, Scuro, Sistema), colore, vetro e tono sono quelli di Gestione documenti commesse e valgono per la pagina iniziale e per tutte le app. Si scelgono dal menu utente oppure dalle impostazioni di qualsiasi app: la scelta passa alle altre e segue l'utente su ogni dispositivo (`shared/aspetto.js`, `shared/ponte.js`).
 
+## Una sola app
+
+Ogni app ha la stessa testata: il selettore «Nome app · sezione ▾» con le sezioni permesse, Impostazioni e «Tutte le voci dell'app». Home, logo e schede interne delle app sono nascosti: c'è una sola scheda per app nella pagina iniziale e le sezioni della stessa app si aprono lì (`shared/ponte.js`, `shared/launcher.js`).
+
+## Archivio comune
+
+Commesse e Archivio FV usano gli stessi dati, salvati una volta sola con app `archivio` in `documenti_app`:
+
+| Dato | Commesse | Archivio FV |
+| --- | --- | --- |
+| Clienti | `team/archivio/clienti` (nome unico) | `clienti` (ragione sociale o nome e cognome, sede) |
+| Indirizzi | `team/archivio/indirizzi` | dentro la scheda cliente (`indirizzi`) |
+| Lavori | `team/archivio/lavori` (codice = numero) | `lavori` (codice `job_<numero>`) |
+| Impresa | `team/impresa` | `config/azienda` |
+
+Il ponte traduce i campi nei due sensi e tiene anche quelli propri dell'altra app. Lo script `supabase/migrazione_archivio_comune.sql` ha copiato i dati esistenti (le righe originali restano come copia). Materiali per computi (listino) e per dichiarazioni sono già unici, in Commesse; cataloghi tecnici (moduli FV, apparecchi, comandi, cavi, piastre) restano delle singole app. Prova: `python3 tests/prova_archivio_comune.py . /tmp/a`.
+
+## Importazioni
+
+Quando un'app salva molti documenti di fila (ripristino o importazione) compare una barra di avanzamento e lo schermo resta bloccato fino alla fine; chiudendo la pagina il browser chiede conferma.
+
 ## Numerazione delle commesse
 
 Il numero si assegna in automatico: **C + anno a 2 cifre + progressivo**, per esempio C27000, C27001… e ricomincia da 000 ogni anno. Le commesse dei periodi precedenti tengono il loro numero originale, che resta anche in `numero_origine`.
