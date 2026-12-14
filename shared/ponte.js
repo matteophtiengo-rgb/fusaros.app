@@ -61,18 +61,42 @@
     clearTimeout(timerLook);
     timerLook = setTimeout(() => { try { if (sb && me) { me.preferenze = { ...(me.preferenze || {}), look: nuovo }; sb.rpc('salva_preferenze', { p: me.preferenze }).then(() => {}, () => {}); } } catch (e) {} }, 800);
   }
+  // ---------- Logo dell'impresa: uno solo per tutte le app ----------
+  // Sta nell'archivio comune (impresa: raccolta 'logos' di Commesse, scelto con logo = 'lib:<id>').
+  // Una copia ('fusaro-logo') resta nel browser perché le app lo leggono subito all'avvio.
+  // Cavi: impostazioni.report.logo · Pulsantiere e Luci: impostazioni.pdf.logo · FV: config/copertina.logo
+  const LOGO_K = 'fusaro-logo', LOGO_SEZ = { cavi: 'report', pulsantiere: 'pdf', luci: 'pdf' }[APP] || null;
+  let logoVisto;   // il logo che l'app ha ricevuto per ultimo (per capire quando l'utente lo cambia)
+  const logoLocale = () => { try { const v = g.call(localStorage, LOGO_K); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; } };
+  const datiLogo = l => (l && typeof l === 'object' ? (l.data || l.url || '') : (typeof l === 'string' ? l : '')) || '';
+  function logoInImpostazioni(o) {
+    const c = logoLocale();
+    if (!LOGO_SEZ || !o || c === undefined) { if (LOGO_SEZ && o && logoVisto === undefined) logoVisto = datiLogo(o[LOGO_SEZ] && o[LOGO_SEZ].logo); return o; }
+    const s = { ...(o[LOGO_SEZ] || {}) };
+    s.logo = c ? { ...(s.logo && typeof s.logo === 'object' ? s.logo : {}), data: c.d, url: c.d, mime: c.mime, w: c.w, h: c.h } : null;
+    logoVisto = c ? c.d : '';
+    return { ...o, [LOGO_SEZ]: s };
+  }
+  function logoDaImpostazioni(o) {
+    if (!LOGO_SEZ || !o) return;
+    const l = o[LOGO_SEZ] && o[LOGO_SEZ].logo, d = datiLogo(l);
+    if (Date.now() < avvioFino || logoVisto === undefined) { logoVisto = d; return; }   // scritture automatiche dell'avvio
+    if (d === logoVisto) return;
+    logoVisto = d;
+    impostaLogo(d, l).catch(() => {});
+  }
   const chiave = (self, k) => comune(k) || self !== window.localStorage ? k : PREF + k;
   S.getItem = function (k) {
     const v = g.call(this, chiave(this, k));
     if (AD && this === window.localStorage && k === AD.chiave) {
       let o = null; try { o = v ? JSON.parse(v) : null; } catch (e) {}
-      return JSON.stringify(AD.leggi(o, lookGlobale()));
+      return JSON.stringify(logoInImpostazioni(AD.leggi(o, lookGlobale())));
     }
     return v;
   };
   S.setItem = function (k, v) {
     const r = st.call(this, chiave(this, k), v);
-    if (AD && this === window.localStorage && k === AD.chiave) { try { salvaLook(AD.estrai(JSON.parse(v))); } catch (e) {} }
+    if (AD && this === window.localStorage && k === AD.chiave) { try { const o = JSON.parse(v); salvaLook(AD.estrai(o)); logoDaImpostazioni(o); } catch (e) {} }
     return r;
   };
   S.removeItem = function (k) { return rm.call(this, chiave(this, k)); };
@@ -340,6 +364,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       try {
         Object.values(ALIAS_APP || {}).forEach(d => d.dip.forEach(pc => caricaComune(pc).catch(() => {})));
         Object.values(ALIAS_DOC[APP] || {}).forEach(d => caricaComune(d.perc).catch(() => {}));
+        caricaComune('impresa').then(aggiornaLogo).catch(() => {});
       } catch (e) {}
       return true;
     })();
@@ -370,6 +395,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       }
       const dd = docAlias(percorso);   // un documento di questa raccolta sta nell'archivio comune
       if (dd) { await caricaComune(dd.perc); sovrapponi(percorso); }
+      if (copertinaFv(percorso, 'copertina')) {   // FV: il logo della copertina viene dall'archivio comune
+        await caricaComune('impresa').then(aggiornaLogo).catch(() => {});
+        const c = raccolta(percorso).get('copertina');
+        if (c !== undefined || logoLocale()) raccolta(percorso).set('copertina', conLogo(c || {}));
+      }
     })());
     return caricate.get(percorso);
   }
@@ -385,7 +415,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
           applica(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
         })
         .subscribe(stato => { if (stato === 'SUBSCRIBED') ok = true; });
-      if (ALIAS_APP || ALIAS_DOC[APP]) sb.channel('documenti-archivio-' + APP)
+      sb.channel('documenti-archivio-' + APP)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + COMUNE }, ev => {
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
           if (!r || !r.percorso || (r.app && r.app !== COMUNE) || !comuniCaricati.has(r.percorso)) return;
@@ -393,7 +423,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         })
         .subscribe();
     } catch (e) {}
-    if (ALIAS_APP || ALIAS_DOC[APP]) setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
+    setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
       if (document.hidden) return;
       for (const perc of comuniCaricati.keys()) {
         const { data } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc);
@@ -419,6 +449,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
 
   // Applica una modifica alla cache e avvisa chi ascolta (solo se è davvero cambiato qualcosa)
   function applica(percorso, id, dati) {
+    if (dati !== undefined && copertinaFv(percorso, id)) dati = conLogo(dati);
     const m = raccolta(percorso), prima = m.get(id);
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
     else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
@@ -716,6 +747,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     const m = archivioC(perc), prima = m.get(id);
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
     else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
+    if (perc === 'impresa' && id === 'impresa') aggiornaLogo().catch(() => {});
     Object.keys(ALIAS_APP || {}).forEach(p => { if (caricate.has(p) && alias(p).dip.includes(perc)) ricostruisci(p); });
     Object.keys(ALIAS_DOC[APP] || {}).forEach(p => { if (caricate.has(p) && docAlias(p).perc === perc && archivioC(perc).has(docAlias(p).idc)) sovrapponi(p); });
   }
@@ -731,6 +763,53 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       scritturaFine();
       if (error) { applicaComune(o.perc, o.id, prima); throw mappaErrore(error); }
     }
+  }
+
+  const mimeDi = d => (/^data:(image\/[a-z+]+)/i.exec(d || '') || [])[1] || 'image/png';
+  const misura = d => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth || 1, i.naturalHeight || 1]); i.onerror = () => ok([1, 1]); i.src = d; });
+  function logoDiImpresa(d) {
+    if (!d) return undefined;
+    const sel = pulito(d.logo), lib = Array.isArray(d.logos) ? d.logos : [];
+    if (!sel || !sel.startsWith('lib:') && !sel.startsWith('data:')) return null;
+    const e = sel.startsWith('data:') ? { id: '', d: sel } : lib.find(x => x && x.id === sel.slice(4));
+    return e && e.d ? { id: e.id, d: e.d, w: +e.w || 0, h: +e.h || 0, mime: e.mime || mimeDi(e.d) } : null;
+  }
+  let logoFirma = null;
+  async function aggiornaLogo() {
+    const l = logoDiImpresa(archivioC('impresa').get('impresa'));
+    if (l === undefined) return;
+    if (l && (!l.w || !l.h)) { const prima = logoLocale(); if (prima && prima.d === l.d && prima.w) [l.w, l.h] = [prima.w, prima.h]; else [l.w, l.h] = await misura(l.d); }
+    const firma = l ? l.d.length + ':' + l.d.slice(-64) + ':' + l.w : 'nessuno';
+    try { st.call(localStorage, LOGO_K, JSON.stringify(l)); } catch (e) {}
+    if (firma === logoFirma) return;
+    logoFirma = firma;
+    if (APP === 'fv' && caricate.has('config') && raccolta('config').has('copertina')) applica('config', 'copertina', raccolta('config').get('copertina'));
+  }
+  // Un'app ha cambiato o tolto il logo: lo scrivo nell'archivio comune (riuso la voce se è già nella raccolta)
+  async function impostaLogo(d, info) {
+    await avvia(); await caricaComune('impresa');
+    const prev = archivioC('impresa').get('impresa') || {}, lib = Array.isArray(prev.logos) ? prev.logos.slice() : [];
+    let sel = '';
+    if (d) {
+      let e = lib.find(x => x && x.d === d);
+      if (!e) {
+        const [w, h] = info && +info.w && +info.h ? [+info.w, +info.h] : await misura(d);
+        e = { id: 'fz' + Date.now().toString(36), n: 'Logo ' + ({ fv: 'FV', cavi: 'Quadri e cavi', pulsantiere: 'Domotica', luci: 'Luci' }[APP] || APP), d, w, h, mime: mimeDi(d) };
+        lib.push(e);
+      }
+      sel = 'lib:' + e.id;
+    }
+    if (pulito(prev.logo) === sel) return;
+    await scriviComune([{ perc: 'impresa', id: 'impresa', dati: { ...prev, logos: lib, logo: sel } }]);
+    await aggiornaLogo();
+  }
+  // FV: la copertina tiene i suoi dati, ma il logo viene dall'archivio comune
+  const copertinaFv = (percorso, id) => APP === 'fv' && percorso === 'config' && id === 'copertina';
+  function conLogo(dati) {
+    const c = logoLocale();
+    if (c === undefined || !dati) { if (dati && logoVisto === undefined) logoVisto = dati.logo || ''; return dati; }
+    logoVisto = c ? c.d : '';
+    return c ? { ...dati, logo: c.d, logoW: c.w, logoH: c.h } : { ...dati, logo: '' };
   }
 
   // ---------- Suggerimenti dall'archivio comune (Cavi, Pulsantiere, Luci) ----------
@@ -818,6 +897,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       if (def) {
         const idc = def.idComune ? def.idComune(this.id) : this.id;
         return scriviComune(def.salva(idc, nuovi, archivioC(def.perc).get(idc)));
+      }
+      if (copertinaFv(this.parent, this.id)) {
+        const d = pulito(nuovi.logo);
+        if (d !== (logoVisto || '')) { logoVisto = d; await impostaLogo(d, { w: nuovi.logoW, h: nuovi.logoH }); }
+        nuovi = { ...nuovi }; delete nuovi.logo;   // il logo resta solo nell'archivio comune
       }
       const dd = docAlias(this.parent);
       if (dd && this.id === dd.id) {

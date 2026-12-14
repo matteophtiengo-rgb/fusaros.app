@@ -43,7 +43,16 @@ def ritocchi(codice, html):
         n = 'l\'archivio comandi (",(cat&&cat.length)||0,")'
         if o not in html: sys.exit('pulsantiere: testo della finestra Backup non trovato')
         html = html.replace(o, n); fatti.append('correzione finestra Backup (pagina bianca)')
+        # Errore dell'originale: il logo caricato nelle Impostazioni veniva salvato senza l'immagine
+        # (campo "url" vuoto) e quindi non compariva nei PDF. Ora l'immagine viene salvata.
+        o = 'up("pdf",v?{logo:{url:v.url,'
+        if html.count(o) != 1: sys.exit('pulsantiere: salvataggio del logo non trovato')
+        html = html.replace(o, 'up("pdf",v?{logo:{data:v.data||v.url,url:v.url||v.data,'); fatti.append('correzione salvataggio del logo')
     if codice in ('cavi', 'pulsantiere'):
+        # Il logo ora è uno solo per tutte le app (archivio comune): aggiorno la nota sotto il logo
+        o = 'Resta salvato in questo browser con le altre impostazioni.'
+        if html.count(o) != 1: sys.exit(f'{codice}: nota del logo non trovata')
+        html = html.replace(o, "È il logo dell'impresa, lo stesso in tutte le app."); fatti.append('nota del logo comune')
         # Errore dell'originale: nella Home "allP" (useState) era dichiarato dopo il "return" anticipato della
         # scelta del progetto: con più progetti, aprire una sezione "per progetto" rendeva la pagina bianca
         # (React: "Rendered fewer hooks than expected"). Lo stato ora è dichiarato prima del return.
