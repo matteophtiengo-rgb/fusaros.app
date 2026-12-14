@@ -218,14 +218,49 @@ function leggiSchede() {
   if (attiva !== 'home' && !schede.find(x => x.id === attiva)) attiva = 'home';
 }
 function salvaSchede() { try { localStorage.setItem(SK, JSON.stringify({ schede, attiva })); } catch {} }
+
+// Schede fissate: restano in alto (a sinistra), seguono l'utente su ogni dispositivo (preferenze)
+// e non si chiudono per sbaglio. Se l'amministratore toglie l'accesso restano, bloccate, con un avviso.
+const FISSE_STD = ['commesse', 'fv'];   // proposte la prima volta: le app più usate, se permesse
+const codiceBase = c => String(c).split('#')[0];
+function puoAprire(codice) {
+  const c = codiceBase(codice);
+  return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c);
+}
+const descriviFissa = x => ({ codice: x.codice, titolo: x.titolo, icona: x.icona, url: x.url });
+function preparaFissate() {
+  if (!Array.isArray(prefs.fissate)) {
+    prefs.fissate = FISSE_STD.filter(a => puoAprire('app:' + a)).map(a => ({ codice: 'app:' + a, titolo: APP_INFO[a][0], icona: APP_INFO[a][1], url: 'app/' + a + '/' }));
+    salvaPrefs();
+  }
+  const fisse = prefs.fissate.map((f, i) => {
+    const x = schede.find(s => s.codice === f.codice) || { id: 'f' + i + Date.now().toString(36), ...f };
+    return Object.assign(x, { fissa: true });
+  });
+  schede = [...fisse, ...schede.filter(s => !fisse.includes(s)).map(s => Object.assign(s, { fissa: false }))];
+  if (attiva !== 'home' && !schede.find(x => x.id === attiva)) attiva = 'home';
+}
+function fissaScheda(id) {
+  const x = schede.find(s => s.id === id); if (!x) return;
+  x.fissa = !x.fissa;
+  schede = [...schede.filter(s => s.fissa), ...schede.filter(s => !s.fissa)];
+  prefs.fissate = schede.filter(s => s.fissa).map(descriviFissa); salvaPrefs();
+  salvaSchede(); disegnaSchede();
+  avviso('ok', x.fissa ? `Scheda «${esc(x.titolo)}» fissata in alto.` : `Scheda «${esc(x.titolo)}» non più fissata.`);
+}
 function disegnaSchede() {
   $('schede').classList.toggle('nascosto', schede.length === 0);
   document.body.classList.toggle('con-schede', schede.length > 0);
   $('tab-casa').classList.toggle('attiva', attiva === 'home');
   $('schede-in').innerHTML =
-    schede.map(x => `<div class="tab${x.id === attiva ? ' attiva' : ''}" role="tab" aria-selected="${x.id === attiva}" data-scheda="${esc(x.id)}" title="${esc(x.titolo)}" tabindex="0">
-      <i class="ti ti-${esc(x.icona || 'apps')}" aria-hidden="true"></i><span>${esc(x.titolo)}</span>
-      <button class="tab-x" data-chiudi="${esc(x.id)}" aria-label="Chiudi ${esc(x.titolo)}"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('');
+    schede.map(x => {
+      const att = x.id === attiva, blocc = !puoAprire(x.codice);
+      const tit = x.titolo + (x.fissa ? ' · fissata' : '') + (blocc ? ' · accesso non più consentito' : '');
+      return `<div class="tab${att ? ' attiva' : ''}${x.fissa ? ' fissa' : ''}${blocc ? ' bloccata' : ''}" role="tab" aria-selected="${att}" data-scheda="${esc(x.id)}" title="${esc(tit)}" aria-label="${esc(tit)}" tabindex="0">
+      <i class="ti ti-${blocc ? 'lock' : esc(x.icona || 'apps')}" aria-hidden="true"></i><span>${esc(x.titolo)}</span>
+      ${att ? `<button class="tab-pin" data-fissa="${esc(x.id)}" aria-label="${x.fissa ? 'Togli dalle fissate' : 'Fissa in alto'}: ${esc(x.titolo)}" title="${x.fissa ? 'Togli dalle fissate' : 'Fissa in alto'}"><i class="ti ti-${x.fissa ? 'pinned-off' : 'pin'}" aria-hidden="true"></i></button>` : ''}
+      ${x.fissa ? '' : `<button class="tab-x" data-chiudi="${esc(x.id)}" aria-label="Chiudi ${esc(x.titolo)}"><i class="ti ti-x" aria-hidden="true"></i></button>`}</div>`;
+    }).join('');
   const a = $('schede-in').querySelector('.attiva'); if (a) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function mostraScheda(id) {
@@ -237,6 +272,21 @@ function mostraScheda(id) {
   if (!inApp) { document.title = 'App Fusaro Impianti'; return; }
   const x = schede.find(y => y.id === id);
   document.title = x.titolo + ' · Fusaro Impianti';
+  if (!puoAprire(x.codice)) {   // scheda fissata ma l'accesso è stato tolto: resta, bloccata, con un avviso
+    $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(id)}"]`)?.remove();
+    let b = $('cornici').querySelector(`.scheda-bloccata[data-scheda="${CSS.escape(id)}"]`);
+    if (!b) {
+      b = document.createElement('div'); b.className = 'scheda-bloccata'; b.dataset.scheda = id;
+      b.innerHTML = `<div class="avviso avviso-warn"><i class="ti ti-lock" aria-hidden="true"></i><div><p><b>${esc(x.titolo)}</b>: il tuo account non ha più accesso a questa sezione.</p>
+        <p>La scheda resta fissata finché non la togli. Se ti serve, chiedi all'amministratore di riattivare l'accesso.</p>
+        <div class="azioni"><button type="button" class="btn" data-sfissa="${esc(id)}"><i class="ti ti-pinned-off" aria-hidden="true"></i>Togli dalle fissate</button></div></div></div>`;
+      b.querySelector('[data-sfissa]').onclick = () => { fissaScheda(id); chiudiScheda(id); };
+      $('cornici').appendChild(b);
+    }
+    [...$('cornici').children].forEach(c => c.classList.toggle('nascosto', c.dataset.scheda !== id));
+    return;
+  }
+  $('cornici').querySelector(`.scheda-bloccata[data-scheda="${CSS.escape(id)}"]`)?.remove();
   let f = $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(id)}"]`);
   if (!f) {
     f = document.createElement('iframe');
@@ -267,14 +317,15 @@ function apriScheda(z) {
   schede.push(x); mostraScheda(x.id);
 }
 function chiudiScheda(id) {
-  const i = schede.findIndex(x => x.id === id); if (i < 0) return;
+  const i = schede.findIndex(x => x.id === id); if (i < 0 || schede[i].fissa) return;
   schede.splice(i, 1);
-  $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(id)}"]`)?.remove();
+  $('cornici').querySelectorAll(`[data-scheda="${CSS.escape(id)}"]`).forEach(c => c.remove());
   const k = caricate.indexOf(id); if (k >= 0) caricate.splice(k, 1);
   mostraScheda(attiva === id ? (schede[i] || schede[i - 1] || { id: 'home' }).id : attiva);
 }
 $('schede-in').addEventListener('click', e => {
   const x = e.target.closest('[data-chiudi]'); if (x) { e.stopPropagation(); return chiudiScheda(x.dataset.chiudi); }
+  const p = e.target.closest('[data-fissa]'); if (p) { e.stopPropagation(); return fissaScheda(p.dataset.fissa); }
   const t = e.target.closest('[data-scheda]'); if (t) mostraScheda(t.dataset.scheda);
 });
 $('schede-in').addEventListener('auxclick', e => { const t = e.target.closest('.tab[data-scheda]'); if (e.button === 1 && t && t.dataset.scheda !== 'home') chiudiScheda(t.dataset.scheda); });
@@ -415,6 +466,7 @@ $('acc-dimenticata').onclick = async () => {
   if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
   if (email && !email.includes('@')) { const r = await sb.rpc('email_per_accesso', { p_utente: email }); email = r.data || ''; }
   if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail o il nome utente, poi premi "Password dimenticata?".');
+  if (senzaEmail(email)) return msg('acc-msg', 'Questo account non ha un\'e-mail collegata: chiedi all\'amministratore una nuova password.');
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   msg('acc-msg', error ? error.message : 'Se l\'indirizzo è registrato, ti arriva un\'e-mail con il link per scegliere una nuova password.', !error);
 };
@@ -439,7 +491,8 @@ async function dopoAccesso() {
   leggiPrefs();
   await caricaSezioni();
   instrada();
-  leggiSchede(); schede = schede.filter(x => { const c = String(x.codice).split('#')[0]; return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c); });
+  const fisseCod = new Set((prefs.fissate || []).map(f => f.codice));
+  leggiSchede(); schede = schede.filter(x => fisseCod.has(x.codice) || puoAprire(x.codice));
   // schede salvate con la versione precedente (una per sezione): diventano una per app, senza doppioni
   const viste = new Set();
   schede = schede.filter(x => {
@@ -449,10 +502,16 @@ async function dopoAccesso() {
     }
     if (viste.has(x.codice)) { if (attiva === x.id) attiva = 'home'; return false; }
     viste.add(x.codice); return true;
-  }); mostraScheda(attiva);
+  });
+  preparaFissate(); salvaSchede(); mostraScheda(attiva);
 }
 
 // ---------------- Utenti e permessi (solo amministratore) ----------------
+// Gli account creati qui senza e-mail hanno un indirizzo tecnico che non riceve posta (vedi supabase/utenti_admin.sql)
+const senzaEmail = m => /@utenti\.fusaro\.invalid$/i.test(String(m || ''));
+const generaPassword = () => { const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const a = crypto.getRandomValues(new Uint32Array(12)); return [...a].map(x => c[x % c.length]).join('').replace(/(.{4})(?!$)/g, '$1-'); };
+const erroreSql = e => /function|schema cache/i.test(e.message) ? 'Per questa funzione va prima eseguito su Supabase lo script supabase/utenti_admin.sql.' : e.message;
+// icone usate qui sotto: ti-user-plus ti-eye ti-refresh ti-mail ti-key ti-trash ti-pin
 async function sezioneUtenti(corpo) {
   if (!configurato) { corpo.innerHTML = '<p class="sotto">Disponibile quando l\'archivio è collegato.</p>'; return; }
   const [r1, r2, r3, r4] = await Promise.all([
@@ -466,9 +525,23 @@ async function sezioneUtenti(corpo) {
   const utenti = r1.data, perm = r2.data, apps = r3.data, sez = r4.data.filter(z => z.ruolo_minimo !== 'admin');
   const sel = (v, opts, extra) => `<select ${extra}>${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const livelloDi = (u, app, s) => perm.find(p => p.utente === u && p.app === app && p.sezione === s)?.livello || '';
-  corpo.innerHTML = `<p class="sotto">I nuovi account nascono "Esterno" senza accesso. Scegli il ruolo, poi se serve limita le app o le singole sezioni.
-    Il livello dell'app intera protegge anche i dati nel database; quello della sezione decide quali tessere si vedono.
-    Per invitare un collega: Supabase → Authentication → Users → Invite user.</p>
+  corpo.innerHTML = `<form class="card nuovo-utente" id="nu-form" autocomplete="off">
+      <h2 style="margin-top:0"><i class="ti ti-user-plus" aria-hidden="true"></i> Nuovo utente</h2>
+      <p class="sotto">Crei tu l'account con nome utente e password e li comunichi alla persona: entra subito, senza e-mail. L'e-mail si può collegare anche dopo (serve per "Password dimenticata?").</p>
+      <div class="griglia-campi">
+        <div class="campo"><label for="nu-nome">Nome e cognome</label><input id="nu-nome" type="text" required placeholder="Mario Rossi"></div>
+        <div class="campo"><label for="nu-utente">Nome utente</label><input id="nu-utente" type="text" required autocapitalize="none" spellcheck="false" placeholder="mario.rossi"></div>
+        <div class="campo"><label for="nu-pw">Password iniziale</label>
+          <div class="campo-riga"><input id="nu-pw" type="text" required minlength="8" autocomplete="new-password" spellcheck="false">
+          <button type="button" class="btn" id="nu-genera" title="Genera una password"><i class="ti ti-refresh" aria-hidden="true"></i>Genera</button></div></div>
+        <div class="campo"><label for="nu-ruolo">Ruolo</label>${sel('editor', RUOLI, 'id="nu-ruolo"')}</div>
+        <div class="campo"><label for="nu-email">E-mail <span class="sotto">(facoltativa)</span></label><input id="nu-email" type="email" autocapitalize="none" spellcheck="false" placeholder="mario.rossi@fusaroimpianti.it"></div>
+      </div>
+      <div class="azioni"><button class="btn btn-pri" type="submit"><i class="ti ti-user-plus" aria-hidden="true"></i>Crea utente</button></div>
+      <p class="msg" id="nu-msg" role="status"></p>
+    </form>
+    <p class="sotto">Scegli il ruolo, poi se serve limita le app o le singole sezioni.
+    Il livello dell'app intera protegge anche i dati nel database; quello della sezione decide quali tessere si vedono.</p>
     <div class="utenti">${utenti.map(u => {
       const io = u.id === prof.id;
       const blocchi = apps.map(a => {
@@ -481,16 +554,67 @@ async function sezioneUtenti(corpo) {
       }).join('');
       return `<div class="utente">
         <div class="utente-testa">
-          <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${esc(u.email || '')}</small>
+          <div class="chi"><b>${esc(u.nome || '(senza nome)')}${io ? ' · tu' : ''}</b><small>${senzaEmail(u.email) ? 'Nessuna e-mail collegata' : esc(u.email || '')}</small>
             <label class="utente-nome"><span>Nome utente</span><input type="text" value="${esc(u.utente || '')}" data-utente="${u.id}" autocapitalize="none" spellcheck="false" aria-label="Nome utente di ${esc(u.nome || u.email)}"></label></div>
           ${sel(u.ruolo, RUOLI, `data-ruolo="${u.id}" aria-label="Ruolo di ${esc(u.nome || u.email)}" ${io ? 'disabled' : ''}`)}
           <label class="interruttore"><input type="checkbox" data-disatt="${u.id}" ${u.disattivato ? 'checked' : ''} ${io ? 'disabled' : ''}> Disattivato</label>
         </div>
         ${u.ruolo === 'admin' ? '<p class="sotto" style="margin:0">L\'amministratore ha accesso a tutte le sezioni.</p>'
           : `<details class="perm-dett"><summary>Accesso alle app e alle sezioni</summary>${blocchi}</details>`}
+        <details class="perm-dett"><summary>E-mail e password</summary>
+          <div class="griglia-campi">
+            <div class="campo"><label for="em-${u.id}">E-mail collegata</label>
+              <div class="campo-riga"><input id="em-${u.id}" type="email" value="${senzaEmail(u.email) ? '' : esc(u.email || '')}" placeholder="nessuna" autocapitalize="none" spellcheck="false">
+              <button type="button" class="btn" data-email="${u.id}"><i class="ti ti-mail" aria-hidden="true"></i>Salva</button></div>
+              <small class="sotto">Lascia vuoto e salva per togliere l'e-mail: si entra solo con il nome utente.</small></div>
+            ${io ? '<div class="campo"><span class="sotto">La tua password la cambi dal menu in alto › Cambia password.</span></div>' : `<div class="campo"><label for="pw-${u.id}">Nuova password</label>
+              <div class="campo-riga"><input id="pw-${u.id}" type="text" minlength="8" autocomplete="new-password" spellcheck="false" placeholder="almeno 8 caratteri">
+              <button type="button" class="btn" data-pw="${u.id}"><i class="ti ti-key" aria-hidden="true"></i>Imposta</button></div></div>`}
+          </div>
+          ${io ? '' : `<div class="azioni"><button type="button" class="btn btn-err" data-elimina="${u.id}" data-nome="${esc(u.nome || u.utente || '')}"><i class="ti ti-trash" aria-hidden="true"></i>Elimina utente</button></div>`}
+        </details>
       </div>`;
     }).join('')}</div>`;
+  const nuMsg = (testo, ok) => { const m = $('nu-msg'); m.textContent = testo; m.className = 'msg' + (ok ? ' ok' : ' err'); };
+  $('nu-genera').onclick = () => { $('nu-pw').value = generaPassword(); };
+  $('nu-utente').oninput = e => { e.target.value = e.target.value.toLowerCase().replace(/\s+/g, '.'); };
+  $('nu-nome').onblur = () => { if (!$('nu-utente').value.trim()) $('nu-utente').value = $('nu-nome').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').slice(0, 30); };
+  $('nu-form').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('[type=submit]'); b.disabled = true;
+    const ut = $('nu-utente').value.trim().toLowerCase(), pw = $('nu-pw').value;
+    const r = await sb.rpc('crea_utente', { p_utente: ut, p_nome: $('nu-nome').value.trim(), p_password: pw, p_ruolo: $('nu-ruolo').value, p_email: $('nu-email').value.trim() || null });
+    b.disabled = false;
+    if (r.error) return nuMsg('Utente non creato: ' + erroreSql(r.error));
+    await sezioneUtenti(corpo);
+    nuMsg(`Utente creato. Comunica a ${$('nu-nome').value || ut}: nome utente «${ut}» e la password scelta; potrà cambiarla dal menu › Cambia password.`, true);
+    avviso('ok', `Utente «${esc(ut)}» creato.`);
+  };
+  corpo.querySelector('.utenti').addEventListener('click', async e => {
+    const t = e.target.closest('button[data-email], button[data-pw], button[data-elimina]'); if (!t) return;
+    let r;
+    if (t.dataset.email) {
+      const v = $('em-' + t.dataset.email).value.trim();
+      r = await sb.rpc('collega_email', { p_id: t.dataset.email, p_email: v || null });
+      if (!r.error) { avviso('ok', v ? `E-mail collegata: ${esc(v)}.` : 'E-mail tolta: si entra con il nome utente.'); return sezioneUtenti(corpo); }
+    } else if (t.dataset.pw) {
+      const v = $('pw-' + t.dataset.pw).value;
+      if (v.length < 8) { avviso('err', 'La password deve avere almeno 8 caratteri.'); return; }
+      r = await sb.rpc('imposta_password', { p_id: t.dataset.pw, p_password: v });
+      if (!r.error) { $('pw-' + t.dataset.pw).value = ''; avviso('ok', 'Password impostata: comunicala all\'utente.'); return; }
+    } else if (t.dataset.elimina) {
+      if (t.dataset.conferma !== '1') {   // due passaggi: il primo tocco chiede conferma
+        t.dataset.conferma = '1'; t.innerHTML = '<i class="ti ti-trash" aria-hidden="true"></i>Conferma: elimina definitivamente';
+        setTimeout(() => { if (t.isConnected) { t.dataset.conferma = ''; t.innerHTML = '<i class="ti ti-trash" aria-hidden="true"></i>Elimina utente'; } }, 6000);
+        return;
+      }
+      r = await sb.rpc('elimina_utente', { p_id: t.dataset.elimina });
+      if (!r.error) { avviso('ok', `Utente ${esc(t.dataset.nome)} eliminato.`); return sezioneUtenti(corpo); }
+    }
+    if (r && r.error) avviso('err', 'Modifica non salvata: ' + esc(erroreSql(r.error)));
+  });
   corpo.querySelector('.utenti').addEventListener('change', async e => {
+    if (e.target.id && /^(em|pw)-/.test(e.target.id)) return;
     const t = e.target; let r;
     if (t.dataset.ruolo) r = await sb.from('profili').update({ ruolo: t.value }).eq('id', t.dataset.ruolo);
     else if (t.dataset.disatt) r = await sb.from('profili').update({ disattivato: t.checked }).eq('id', t.dataset.disatt);
@@ -532,7 +656,7 @@ function sezioneBackup(corpo) {
     leggiPrefs();
     await caricaSezioni();
     instrada();
-    leggiSchede(); mostraScheda(attiva);
+    leggiSchede(); preparaFissate(); mostraScheda(attiva);
     avviso('warn', 'Anteprima: l\'archivio centrale non è ancora collegato. Le app funzionano già, ma i dati restano solo su questo dispositivo. Per collegarlo inserisci indirizzo e chiave di Supabase in <code>shared/config.js</code>.');
     return;
   }

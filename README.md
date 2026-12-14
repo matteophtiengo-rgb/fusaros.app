@@ -74,6 +74,14 @@ Commesse e Archivio FV usano gli stessi dati, salvati una volta sola con app `ar
 
 Il ponte traduce i campi nei due sensi e tiene anche quelli propri dell'altra app. Lo script `supabase/migrazione_archivio_comune.sql` ha copiato i dati esistenti (le righe originali restano come copia). Materiali per computi (listino) e per dichiarazioni sono già unici, in Commesse; cataloghi tecnici (moduli FV, apparecchi, comandi, cavi, piastre) restano delle singole app. Prova: `python3 tests/prova_archivio_comune.py . /tmp/a`.
 
+## Utenti
+
+L'amministratore crea gli account da **Utenti e permessi › Nuovo utente**: nome, nome utente, password iniziale, ruolo ed e-mail facoltativa. Senza e-mail l'account ha un indirizzo tecnico `<utente>@utenti.fusaro.invalid` (non riceve posta) e si entra con il nome utente. In ogni utente, **E-mail e password** permette di collegare o togliere l'e-mail, impostare una nuova password ed eliminare l'account. Funzioni nel database: `supabase/utenti_admin.sql` (già incluso in `schema.sql`).
+
+## Schede fissate
+
+Nella barra delle schede, la scheda aperta ha il tasto puntina per fissarla in alto: le fissate stanno a sinistra (solo icona), non hanno la X e seguono l'utente su ogni dispositivo. La prima volta sono fissate Commesse e Impianti FV (se permesse). Se l'amministratore toglie l'accesso, la scheda resta fissata ma bloccata (lucchetto) con un avviso e il tasto per toglierla.
+
 ## Importazioni
 
 Quando un'app salva molti documenti di fila (ripristino o importazione) compare una barra di avanzamento e lo schermo resta bloccato fino alla fine; chiudendo la pagina il browser chiede conferma.

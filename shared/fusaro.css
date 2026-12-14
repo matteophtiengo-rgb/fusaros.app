@@ -258,18 +258,27 @@ html[data-glass] .tile-ico{background:linear-gradient(145deg,color-mix(in srgb,#
 .tab span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .tab>i{font-size:17px;flex:none}
 .tab-casa{flex:0 0 46px;min-width:46px;justify-content:center;padding:0;align-self:flex-end}
+.tab-pin{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer}
+.tab-pin:hover{background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
+.tab-pin i{font-size:15px}
+.tab.fissa:not(.attiva){flex:0 0 46px;min-width:46px;justify-content:center;padding:0}
+.tab.fissa:not(.attiva) span{display:none}
+.tab.fissa.attiva{padding-right:6px}
+.tab.bloccata>i,.tab.bloccata span{color:var(--warn,#b45309)}
+.scheda-bloccata{padding:24px 16px;max-width:720px;margin:0 auto}
+.scheda-bloccata .azioni{margin-top:10px}
 .tab-x{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer}
 .tab-x:hover{background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
 .tab-x i{font-size:15px}
 .tab-nuova{width:40px;height:40px;flex:none;align-self:center;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer;margin-bottom:4px}
 .tab-nuova:hover{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
 .tab-nuova i{font-size:20px}
-.tab:focus-visible,.tab-x:focus-visible,.tab-nuova:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tab:focus-visible,.tab-x:focus-visible,.tab-pin:focus-visible,.tab-nuova:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cornici iframe{display:block;width:100%;height:calc(100dvh - 46px);border:0;background:var(--bg)}
-.cornici iframe.nascosto{display:none}
+.cornici iframe.nascosto,.cornici .scheda-bloccata.nascosto{display:none}
 body.in-scheda .fz-top,body.in-scheda main,body.in-scheda .piede{display:none}
 body.con-schede .fz-top{top:46px}
-@media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab:not(.tab-casa)>i{display:none}.tab-casa{padding:0}}
+@media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab:not(.tab-casa):not(.fissa)>i{display:none}.tab-casa{padding:0}}
 
 .utente-nome{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--text-2)}
 .utente-nome input{min-height:36px;max-width:200px}
@@ -284,3 +293,15 @@ body.con-schede .fz-top{top:46px}
 .importa-b.ind i{width:35%!important;animation:importa-ind 1.2s ease-in-out infinite}
 @keyframes importa-ind{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 .importa-c .btn{justify-self:end;min-width:96px}
+
+/* Nuovo utente e campi in griglia */
+.nuovo-utente{margin-bottom:16px}
+.nuovo-utente h2{display:flex;align-items:center;gap:8px;color:var(--text)}
+.griglia-campi{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.campo-riga{display:flex;gap:8px;align-items:stretch}
+.campo-riga input{flex:1;min-width:0}
+.campo-riga .btn{flex:none}
+.azioni{display:flex;flex-wrap:wrap;gap:8px}
+.btn-err{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,var(--line-2))}
+.btn-err:hover{background:var(--err-soft)}
+@media (max-width:420px){.campo-riga{flex-wrap:wrap}.campo-riga .btn{width:100%}}
