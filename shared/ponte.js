@@ -733,6 +733,54 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     }
   }
 
+  // ---------- Suggerimenti dall'archivio comune (Cavi, Pulsantiere, Luci) ----------
+  // Nei campi Commessa / Cantiere, Cliente e Indirizzo compaiono i lavori, i clienti e gli indirizzi
+  // dell'archivio comune. Scegliendo un lavoro, cliente e indirizzo vuoti si compilano da soli.
+  const SUGG = ['cavi', 'pulsantiere', 'luci'].includes(APP);
+  const RE_LAV = /^(commessa|n\.?\s*(lavoro|commessa)|numero (lavoro|commessa)|cantiere|lavoro)\b/i, RE_CLI = /^(cliente|committente)\b/i, RE_IND = /^indirizzo\b/i;
+  const indTesto = a => [[pulito(a.via), pulito(a.civ)].filter(Boolean).join(' '), [pulito(a.comune), a.prov ? '(' + pulito(a.prov) + ')' : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  function etichettaCampo(inp) {
+    const l = inp.closest('label'); let s = l ? (l.innerText || '') : '';
+    if (!s && inp.id) { const f = document.querySelector('label[for="' + CSS.escape(inp.id) + '"]'); if (f) s = f.innerText; }
+    if (!s) { const p = inp.previousElementSibling; if (p && !/^(INPUT|SELECT|TEXTAREA)$/.test(p.tagName)) s = p.innerText || ''; }
+    return pulito((s || inp.getAttribute('aria-label') || inp.placeholder || '').split('\n')[0]);
+  }
+  function dlSuggerimenti() {
+    let box = document.getElementById('fz-dl'); if (!box) { box = document.createElement('div'); box.id = 'fz-dl'; box.hidden = true; document.body.appendChild(box); }
+    const cli = archivioC('clienti'), opt = (v, l) => `<option value="${escH(v)}"${l ? ` label="${escH(l)}"` : ''}></option>`;
+    const nomeCli = id => { const c = cli.get(id); return c ? (pulito(c.nome) || nomeFv(c)) : ''; };
+    box.innerHTML = `<datalist id="fz-dl-lavori">${[...archivioC('lavori').entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0]), 'it', { numeric: true }))
+        .map(([id, l]) => opt(pulito(l.job) || id, [pulito(l.descr), nomeCli(l.clienteId)].filter(Boolean).join(' · '))).join('')}</datalist>` +
+      `<datalist id="fz-dl-clienti">${[...cli.values()].map(c => pulito(c.nome) || nomeFv(c)).filter(Boolean).sort((a, b) => a.localeCompare(b, 'it')).map(n => opt(n)).join('')}</datalist>` +
+      `<datalist id="fz-dl-indirizzi">${[...new Set([...archivioC('indirizzi').values(), ...cli.values()].map(indTesto).filter(x => x.length > 3))].sort().map(x => opt(x)).join('')}</datalist>`;
+  }
+  const imposta = (inp, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(inp, v); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+  function collegaCampi() {
+    document.querySelectorAll('input:not([type]), input[type=text], input[type=search]').forEach(inp => {
+      if (inp.hasAttribute('data-fz-sugg') || inp.closest('#fz-testa, #fz-menu') || inp.getAttribute('list')) return;
+      const e = etichettaCampo(inp), tipo = RE_LAV.test(e) ? 'lavori' : RE_CLI.test(e) ? 'clienti' : RE_IND.test(e) ? 'indirizzi' : '';
+      inp.setAttribute('data-fz-sugg', tipo);
+      if (!tipo) return;
+      inp.setAttribute('list', 'fz-dl-' + tipo); inp.setAttribute('autocomplete', 'off');
+      if (tipo === 'lavori') inp.addEventListener('change', () => {
+        const v = pulito(inp.value); if (!v) return;
+        const l = [...archivioC('lavori').values()].find(x => pulito(x.job).toLowerCase() === v.toLowerCase()); if (!l) return;
+        const c = archivioC('clienti').get(l.clienteId); if (!c) return;
+        const ind = indirizziDi(l.clienteId).map(([, a]) => a)[0] || c;
+        const zona = inp.closest('form, section, .panel, .card, [role=dialog]') || document;
+        zona.querySelectorAll('input[data-fz-sugg="clienti"]').forEach(x => { if (!pulito(x.value)) imposta(x, pulito(c.nome) || nomeFv(c)); });
+        zona.querySelectorAll('input[data-fz-sugg="indirizzi"]').forEach(x => { if (!pulito(x.value) && indTesto(ind)) imposta(x, indTesto(ind)); });
+      });
+    });
+  }
+  if (SUGG) {
+    let pronti = false;
+    const via = () => Promise.all(['clienti', 'indirizzi', 'lavori'].map(caricaComune)).then(() => { pronti = true; dlSuggerimenti(); }, () => {});
+    avvia().then(via, () => {});
+    setInterval(() => { if (pronti) collegaCampi(); }, 1000);
+    setInterval(() => { if (pronti && !document.hidden) dlSuggerimenti(); }, 30000);
+  }
+
   class Coll {
     constructor(percorso) { this.path = percorso; this.id = percorso.split('/').pop(); }
     doc(id) { return new Doc(this.path + '/' + (id || nuovoId())); }
