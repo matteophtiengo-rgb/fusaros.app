@@ -474,7 +474,7 @@ export const CATALOGO = [
   "ordine": 31,
   "url_attuale": null,
   "modulo": "interno:anagrafiche",
-  "ruolo_minimo": "editor",
+  "ruolo_minimo": null,
   "pagina": null
  },
  {

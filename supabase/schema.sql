@@ -110,7 +110,7 @@ insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizion
  ('riepilogo_luci', 'luci', 'Progettazione 3D', 50, 'Riepilogo luci', 'Potenze, lux ed esportazioni', 'report', 60, 'https://claude.ai/artifact/3uhaCZSvcCezRNhe3KeXHv', null, null, 'app/luci/?apri=Riepilogo'),
  ('fv3d', 'fv3d', 'Progettazione 3D', 50, 'Fotovoltaico 3D', 'Falde, moduli, ombre e stringhe (in sviluppo)', 'cube-plus', 70, null, null, null, null),
  ('listino', 'commesse', 'Archivi', 60, 'Materiali per computi', 'Listino: prezzi e analisi per i computi', 'tag', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Listino materiale'),
- ('anagrafiche', 'archivio', 'Archivi', 60, 'Importa anagrafiche', 'Dai moduli dati anagrafici compilati dai clienti (PDF)', 'file-import', 31, null, 'interno:anagrafiche', 'editor', null),
+ ('anagrafiche', 'archivio', 'Archivi', 60, 'Importa anagrafiche', 'Dai moduli dati anagrafici compilati dai clienti (PDF)', 'file-import', 31, null, 'interno:anagrafiche', null, null),
  ('clienti_commesse', 'commesse', 'Archivi', 60, 'Clienti e indirizzi', 'Archivio unico di clienti, proprietari e indirizzi', 'users', 30, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Clienti e indirizzi'),
  ('progettisti', 'commesse', 'Archivi', 60, 'Progettisti', 'Tecnici e studi di progettazione', 'user-check', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Progettisti'),
  ('materiali_commesse', 'commesse', 'Archivi', 60, 'Materiali per dichiarazioni', 'Componenti e marcature per le DiCo', 'package', 50, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, null, 'app/commesse/?apri=Materiali'),
