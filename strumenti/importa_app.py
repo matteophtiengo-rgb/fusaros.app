@@ -48,6 +48,14 @@ def ritocchi(codice, html):
         o = 'up("pdf",v?{logo:{url:v.url,'
         if html.count(o) != 1: sys.exit('pulsantiere: salvataggio del logo non trovato')
         html = html.replace(o, 'up("pdf",v?{logo:{data:v.data||v.url,url:v.url||v.data,'); fatti.append('correzione salvataggio del logo')
+    if codice in ('cavi', 'pulsantiere', 'luci'):
+        # Saluto con il nome della persona (non con il nome utente: l'amministratore vedeva "Buongiorno, Admin")
+        o1 = 'name=me!=null&&me.id?String(me.id)'
+        o2 = 'const name = me && me.id ? String(me.id)'
+        if html.count(o1) == 1: html = html.replace(o1, 'name=me!=null&&(me.nome||me.name)?String(me.nome||me.name).split(" ")[0]:me!=null&&me.id?String(me.id)')
+        elif html.count(o2) == 1: html = html.replace(o2, 'const name = me && (me.nome || me.name) ? String(me.nome || me.name).split(" ")[0] : me && me.id ? String(me.id)')
+        else: sys.exit(f'{codice}: saluto della Home non trovato')
+        fatti.append('saluto con il nome')
     if codice in ('cavi', 'pulsantiere'):
         # Il logo ora è uno solo per tutte le app (archivio comune): aggiorno la nota sotto il logo
         o = 'Resta salvato in questo browser con le altre impostazioni.'

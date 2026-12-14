@@ -334,6 +334,8 @@ $('schede-in').addEventListener('click', e => {
 $('schede-in').addEventListener('auxclick', e => { const t = e.target.closest('.tab[data-scheda]'); if (e.button === 1 && t && t.dataset.scheda !== 'home') chiudiScheda(t.dataset.scheda); });
 $('schede-in').addEventListener('keydown', e => { const t = e.target.closest('[data-scheda]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mostraScheda(t.dataset.scheda); } });
 $('tab-casa').onclick = () => mostraScheda('home');
+// il logo in alto porta alla pagina iniziale (al posto del vecchio tasto casa)
+$('vai-casa').onclick = e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); mostraScheda('home'); if (location.hash && location.hash !== '#/') location.hash = '#/'; };
 $('tab-nuova').onclick = () => { mostraScheda('home'); location.hash = '#/'; $('cerca').focus(); };
 $('gruppi').addEventListener('click', e => {
   const a = e.target.closest('a[data-pagina]'); if (!a || e.ctrlKey || e.metaKey) return;
@@ -378,6 +380,7 @@ window.addEventListener('message', e => {
   else if (a === 'profilo') { mostraScheda('home'); $('m-nome').click(); }
   else if (a === 'password') { mostraScheda('home'); $('m-password').click(); }
   else if (a === 'ticket') contaTicket();
+  else if (a === 'home') { mostraScheda('home'); if (location.hash && location.hash !== '#/') location.hash = '#/'; }
   else if (a === 'esci') { $('m-esci').click(); }
   else if (a === 'duplica') {
     const x = schede.find(y => y.id === attiva); if (!x) return;

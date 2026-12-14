@@ -203,6 +203,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
 #fz-testa .fz-b:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
 #fz-testa .fz-b:focus-visible,#fz-menu button:focus-visible,#fz-menu a:focus-visible{outline:2px solid var(--fz-acc);outline-offset:2px}
 html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,currentColor 58%,transparent)!important;opacity:1!important}
+#fz-testa .fz-logo-a{display:inline-flex;align-items:center;flex:none;height:40px;padding:0 8px;border-radius:10px;background:rgba(255,255,255,.94);border:1px solid color-mix(in srgb,currentColor 16%,transparent);box-sizing:border-box}
+#fz-testa .fz-logo-a img{display:block;height:26px;width:auto}
+#fz-testa .fz-logo-a:focus-visible{outline:2px solid var(--fz-acc);outline-offset:2px}
+@media (max-width:520px){#fz-testa .fz-logo-a{padding:0 6px}#fz-testa .fz-logo-a img{height:19px}}
+@media (max-width:430px){#fz-testa .fz-aiuto{display:none}}
 #fz-testa .fz-casa,#fz-testa .fz-aiuto{width:40px;padding:0;justify-content:center;flex:none}
 #fz-testa .fz-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #fz-testa .fz-sez{font-weight:400;opacity:.7}
@@ -245,9 +250,11 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     menu.style.setProperty('--fz-ink', ink);
     menu.style.setProperty('--fz-bg', coloreSolido(b));
     menu.hidden = false; b.setAttribute('aria-expanded', 'true');
-    const w = menu.offsetWidth, h = menu.offsetHeight;
+    const w = menu.offsetWidth, sotto = innerHeight - row.bottom - 14;
     menu.style.left = Math.max(12, Math.min(row.left, innerWidth - w - 12)) + 'px';
-    menu.style.top = (row.bottom + 6 + h > innerHeight - 8 ? Math.max(8, row.top - h - 6) : row.bottom + 6) + 'px';
+    // sotto il selettore, alto quanto lo spazio disponibile (il resto scorre con dito o rotellina)
+    menu.style.maxHeight = Math.max(200, Math.min(sotto, 640)) + 'px';
+    menu.style.top = (row.bottom + 6) + 'px';
     const prima = menu.querySelector('[aria-current="true"]') || menu.querySelector('button');
     if (prima) prima.focus({ preventScroll: true });
   }
@@ -276,10 +283,15 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     if (!testa) {
       testa = document.createElement('div'); testa.id = 'fz-testa';
       const [nome, ico] = NOMI[APP] || [APP, 'apps'];
-      testa.innerHTML = (inScheda ? '' : `<a class="fz-b fz-casa" href="${BASE}" aria-label="Tutte le app" title="Tutte le app"><i class="ti ti-home" aria-hidden="true"></i></a>`) +
+      // logo Fusaro Impianti al posto del tasto casa: porta alla pagina iniziale
+      testa.innerHTML = `<a class="fz-logo-a" href="${BASE}" aria-label="Pagina iniziale" title="Pagina iniziale"><img src="${BASE}shared/logo-fusaro.png" alt="Fusaro Impianti"></a>` +
         `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t">${escH(nome)} <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
         (configurato ? `<button type="button" class="fz-b fz-aiuto" aria-label="Richiedi assistenza" title="Richiedi assistenza"><i class="ti ti-lifebuoy" aria-hidden="true"></i></button>`
           : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
+      testa.querySelector('.fz-logo-a').addEventListener('click', e => {
+        if (!inScheda || e.ctrlKey || e.metaKey) return;
+        e.preventDefault(); window.top.postMessage({ fz: 'azione', azione: 'home' }, location.origin);
+      });
       const aiuto = testa.querySelector('.fz-aiuto'); if (aiuto) aiuto.addEventListener('click', e => { e.stopPropagation(); apriAiuto(); });
       testa.querySelector('.fz-sel').addEventListener('click', e => { e.stopPropagation(); apriMenu(document.getElementById('fz-menu').hidden); });
     }
@@ -287,6 +299,14 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     aggiornaEtichetta();
   }
   document.documentElement.setAttribute('data-fz-unico', '');
+  // Subito, prima che l'app disegni: la vecchia intestazione (casa, logo, nome dell'app) non deve mai comparire,
+  // neanche per un attimo quando l'app ridisegna la barra (prima "lampeggiava" il logo Fusaro Impianti)
+  try {
+    const presto = document.createElement('style'); presto.id = 'fz-presto';
+    presto.textContent = 'html[data-fz-unico] :has(> :is(.tb-logo,#btn-home,[aria-label="Vai alla Home"])):not(#fz-testa):not([data-fz-riga]){display:none!important}' +
+      'html[data-fz-unico] :is(.wtabs,#wtabs){display:none!important}';
+    (document.head || document.documentElement).appendChild(presto);
+  } catch (e) {}
   document.addEventListener('DOMContentLoaded', () => {
     const css = document.createElement('style'); css.textContent = CSS_TESTA; document.head.appendChild(css);
     const ic = document.createElement('link'); ic.rel = 'stylesheet'; ic.href = BASE + 'shared/icone.css'; document.head.appendChild(ic);
@@ -300,6 +320,8 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
       else if (b.hasAttribute('data-fz-aiuto')) apriAiuto();
       else if (b.hasAttribute('data-fz-duplica')) window.top.postMessage({ fz: 'azione', azione: 'duplica', app: APP }, location.origin);
     });
+    menu.addEventListener('wheel', e => { e.stopPropagation(); e.preventDefault(); menu.scrollTop += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY; }, { passive: false });
+    menu.addEventListener('touchmove', e => e.stopPropagation(), { passive: true });
     document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#fz-menu')) apriMenu(false); });
     // se si cambia sezione dall'interno dell'app, il selettore in alto segue
     document.addEventListener('click', e => {
@@ -318,8 +340,12 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
       }
     });
     addEventListener('resize', () => apriMenu(false));
-    addEventListener('scroll', () => apriMenu(false), true);
+    addEventListener('scroll', e => { if (!(e.target && e.target.closest && e.target.closest('#fz-menu'))) apriMenu(false); }, true);   // non quando scorre il menu stesso
     montaTesta(); setInterval(montaTesta, 400);
+    // se l'app ridisegna la barra, la nostra intestazione torna subito (senza attendere il controllo periodico)
+    let inAttesa = false;
+    new MutationObserver(() => { if (inAttesa) return; inAttesa = true; requestAnimationFrame(() => { inAttesa = false; const x = document.getElementById('fz-testa'); if (!x || !x.isConnected || !x.parentElement.hasAttribute('data-fz-riga') || x.parentElement !== (tastoHome() || {}).parentElement?.parentElement) montaTesta(); }); })
+      .observe(document.body, { childList: true, subtree: true });
     // Palette Ottanio e Sabbia (come in Gestione documenti commesse) anche in questa app
     const pal = document.createElement('style');
     const P2 = { ottanio: ['#1d6c70', '#dcecec', '#6cc6c9', '#183536', '#7fd0d3', '#2a4a4b'], sabbia: ['#7a5a1e', '#f1e8d6', '#e0b866', '#382e1a', '#e8c47e', '#4a3d22'] };

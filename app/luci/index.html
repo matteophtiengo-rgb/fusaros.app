@@ -3394,7 +3394,7 @@ function HomeView({ data, project, tiles, openProject, resume, newProject, readO
   const goTile = (t) => { if (!t.byProject) return t.go(); if (projs.length > 1) { setPick(t); setQ(""); } else if (projs.length === 1) openIn(projs[0].id, t.key); else pT && pT.go(); };
   const first = () => { if (ol.length && k) openIn(ol[0].id); else if (tl.length) goTile(tl[0]); };
   const hr = new Date().getHours(), greet = hr < 5 ? "Buonanotte" : hr < 13 ? "Buongiorno" : hr < 18 ? "Buon pomeriggio" : "Buonasera";
-  const name = me && me.id ? String(me.id).split(/[._-]/)[0].replace(/^./, (c) => c.toUpperCase()) : "";
+  const name = me && (me.nome || me.name) ? String(me.nome || me.name).split(" ")[0] : me && me.id ? String(me.id).split(/[._-]/)[0].replace(/^./, (c) => c.toUpperCase()) : "";
   const scrOf = load(K("ptab"), "plan"), scrL = ({ plan: "Planimetria", "3d": "Vista 3D", rows: "Punti luce", sum: "Riepilogo", fv: "Fotovoltaico" })[scrOf] || "Planimetria";
   const meta = (o) => { const n = (o.plan && o.plan.floors || []).length; return `${n} ${n === 1 ? "piano" : "piani"} · ${o.rows.length} ${plural(o.rows.length, L.entity, L.entities)}`; };
   if (pick) return h("div", { className: "hm" },
