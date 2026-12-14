@@ -187,6 +187,12 @@ async function caricaSezioni() {
   }
   sezioni = await fz.mieSezioni();
 }
+// Le app leggono qui le loro sezioni per il selettore in alto (solo quelle permesse)
+function pubblicaSezioni() {
+  const el = sezioni.filter(z => /^app\//.test(z.pagina || '')).map(z => ({ app: z.pagina.split('/')[1], nome: z.nome, icona: z.icona,
+    apri: new URLSearchParams((z.pagina.split('?')[1]) || '').get('apri') || '' }));
+  try { localStorage.setItem('fusaro-sezioni', JSON.stringify(el)); } catch {}
+}
 
 function apriHome() {
   mostra('v-home');
@@ -198,6 +204,7 @@ function apriHome() {
     $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le sezioni e le commesse che ti sono state assegnate.' : 'Scegli da dove partire.';
   }
   disegnaTessere();
+  pubblicaSezioni();
 }
 
 // ---------------- Schede "tipo Chrome" ----------------
@@ -241,10 +248,22 @@ function mostraScheda(id) {
   const i = caricate.indexOf(id); if (i >= 0) caricate.splice(i, 1); caricate.unshift(id);
   caricate.splice(MAX_CARICATE).forEach(v => $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(v)}"]`)?.remove());
 }
+// Una scheda per app: le sezioni della stessa app si aprono nella sua scheda, come in un'app unica
+const APP_INFO = { commesse: ['Commesse', 'folders'], fv: ['Impianti FV', 'solar-panel'], cavi: ['Quadri e cavi', 'plug'],
+  pulsantiere: ['Domotica', 'device-tablet'], luci: ['Progettazione luci', 'bulb'] };
 function apriScheda(z) {
-  const esiste = schede.find(x => x.codice === z.codice);
-  if (esiste) return mostraScheda(esiste.id);
-  const x = { id: 's' + Date.now().toString(36), codice: z.codice, titolo: z.nome, icona: z.icona, url: encodeURI(z.pagina) };
+  const m = /^app\/([^/]+)\//.exec(z.pagina || ''), app = m && APP_INFO[m[1]] ? m[1] : null;
+  const codice = app ? 'app:' + app : z.codice;
+  const esiste = schede.find(x => x.codice === codice);
+  if (esiste) {
+    const f = $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(esiste.id)}"]`);
+    const apri = new URLSearchParams((z.pagina || '').split('?')[1] || '').get('apri');
+    if (!f) esiste.url = encodeURI(z.pagina);
+    mostraScheda(esiste.id);
+    if (f && apri) f.contentWindow.postMessage({ fz: 'apri', apri }, location.origin);
+    return;
+  }
+  const x = { id: 's' + Date.now().toString(36), codice, titolo: app ? APP_INFO[app][0] : z.nome, icona: app ? APP_INFO[app][1] : z.icona, url: encodeURI(z.pagina) };
   schede.push(x); mostraScheda(x.id);
 }
 function chiudiScheda(id) {
@@ -266,6 +285,35 @@ $('gruppi').addEventListener('click', e => {
   const a = e.target.closest('a[data-pagina]'); if (!a || e.ctrlKey || e.metaKey) return;
   const z = sezioni.find(x => x.codice === a.dataset.pagina); if (!z) return;
   e.preventDefault(); apriScheda(z);
+});
+
+// Avanzamento di un'importazione o di un ripristino in corso dentro una scheda:
+// barra di avanzamento e schermo bloccato (niente cambi di scheda o tocchi per sbaglio)
+let importaAttiva = false;
+function fermaUscita(e) { e.preventDefault(); e.returnValue = ''; }
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.fz !== 'importa') return;
+  const d = e.data, fine = d.stato === 'fine';
+  let el = $('importa');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'importa'; el.className = 'importa';
+    el.innerHTML = '<div class="importa-c" role="dialog" aria-modal="true" aria-labelledby="importa-t" aria-live="polite"><b id="importa-t"></b><div class="importa-b"><i></i></div><p class="importa-n"></p><p class="importa-h"></p><button type="button" class="btn btn-pri" hidden>Ok</button></div>';
+    document.body.appendChild(el);
+    el.querySelector('button').onclick = () => { el.hidden = true; };
+    ['pointerdown', 'click', 'keydown'].forEach(ev => el.addEventListener(ev, x => { if (!x.target.closest('button')) { x.stopPropagation(); x.preventDefault(); } }, true));
+  }
+  const pc = d.totale ? Math.min(100, Math.round(d.fatti / d.totale * 100)) : 0, n = d.fatti.toLocaleString('it-IT');
+  const nomeApp = (APP_INFO[d.app] || [d.app])[0];
+  el.hidden = false;
+  el.querySelector('#importa-t').textContent = fine ? `Importazione completata · ${nomeApp}` : `Importazione in corso · ${nomeApp}`;
+  el.querySelector('.importa-b').classList.toggle('ind', !fine && !d.totale);
+  el.querySelector('.importa-b i').style.width = (fine ? 100 : pc) + '%';
+  el.querySelector('.importa-n').textContent = fine ? `${n} documenti salvati nell'archivio centrale.`
+    : d.totale ? `${n} di circa ${d.totale.toLocaleString('it-IT')} documenti salvati (${pc}%)` : `${n} documenti salvati`;
+  el.querySelector('.importa-h').textContent = fine ? 'Controlla i dati nell\'app, poi premi Ok.' : 'Non chiudere la pagina e non cambiare scheda finché non finisce: lo schermo è bloccato per evitare tocchi per sbaglio.';
+  el.querySelector('button').hidden = !fine;
+  if (fine) { el.querySelector('button').focus(); if (importaAttiva) { importaAttiva = false; removeEventListener('beforeunload', fermaUscita); } }
+  else if (!importaAttiva) { importaAttiva = true; addEventListener('beforeunload', fermaUscita); }
 });
 
 // Comandi arrivati da un'app dentro una scheda (account, password, uscita, duplica)
@@ -391,7 +439,7 @@ async function dopoAccesso() {
   leggiPrefs();
   await caricaSezioni();
   instrada();
-  leggiSchede(); schede = schede.filter(x => sezioni.some(z => z.codice === x.codice)); mostraScheda(attiva);
+  leggiSchede(); schede = schede.filter(x => { const c = String(x.codice).split('#')[0]; return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c); }); mostraScheda(attiva);
 }
 
 // ---------------- Utenti e permessi (solo amministratore) ----------------

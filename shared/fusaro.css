@@ -269,7 +269,18 @@ html[data-glass] .tile-ico{background:linear-gradient(145deg,color-mix(in srgb,#
 .cornici iframe.nascosto{display:none}
 body.in-scheda .fz-top,body.in-scheda main,body.in-scheda .piede{display:none}
 body.con-schede .fz-top{top:46px}
-@media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab>i{display:none}}
+@media (max-width:600px){.tab{flex-basis:150px;min-width:96px;font-size:13px;padding-left:10px}.tab:not(.tab-casa)>i{display:none}.tab-casa{padding:0}}
 
 .utente-nome{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--text-2)}
 .utente-nome input{min-height:36px;max-width:200px}
+
+/* Importazione in corso (messaggi dalle app nelle schede) */
+.importa{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;background:rgba(10,14,18,.55);touch-action:none}
+.importa[hidden]{display:none}
+.importa-c{width:min(420px,100%);box-sizing:border-box;padding:20px;border-radius:16px;background:var(--card);color:var(--text);border:1px solid var(--line);box-shadow:0 20px 50px -15px rgba(0,0,0,.5);display:grid;gap:12px}
+.importa-c b{font-size:17px}.importa-c p{margin:0}.importa-h{font-size:13.5px;color:var(--text-2)}
+.importa-b{height:10px;border-radius:99px;background:color-mix(in srgb,var(--text) 14%,transparent);overflow:hidden}
+.importa-b i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .3s}
+.importa-b.ind i{width:35%!important;animation:importa-ind 1.2s ease-in-out infinite}
+@keyframes importa-ind{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.importa-c .btn{justify-self:end;min-width:96px}

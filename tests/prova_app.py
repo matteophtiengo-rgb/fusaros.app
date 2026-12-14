@@ -27,7 +27,7 @@ risultati = {}
 
 def testi_pulsanti(pg):
     return sorted({t.strip().split('\n')[0] for t in pg.eval_on_selector_all(
-        'button, a, [role=button]', 'els => els.filter(e => e.offsetParent !== null && !e.closest("#fz-barra-launcher")).map(e => e.innerText)') if t.strip()})
+        'button, a, [role=button]', 'els => els.filter(e => e.offsetParent !== null && !e.closest("#fz-testa, #fz-menu")).map(e => e.innerText)') if t.strip()})
 
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])

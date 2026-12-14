@@ -90,19 +90,163 @@
     try { st.call(localStorage, PREF + P.sessione, JSON.stringify({ u: ident.id, h: SEGNO.slice(0, 24), at: Date.now(), sid })); } catch (e) {}
   }
 
-  // ---------- Barra "Tutte le sezioni" in cima alla pagina ----------
+  // ---------- Testata unica, uguale in tutte le app ----------
+  // La Home, il logo, il titolo e le schede interne di ogni app sono già nella pagina iniziale:
+  // qui li nascondo e al loro posto metto il selettore delle sezioni dell'app (lo stesso ovunque).
+  // Restano i comandi propri dell'app: annulla/ripeti, guida e il menu con archivi e impostazioni.
+  const NOMI = { commesse: ['Gestione commesse', 'folders'], fv: ['Archivio impianti FV', 'solar-panel'], cavi: ['Gestione cavi', 'plug'],
+    pulsantiere: ['Pulsantiere domotica', 'device-tablet'], luci: ['Progettazione luci', 'bulb'] };
+  const inScheda = window.top !== window;
+  const norm = t => String(t || '').trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ');
+  const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const tastoHome = () => document.querySelector('.tb-logo, #btn-home, [aria-label="Vai alla Home"]');
+  const mieSezioni = () => { try { return (JSON.parse(g.call(localStorage, 'fusaro-sezioni') || '[]') || []).filter(z => z.app === APP && z.apri); } catch (e) { return []; } };
+  let corrente = '';
+
+  // Vai a una sezione: se serve torno alla Home dell'app e premo la sua tessera con quel nome
+  function trovaTessera(cerca) {
+    return [...document.querySelectorAll('button, a, [role=button], [data-view], [data-go]')].find(e =>
+      !e.closest('#fz-testa') && e.offsetParent !== null &&
+      (e.innerText || '').split('\n').some(r => { const x = norm(r); return x === cerca || x.replace(/\s*(beta|nuovo|new)$/, '') === cerca; }));
+  }
+  let navigazione = null;
+  function vaiSezione(nome, primaHome) {
+    if (navigazione) navigazione();
+    const cerca = norm(nome); let fatto = false, homeFatta = false, menuFatto = false;
+    corrente = nome; aggiornaEtichetta();
+    const prova = () => {
+      if (fatto) return;
+      const el = trovaTessera(cerca);
+      if (el) { fatto = true; stop(); setTimeout(() => el.click(), 50); if (/[?&]apri=/.test(location.search)) history.replaceState(null, '', location.pathname); }
+    };
+    const home = () => { homeFatta = true; const h = tastoHome(); if (h) { h.click(); setTimeout(prova, 250); return true; } return false; };
+    const obs = new MutationObserver(prova);
+    // Se la tessera non c'è (l'app ha riaperto l'ultima schermata) torno alla Home;
+    // se è una voce del menu dell'app (es. "Backup e ripristino") apro il menu
+    const passo = setInterval(() => {
+      if (fatto) return stop();
+      if (!homeFatta && home()) return;
+      if (!menuFatto && ident) {
+        const m = document.querySelector('[data-mn], #btn-menu') ||
+          [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && !b.closest('#fz-testa') && norm(b.innerText).split(' ')[0] === norm(ident.id));
+        if (m) { menuFatto = true; m.click(); setTimeout(prova, 300); }
+      }
+    }, primaHome ? 1200 : 2500);
+    const fine = setTimeout(stop, 20000);
+    function stop() { obs.disconnect(); clearInterval(passo); clearTimeout(fine); if (navigazione === stop) navigazione = null; }
+    navigazione = stop;
+    // Cavi: la barra delle modalità (nascosta) cambia sezione senza passare dalla Home
+    const diretto = () => { const b = [...document.querySelectorAll('[data-fz-riga] .seg:not([aria-label="Annulla e ripeti"]) button')].find(x => (x.innerText || '').split('\n').some(r => norm(r).replace(/\s*(beta|nuovo|new)$/, '') === cerca));
+      if (b) { fatto = true; stop(); b.click(); if (/[?&]apri=/.test(location.search)) history.replaceState(null, '', location.pathname); return true; } return false; };
+    const parti = () => { obs.observe(document.body, { childList: true, subtree: true }); if (primaHome) { if (!diretto()) home(); } else prova(); };
+    if (document.body) parti(); else document.addEventListener('DOMContentLoaded', parti);
+  }
+  // ?apri=Computi: apertura diretta dalla tessera della pagina iniziale
+  const daAprire = new URLSearchParams(location.search).get('apri');
+  if (daAprire) vaiSezione(daAprire, false);
+  // Dalla pagina iniziale: un'altra sezione della stessa app, nella stessa scheda
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.fz !== 'apri' || !e.data.apri) return;
+    vaiSezione(e.data.apri, true);
+  });
+
+  const CSS_TESTA = `
+html[data-fz-unico] [data-fz-via], html[data-fz-unico] .wtabs, html[data-fz-unico] #wtabs, html[data-fz-unico] [data-fz-riga] .seg:not([aria-label="Annulla e ripeti"]){display:none!important}
+@media (max-width:520px){html[data-fz-unico] #menu-u{display:none!important}}
+html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px 12px!important;min-height:56px!important;padding-top:8px!important;padding-bottom:8px!important;box-sizing:border-box}
+#fz-testa{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;font:inherit;color:inherit;position:relative}
+#fz-testa .fz-b{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;letter-spacing:0;text-transform:none;cursor:pointer;max-width:100%;min-width:0;text-decoration:none;box-sizing:border-box}
+#fz-testa .fz-b:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+#fz-testa .fz-b:focus-visible,#fz-menu button:focus-visible,#fz-menu a:focus-visible{outline:2px solid var(--fz-acc);outline-offset:2px}
+#fz-testa .fz-casa{width:40px;padding:0;justify-content:center;flex:none}
+#fz-testa .fz-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#fz-testa .fz-sez{font-weight:400;opacity:.7}
+#fz-testa .ti,#fz-menu .ti{width:18px;height:18px}
+#fz-testa .fz-v{width:14px;height:14px;opacity:.7;flex:none}
+#fz-testa .fz-ante{font-size:12px;color:#b26b00;white-space:nowrap}
+#fz-menu{position:fixed;z-index:2147483000;min-width:240px;max-width:calc(100vw - 24px);max-height:min(70vh,560px);overflow:auto;padding:6px;border-radius:12px;border:1px solid color-mix(in srgb,var(--fz-ink) 14%,transparent);background:var(--fz-bg);color:var(--fz-ink);box-shadow:0 16px 40px -12px rgba(0,0,0,.45);font:500 14.5px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-sizing:border-box}
+#fz-menu[hidden]{display:none}
+#fz-menu .fz-tit{padding:8px 10px 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
+#fz-menu button,#fz-menu a{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:none;box-sizing:border-box}
+#fz-menu button:hover,#fz-menu a:hover{background:color-mix(in srgb,var(--fz-ink) 8%,transparent)}
+#fz-menu [aria-current="true"]{background:color-mix(in srgb,var(--fz-acc) 16%,transparent);font-weight:600}
+#fz-menu [aria-current="true"] .ti{color:var(--fz-acc)}
+#fz-menu hr{border:0;border-top:1px solid color-mix(in srgb,var(--fz-ink) 12%,transparent);margin:6px 4px}
+@media (max-width:520px){#fz-testa .fz-sez{display:none}}`;
+
+  function coloreSolido(el) {   // primo sfondo non trasparente salendo dall'elemento
+    for (let e = el; e; e = e.parentElement) {
+      const c = getComputedStyle(e).backgroundColor, m = c.match(/rgba?\(([^)]+)\)/);
+      if (m) { const v = m[1].split(',').map(Number); if (v.length < 4 || v[3] > 0.6) return `rgb(${v[0]},${v[1]},${v[2]})`; }
+    }
+    return matchMedia('(prefers-color-scheme: dark)').matches ? '#1b1f24' : '#ffffff';
+  }
+  function aggiornaEtichetta() {
+    const s = document.querySelector('#fz-testa .fz-sez'); if (!s) return;
+    s.textContent = corrente ? '· ' + corrente : '';
+  }
+  function apriMenu(sì) {
+    const menu = document.getElementById('fz-menu'), b = document.querySelector('#fz-testa .fz-sel');
+    if (!menu || !b) return;
+    if (!sì) { menu.hidden = true; b.setAttribute('aria-expanded', 'false'); return; }
+    const sez = mieSezioni();
+    menu.innerHTML = `<div class="fz-tit">${escH(NOMI[APP] ? NOMI[APP][0] : APP)}</div>` +
+      sez.map(z => `<button type="button" role="menuitem" data-fz-apri="${escH(z.apri)}" aria-current="${norm(z.apri) === norm(corrente)}"><i class="ti ti-${escH(z.icona || 'point')}" aria-hidden="true"></i>${escH(z.nome)}</button>`).join('') +
+      `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
+      (inScheda ? `<button type="button" role="menuitem" data-fz-duplica><i class="ti ti-copy" aria-hidden="true"></i>Apri una copia in un'altra scheda</button>` : '');
+    const row = b.getBoundingClientRect(), ink = getComputedStyle(b).color;
+    menu.style.setProperty('--fz-ink', ink);
+    menu.style.setProperty('--fz-bg', coloreSolido(b));
+    menu.hidden = false; b.setAttribute('aria-expanded', 'true');
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(12, Math.min(row.left, innerWidth - w - 12)) + 'px';
+    menu.style.top = (row.bottom + 6 + h > innerHeight - 8 ? Math.max(8, row.top - h - 6) : row.bottom + 6) + 'px';
+    const prima = menu.querySelector('[aria-current="true"]') || menu.querySelector('button');
+    if (prima) prima.focus({ preventScroll: true });
+  }
+  function montaTesta() {
+    const h = tastoHome(); if (!h) return;
+    const via = h.parentElement, riga = via && via.parentElement; if (!riga) return;
+    if (!via.hasAttribute('data-fz-via')) via.setAttribute('data-fz-via', '');
+    if (!riga.hasAttribute('data-fz-riga')) riga.setAttribute('data-fz-riga', '');
+    let testa = document.getElementById('fz-testa');
+    if (testa && testa.parentElement === riga) return;
+    if (!testa) {
+      testa = document.createElement('div'); testa.id = 'fz-testa';
+      const [nome, ico] = NOMI[APP] || [APP, 'apps'];
+      testa.innerHTML = (inScheda ? '' : `<a class="fz-b fz-casa" href="${BASE}" aria-label="Tutte le app" title="Tutte le app"><i class="ti ti-home" aria-hidden="true"></i></a>`) +
+        `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t">${escH(nome)} <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
+        (configurato ? '' : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
+      testa.querySelector('.fz-sel').addEventListener('click', e => { e.stopPropagation(); apriMenu(document.getElementById('fz-menu').hidden); });
+    }
+    riga.insertBefore(testa, riga.firstChild);
+    aggiornaEtichetta();
+  }
+  document.documentElement.setAttribute('data-fz-unico', '');
   document.addEventListener('DOMContentLoaded', () => {
-    const bar = document.createElement('div');
-    bar.id = 'fz-barra-launcher';
-    bar.innerHTML = '<a href="' + BASE + '" aria-label="Torna a tutte le sezioni">&#8592; Tutte le sezioni</a>' +
-      (configurato ? '' : '<span>Anteprima: dati salvati solo su questo dispositivo</span>');
-    const css = document.createElement('style');
-    css.textContent = '#fz-barra-launcher{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 16px;font:500 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#1b1f24;color:#fff;position:relative;z-index:2147483000}' +
-      '#fz-barra-launcher a{color:#fff;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}' +
-      '#fz-barra-launcher span{color:#f0b54a;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
-    document.head.appendChild(css);
-    // Dentro le schede della pagina iniziale la barra non serve: c'è già la barra delle schede
-    if (window.top === window) document.body.insertBefore(bar, document.body.firstChild);
+    const css = document.createElement('style'); css.textContent = CSS_TESTA; document.head.appendChild(css);
+    const ic = document.createElement('link'); ic.rel = 'stylesheet'; ic.href = BASE + 'shared/icone.css'; document.head.appendChild(ic);
+    const menu = document.createElement('div'); menu.id = 'fz-menu'; menu.setAttribute('role', 'menu'); menu.hidden = true;
+    document.body.appendChild(menu);
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      apriMenu(false);
+      if (b.dataset.fzApri) vaiSezione(b.dataset.fzApri, true);
+      else if (b.hasAttribute('data-fz-home')) { corrente = ''; aggiornaEtichetta(); const h = tastoHome(); if (h) h.click(); }
+      else if (b.hasAttribute('data-fz-duplica')) window.top.postMessage({ fz: 'azione', azione: 'duplica', app: APP }, location.origin);
+    });
+    document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#fz-menu')) apriMenu(false); });
+    document.addEventListener('keydown', e => {
+      if (menu.hidden) return;
+      if (e.key === 'Escape') { apriMenu(false); document.querySelector('#fz-testa .fz-sel')?.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const v = [...menu.querySelectorAll('button')], i = v.indexOf(document.activeElement);
+        e.preventDefault(); v[(i + (e.key === 'ArrowDown' ? 1 : -1) + v.length) % v.length].focus();
+      }
+    });
+    addEventListener('resize', () => apriMenu(false));
+    addEventListener('scroll', () => apriMenu(false), true);
+    montaTesta(); setInterval(montaTesta, 400);
     // Palette Ottanio e Sabbia (come in Gestione documenti commesse) anche in questa app
     const pal = document.createElement('style');
     const P2 = { ottanio: ['#1d6c70', '#dcecec', '#6cc6c9', '#183536', '#7fd0d3', '#2a4a4b'], sabbia: ['#7a5a1e', '#f1e8d6', '#e0b866', '#382e1a', '#e8c47e', '#4a3d22'] };
@@ -117,40 +261,6 @@
     if (APP !== 'commesse') document.head.appendChild(pal);
   });
 
-  // ---------- Apertura diretta di una sezione (tessera del launcher) ----------
-  // ?apri=Computi: quando la Home dell'app è pronta, premo la sua tessera con quel nome.
-  const daAprire = new URLSearchParams(location.search).get('apri');
-  if (daAprire) {
-    const cerca = daAprire.trim().toLowerCase().replace(/[’']/g, "'");
-    const norm = t => String(t || '').trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ');
-    let fatto = false;
-    const prova = () => {
-      if (fatto) return;
-      const el = [...document.querySelectorAll('button, a, [role=button], [data-view], [data-go]')].find(e =>
-        !e.closest('#fz-barra-launcher') && e.offsetParent !== null &&
-        (e.innerText || '').split('\n').some(r => { const x = norm(r); return x === cerca || x.replace(/\s*(beta|nuovo|new)$/, '') === cerca; }));
-      if (el) { fatto = true; obs.disconnect(); setTimeout(() => el.click(), 50);
-        history.replaceState(null, '', location.pathname); }
-    };
-    const obs = new MutationObserver(prova);
-    document.addEventListener('DOMContentLoaded', () => { obs.observe(document.body, { childList: true, subtree: true }); prova(); });
-    // Se l'app riapre l'ultima schermata usata invece della Home, torno prima alla sua Home
-    // Se è una voce del menu utente (es. "Backup e ripristino"), apro il menu
-    let homeFatta = false, menuFatto = false;
-    const versoHome = setInterval(() => {
-      if (fatto) return clearInterval(versoHome);
-      const h = document.querySelector('[aria-label="Vai alla Home"]');
-      if (h && !homeFatta && h.offsetParent !== null) { homeFatta = true; h.click(); setTimeout(prova, 300); return; }
-      homeFatta = true;
-      if ((homeFatta || !h) && !menuFatto && ident) {
-        const m = [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && !b.closest('#fz-barra-launcher') &&
-          norm(b.innerText).split(' ')[0] === norm(ident.id));
-        if (m) { menuFatto = true; m.click(); setTimeout(prova, 300); }
-      }
-    }, 2500);
-    setTimeout(() => { obs.disconnect(); clearInterval(versoHome); }, 20000);
-  }
-
   // ---------- Comandi che ora stanno nella pagina iniziale ----------
   // Account, utenti, password, uscita e schede si gestiscono una volta sola per tutte le app.
   const SPOSTATI = [
@@ -162,7 +272,7 @@
   document.addEventListener('click', e => {
     if (!configurato) return;
     const el = e.target.closest && e.target.closest('button, a, [role=menuitem], [role=button]');
-    if (!el || el.closest('#fz-barra-launcher')) return;
+    if (!el || el.closest('#fz-testa, #fz-menu')) return;
     const t = String(el.innerText || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const r = SPOSTATI.find(([re]) => re.test(t));
     if (!r) return;
@@ -311,6 +421,88 @@
   const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 20);
   const pulisci = d => JSON.parse(JSON.stringify(d === undefined ? {} : d));   // come Firestore: via undefined e funzioni
 
+  // ---------- Avanzamento delle importazioni e dei ripristini ----------
+  // Quando un'app salva molti documenti di fila (backup, importazioni) mostro una barra di
+  // avanzamento e blocco lo schermo, così un tocco per sbaglio non interrompe il lavoro.
+  // Il totale lo stimo dal file .json appena letto dall'app (numero di voci contenute).
+  const imp = { attivo: false, fatti: 0, inCorso: 0, stima: 0, stimaAl: 0, recenti: [], chiudi: null, lock: null };
+  function stimaDaTesto(s) {
+    if (!s || s.length < 200 || !/^\s*[{[]/.test(s)) return;
+    let j; try { j = JSON.parse(s); } catch (e) { return; }
+    let n = 0;
+    const giro = (o, d) => { if (!o || typeof o !== 'object' || d > 3) return;
+      if (Array.isArray(o)) { if (o.length && typeof o[0] === 'object') n += o.length; return; }
+      Object.values(o).forEach(v => giro(v, d + 1)); };
+    giro(j, 0);
+    if (n > 0) { imp.stima = n; imp.stimaAl = Date.now(); }
+  }
+  const testoOrig = Blob.prototype.text;
+  Blob.prototype.text = async function () { const s = await testoOrig.call(this); try { stimaDaTesto(s); } catch (e) {} return s; };
+  const leggiOrig = FileReader.prototype.readAsText;
+  FileReader.prototype.readAsText = function () { this.addEventListener('load', () => { try { stimaDaTesto(this.result); } catch (e) {} }, { once: true }); return leggiOrig.apply(this, arguments); };
+  function avvisaImport(stato) {
+    const dati = { fz: 'importa', stato, fatti: imp.fatti, totale: imp.stima && Date.now() - imp.stimaAl < 30 * 60e3 ? Math.max(imp.stima, imp.fatti) : 0, app: APP };
+    if (inScheda) { try { window.top.postMessage(dati, location.origin); } catch (e) {} }
+    else disegnaImport(dati);
+  }
+  function scritturaInizio() {
+    imp.inCorso++; const ora = Date.now();
+    imp.recenti = imp.recenti.filter(x => ora - x < 4000); imp.recenti.push(ora);
+    clearTimeout(imp.chiudi);
+    const daFile = imp.stima && ora - imp.stimaAl < 10 * 60e3;   // un file .json letto da poco: è un'importazione
+    if (!imp.attivo && (daFile ? imp.recenti.length >= 5 : imp.recenti.length >= 25)) {
+      imp.attivo = true; imp.fatti = Math.max(imp.fatti, imp.recenti.length - imp.inCorso);
+      addEventListener('beforeunload', fermaUscita);
+      try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { imp.lock = l; }, () => {}); } catch (e) {}
+      avvisaImport('via');
+    }
+  }
+  let ultimoAvviso = 0;
+  function scritturaFine() {
+    imp.inCorso = Math.max(0, imp.inCorso - 1); imp.fatti++;
+    if (!imp.attivo) { if (!imp.inCorso) imp.chiudi = setTimeout(() => { imp.fatti = 0; }, 3000); return; }
+    if (Date.now() - ultimoAvviso > 250) { ultimoAvviso = Date.now(); avvisaImport('avanza'); }
+    if (!imp.inCorso) imp.chiudi = setTimeout(() => {
+      imp.attivo = false; removeEventListener('beforeunload', fermaUscita);
+      try { imp.lock && imp.lock.release(); } catch (e) {} imp.lock = null;
+      avvisaImport('fine'); imp.fatti = 0; imp.stima = 0;
+    }, 2500);
+  }
+  function fermaUscita(e) { e.preventDefault(); e.returnValue = ''; }
+  function disegnaImport(d) {   // pagina aperta da sola (fuori dalle schede): stesso riquadro della pagina iniziale
+    let el = document.getElementById('fz-import');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'fz-import';
+      el.innerHTML = '<div class="fz-ic" role="dialog" aria-modal="true" aria-live="polite"><b class="fz-it"></b><div class="fz-ib"><i></i></div><p class="fz-in"></p><p class="fz-ih"></p><button type="button" hidden>Ok</button></div>';
+      const css = document.createElement('style');
+      css.textContent = '#fz-import{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:16px;background:rgba(10,14,18,.55);touch-action:none;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#fz-import[hidden]{display:none}' +
+        '#fz-import .fz-ic{width:min(420px,100%);box-sizing:border-box;padding:20px;border-radius:16px;background:#fff;color:#1b1f24;box-shadow:0 20px 50px -15px rgba(0,0,0,.5);display:grid;gap:12px}' +
+        '@media (prefers-color-scheme:dark){#fz-import .fz-ic{background:#1f252b;color:#eef1f4}}' +
+        '#fz-import .fz-it{font-size:17px}#fz-import p{margin:0}#fz-import .fz-ih{font-size:13.5px;opacity:.75}' +
+        '#fz-import .fz-ib{height:10px;border-radius:99px;background:rgba(127,127,127,.25);overflow:hidden}#fz-import .fz-ib i{display:block;height:100%;width:0;border-radius:99px;background:#a5521d;transition:width .3s}' +
+        '#fz-import .fz-ib.ind i{width:35%!important;animation:fzind 1.2s ease-in-out infinite}@keyframes fzind{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}' +
+        '#fz-import button{justify-self:end;min-height:44px;min-width:96px;border:0;border-radius:10px;background:#a5521d;color:#fff;font:inherit;font-weight:600;cursor:pointer}';
+      document.head.appendChild(css); document.body.appendChild(el);
+      el.querySelector('button').onclick = () => { el.hidden = true; };
+      ['pointerdown', 'click', 'touchstart', 'wheel', 'keydown'].forEach(ev => el.addEventListener(ev, e => { if (!e.target.closest('button')) { e.stopPropagation(); if (ev !== 'wheel' && ev !== 'touchstart') e.preventDefault(); } }, true));
+    }
+    mostraImport(el, d);
+  }
+  window.FZ_MOSTRA_IMPORT = (el, d) => {
+    const fine = d.stato === 'fine', pc = d.totale ? Math.min(100, Math.round(d.fatti / d.totale * 100)) : 0;
+    el.hidden = false;
+    el.querySelector('.fz-it').textContent = fine ? 'Importazione completata' : 'Importazione in corso…';
+    el.querySelector('.fz-ib').classList.toggle('ind', !fine && !d.totale);
+    el.querySelector('.fz-ib i').style.width = (fine ? 100 : pc) + '%';
+    const n = d.fatti.toLocaleString('it-IT');
+    el.querySelector('.fz-in').textContent = fine ? `${n} documenti salvati nell'archivio centrale.`
+      : d.totale ? `${n} di circa ${d.totale.toLocaleString('it-IT')} documenti salvati (${pc}%)` : `${n} documenti salvati`;
+    el.querySelector('.fz-ih').textContent = fine ? 'Controlla i dati nell\'app, poi premi Ok.' : 'Non chiudere la pagina e non cambiare scheda finché non finisce: lo schermo è bloccato per evitare tocchi per sbaglio.';
+    el.querySelector('button').hidden = !fine;
+    if (fine) el.querySelector('button').focus();
+  };
+  const mostraImport = (el, d) => window.FZ_MOSTRA_IMPORT(el, d);
+
   class Coll {
     constructor(percorso) { this.path = percorso; this.id = percorso.split('/').pop(); }
     doc(id) { return new Doc(this.path + '/' + (id || nuovoId())); }
@@ -346,7 +538,9 @@
       if (opz && opz.merge) nuovi = { ...(raccolta(this.parent).get(this.id) || {}), ...nuovi };
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, nuovi);                     // subito a schermo, come prima
-      const { error } = await sb.from('documenti_app').upsert({ app: APP, percorso: this.parent, id: this.id, dati: nuovi });
+      scritturaInizio();
+      const { error } = await sb.from('documenti_app').upsert({ app: APP, percorso: this.parent, id: this.id, dati: nuovi }).then(r => r, e => ({ error: e }));
+      scritturaFine();
       if (error) { applica(this.parent, this.id, prima); throw mappaErrore(error); }
     }
     async update(campi) {
@@ -368,7 +562,9 @@
       if (virtuale(this.parent)) return;
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, undefined);
-      const { error } = await sb.from('documenti_app').delete().match({ app: APP, percorso: this.parent, id: this.id });
+      scritturaInizio();
+      const { error } = await sb.from('documenti_app').delete().match({ app: APP, percorso: this.parent, id: this.id }).then(r => r, e => ({ error: e }));
+      scritturaFine();
       if (error) { if (prima !== undefined) applica(this.parent, this.id, prima); throw mappaErrore(error); }
     }
     onSnapshot(cb, errCb) {

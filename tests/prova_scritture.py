@@ -19,7 +19,7 @@ CALCOLI = {'cavi': ['Cavo singolo', 'Riempimento tubi e canali', 'Pressacavi e p
 esito, errori = [], []
 def clic_testo(pg, t):
     return pg.evaluate("""t => { const n = s => String(s||'').trim().toLowerCase().replace(/\\s+/g,' ');
-      const el = [...document.querySelectorAll('button, a, [role=button]')].find(e => e.offsetParent && !e.closest('#fz-barra-launcher') && (e.innerText||'').split('\\n').some(r => n(r).replace(/^[+\\s]+/,'') === n(t)));
+      const el = [...document.querySelectorAll('button, a, [role=button]')].find(e => e.offsetParent && !e.closest('#fz-testa, #fz-menu') && (e.innerText||'').split('\\n').some(r => n(r).replace(/^[+\\s]+/,'') === n(t)));
       if (el) { el.click(); return true } return false }""", t)
 def testo(pg):
     return pg.evaluate("(() => { const b = document.getElementById('fz-barra-launcher'); const t = document.body.innerText; return b ? t.replace(b.innerText, '') : t })()")
