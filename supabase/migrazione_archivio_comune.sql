@@ -54,3 +54,18 @@ select 'archivio', 'lavori', regexp_replace(d.id, '^job_', ''), d.dati
 on conflict (app, percorso, id) do update set dati = public.documenti_app.dati || excluded.dati;
 
 select percorso, count(*) from public.documenti_app where app = 'archivio' group by 1 order by 1;
+
+-- Dati dell'impresa: un solo documento (La mia impresa di Commesse, Azienda di FV)
+insert into public.documenti_app (app, percorso, id, dati)
+select 'archivio', 'impresa', 'impresa',
+       d.dati || jsonb_build_object(
+         'ragSoc', coalesce(d.dati->>'rag', ''), 'sedeVia', coalesce(d.dati->>'via', ''), 'sedeCivico', coalesce(d.dati->>'civ', ''),
+         'sedeCap', coalesce(d.dati->>'cap', ''), 'sedeComune', coalesce(d.dati->>'comune', ''), 'sedeProv', coalesce(d.dati->>'prov', ''),
+         'email', coalesce(d.dati->>'mail', ''),
+         'lrNome', split_part(btrim(coalesce(d.dati->>'resp', '')), ' ', 1),
+         'lrCognome', btrim(substr(btrim(coalesce(d.dati->>'resp', '')), length(split_part(btrim(coalesce(d.dati->>'resp', '')), ' ', 1)) + 1)),
+         'rtNome', split_part(btrim(coalesce(d.dati->>'rt', '')), ' ', 1),
+         'rtCognome', btrim(substr(btrim(coalesce(d.dati->>'rt', '')), length(split_part(btrim(coalesce(d.dati->>'rt', '')), ' ', 1)) + 1)))
+  from public.documenti_app d
+ where d.app = 'commesse' and d.percorso = 'team' and d.id = 'impresa'
+on conflict (app, percorso, id) do nothing;

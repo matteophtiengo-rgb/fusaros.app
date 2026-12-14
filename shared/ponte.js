@@ -192,7 +192,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     const sez = mieSezioni();
     menu.innerHTML = `<div class="fz-tit">${escH(NOMI[APP] ? NOMI[APP][0] : APP)}</div>` +
       sez.map(z => `<button type="button" role="menuitem" data-fz-apri="${escH(z.apri)}" aria-current="${norm(z.apri) === norm(corrente)}"><i class="ti ti-${escH(z.icona || 'point')}" aria-hidden="true"></i>${escH(z.nome)}</button>`).join('') +
-      `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
+      `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-apri="Impostazioni" aria-current="${norm(corrente) === 'impostazioni'}"><i class="ti ti-settings" aria-hidden="true"></i>Impostazioni</button>` +
+      `<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
       (inScheda ? `<button type="button" role="menuitem" data-fz-duplica><i class="ti ti-copy" aria-hidden="true"></i>Apri una copia in un'altra scheda</button>` : '');
     const row = b.getBoundingClientRect(), ink = getComputedStyle(b).color;
     menu.style.setProperty('--fz-ink', ink);
@@ -204,7 +205,13 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     const prima = menu.querySelector('[aria-current="true"]') || menu.querySelector('button');
     if (prima) prima.focus({ preventScroll: true });
   }
+  // Nelle impostazioni alcune app avevano "Torna alla Home" / "Torna ai progetti": ora c'è il selettore in alto
+  const TORNA = /^(torna alla home|torna ai progetti)$/i;
+  function nascondiTorna() {
+    document.querySelectorAll('button:not([data-fz-torna])').forEach(b => { if (TORNA.test((b.innerText || b.textContent || '').trim())) { b.setAttribute('data-fz-torna', ''); b.style.display = 'none'; } });
+  }
   function montaTesta() {
+    nascondiTorna();
     const h = tastoHome(); if (!h) return;
     const via = h.parentElement, riga = via && via.parentElement; if (!riga) return;
     if (!via.hasAttribute('data-fz-via')) via.setAttribute('data-fz-via', '');
@@ -335,6 +342,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         data.forEach(r => raccolta(percorso).set(r.id, r.dati));
         if (data.length < 1000) break;
       }
+      const dd = docAlias(percorso);   // un documento di questa raccolta sta nell'archivio comune
+      if (dd) { await caricaComune(dd.perc); sovrapponi(percorso); }
     })());
     return caricate.get(percorso);
   }
@@ -346,10 +355,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + APP }, ev => {
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
           if (!r || !r.percorso || (r.app && r.app !== APP) || !caricate.has(r.percorso) || alias(r.percorso)) return;
+          if (docAlias(r.percorso) && docAlias(r.percorso).id === r.id) return;
           applica(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
         })
         .subscribe(stato => { if (stato === 'SUBSCRIBED') ok = true; });
-      if (ALIAS_APP) sb.channel('documenti-archivio-' + APP)
+      if (ALIAS_APP || ALIAS_DOC[APP]) sb.channel('documenti-archivio-' + APP)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + COMUNE }, ev => {
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
           if (!r || !r.percorso || (r.app && r.app !== COMUNE) || !comuniCaricati.has(r.percorso)) return;
@@ -357,7 +367,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         })
         .subscribe();
     } catch (e) {}
-    if (ALIAS_APP) setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
+    if (ALIAS_APP || ALIAS_DOC[APP]) setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
       if (document.hidden) return;
       for (const perc of comuniCaricati.keys()) {
         const { data } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc);
@@ -374,8 +384,8 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
         if (alias(percorso)) continue;
         const { data } = await sb.from('documenti_app').select('id,dati').eq('app', APP).eq('percorso', percorso);
         if (!data) continue;
-        const visti = new Set(data.map(r => r.id));
-        data.forEach(r => applica(percorso, r.id, r.dati));
+        const dd = docAlias(percorso), visti = new Set(data.map(r => r.id)); if (dd) visti.add(dd.id);
+        data.forEach(r => { if (!(dd && r.id === dd.id)) applica(percorso, r.id, r.dati); });
         [...raccolta(percorso).keys()].forEach(id => { if (!visti.has(id)) applica(percorso, id, undefined); });
       }
     }, 20000);
@@ -605,6 +615,40 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       },
     },
   };
+  // Dati dell'impresa: un solo documento per tutte le app (Commesse: 'La mia impresa', FV: 'Azienda')
+  const dueNomi = s => { const n = pulito(s), i = n.indexOf(' '); return i < 0 ? [n, ''] : [n.slice(0, i), n.slice(i + 1)]; };
+  const unNome = (a, b) => [pulito(a), pulito(b)].filter(Boolean).join(' ');
+  const IMPRESA_C = [['rag', 'ragSoc'], ['piva', 'piva'], ['via', 'sedeVia'], ['civ', 'sedeCivico'], ['cap', 'sedeCap'], ['comune', 'sedeComune'], ['prov', 'sedeProv'], ['tel', 'tel'], ['mail', 'email']];
+  const IMPRESA = {
+    daComm: (n, prev) => {
+      const r = unisci(prev, n);
+      IMPRESA_C.forEach(([c, f]) => { if (r[c] != null) r[f] = r[c]; });
+      if (pulito(r.resp) !== unNome(r.lrNome, r.lrCognome)) [r.lrNome, r.lrCognome] = dueNomi(r.resp);
+      if (pulito(r.rt) !== unNome(r.rtNome, r.rtCognome)) [r.rtNome, r.rtCognome] = dueNomi(r.rt);
+      return r;
+    },
+    daFv: (n, prev) => {
+      const r = unisci(prev, n);
+      IMPRESA_C.forEach(([c, f]) => { if (r[f] != null) r[c] = r[f]; });
+      if (!pulito(r.mail) && pulito(r.pec)) r.mail = r.pec;
+      const lr = unNome(r.lrNome, r.lrCognome), rt = unNome(r.rtNome, r.rtCognome);
+      if (lr) r.resp = lr; if (rt) r.rt = rt;
+      return r;
+    },
+    vistaComm: d => { const v = { ...d }; IMPRESA_C.forEach(([c, f]) => { if (v[c] == null && v[f] != null) v[c] = v[f]; }); if (!pulito(v.resp)) v.resp = unNome(v.lrNome, v.lrCognome); return v; },
+    vistaFv: d => { const v = { ...d }; IMPRESA_C.forEach(([c, f]) => { if (v[f] == null && v[c] != null) v[f] = v[c]; });
+      if (!pulito(v.lrNome) && !pulito(v.lrCognome) && pulito(v.resp)) [v.lrNome, v.lrCognome] = dueNomi(v.resp);
+      if (!pulito(v.rtNome) && !pulito(v.rtCognome) && pulito(v.rt)) [v.rtNome, v.rtCognome] = dueNomi(v.rt); return v; },
+  };
+  const ALIAS_DOC = {
+    commesse: { team: { id: 'impresa', perc: 'impresa', idc: 'impresa', vista: IMPRESA.vistaComm, salva: IMPRESA.daComm } },
+    fv: { config: { id: 'azienda', perc: 'impresa', idc: 'impresa', vista: IMPRESA.vistaFv, salva: IMPRESA.daFv } },
+  };
+  const docAlias = percorso => (ALIAS_DOC[APP] && ALIAS_DOC[APP][percorso]) || null;
+  function sovrapponi(percorso) {
+    const dd = docAlias(percorso), d = archivioC(dd.perc).get(dd.idc);
+    if (d !== undefined) applica(percorso, dd.id, dd.vista(d));
+  }
   const ALIAS_APP = ALIAS_DEF[APP] || null;
   const alias = percorso => (ALIAS_APP && ALIAS_APP[percorso]) || null;
   const comuni = new Map(), comuniCaricati = new Map();
@@ -643,6 +687,7 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
     else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
     Object.keys(ALIAS_APP || {}).forEach(p => { if (caricate.has(p) && alias(p).dip.includes(perc)) ricostruisci(p); });
+    Object.keys(ALIAS_DOC[APP] || {}).forEach(p => { if (caricate.has(p) && docAlias(p).perc === perc && archivioC(perc).has(docAlias(p).idc)) sovrapponi(p); });
   }
   async function scriviComune(ops) {
     for (const o of ops) {
@@ -695,6 +740,11 @@ html[data-fz-unico] [data-fz-riga]{display:flex!important;flex-wrap:wrap!importa
       if (def) {
         const idc = def.idComune ? def.idComune(this.id) : this.id;
         return scriviComune(def.salva(idc, nuovi, archivioC(def.perc).get(idc)));
+      }
+      const dd = docAlias(this.parent);
+      if (dd && this.id === dd.id) {
+        await caricaComune(dd.perc);
+        return scriviComune([{ perc: dd.perc, id: dd.idc, dati: dd.salva(nuovi, archivioC(dd.perc).get(dd.idc)) }]);
       }
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, nuovi);                     // subito a schermo, come prima

@@ -17,6 +17,8 @@ DOC = [
     R('clienti', 'f1', {'tipoSoggetto': 'Pubblica amministrazione', 'ragSoc': 'COMUNE DI PROVA', 'cf': '80000000000', 'piva': '00000000001', 'sedeVia': 'Piazza Grande', 'sedeCivico': '1', 'sedeCap': '30014', 'sedeComune': 'Prova', 'sedeProv': 'VE', 'nome': 'COMUNE DI PROVA', 'via': 'Piazza Grande', 'civ': '1', 'cap': '30014', 'comune': 'Prova', 'prov': 'VE', 'paTipo': 'Comune'}),
     R('clienti', 'f2', {'tipoSoggetto': 'Persona fisica', 'nomePers': 'ALBERTO', 'cognome': 'VERDI', 'nome': 'ALBERTO VERDI'}),
     R('indirizzi', 'f1_0', {'clienteId': 'f1', 'ord': 0, 'etichetta': 'SCUOLA', 'via': 'Via Marconi', 'civ': '65', 'cap': '30014', 'comune': 'Prova', 'prov': 'VE', 'pod': 'IT001E00000001'}),
+    R('impresa', 'impresa', {'rag': 'FUSARO IMPIANTI SRL', 'piva': '01415100294', 'via': 'Via Mons. Pozzato', 'civ': '8/G', 'cap': '45011', 'comune': 'Adria', 'prov': 'RO', 'resp': 'Davide Fusaro', 'rt': 'Davide Fusaro', 'mail': 'info@fusaroimpianti.it', 'tel': '0426 900975', 'logos': [{'id': 'x', 'd': 'data:image/png;base64,AA'}]}),
+    {'app': 'commesse', 'percorso': 'team', 'id': 'settings', 'dati': {'tema': 'auto'}},
     R('lavori', '790', {'job': '790', 'descr': 'SCUOLA', 'clienteId': 'f1', 'pratiche': 'Sì – gestiamo noi le pratiche'}),
 ]
 SEME = {'profili': [{'id': 'u1', 'email': 'matteo@fusaroimpianti.it', 'nome': 'Matteo Fusaro', 'ruolo': 'admin', 'disattivato': False, 'preferenze': {}}], 'documenti_app': DOC, 'file': {}}
@@ -45,6 +47,10 @@ with sync_playwright() as p:
     testo = pg.inner_text('body')
     ok(all(n in testo for n in ['ROSSI IMPIANTI SRL', 'COMUNE DI PROVA', 'VERDI']), 'elenco clienti di FV a schermo')
     pg.screenshot(path=str(OUT / 'fv-clienti.png'))
+    az = dict(leggi('fv', 'config')).get('azienda') or {}
+    ok(az.get('ragSoc') == 'FUSARO IMPIANTI SRL' and az.get('lrNome') == 'Davide' and az.get('lrCognome') == 'Fusaro' and az.get('sedeComune') == 'Adria', f"FV vede i dati dell'impresa di Commesse: {az.get('ragSoc')}")
+    pg.evaluate("(async()=>{const db=await window.claude.use('db');const r=db.collection('config').doc('azienda');const s=(await r.get()).data();s.tel='0426 111';s.pec='fusaro@pec.it';await r.set(s);await db.collection('config').doc('pdf').set({profile:'x'});})()")
+    pg.wait_for_timeout(600)
     lav = dict(leggi('fv', 'lavori'))
     ok('job_790' in lav, f'FV vede il lavoro come job_790: {list(lav)}')
     # FV aggiunge un indirizzo e cambia la sede
@@ -65,6 +71,10 @@ with sync_playwright() as p:
     cc = dict(leggi('commesse', 'team/archivio/clienti'))
     ok(set(cc) == {'c1', 'c2', 'f1', 'f2'}, f'Commesse vede 4 clienti: {sorted(cc)}')
     ok(cc['f2'].get('nome') == 'ALBERTO VERDI', 'cliente di FV in Commesse con nome unico')
+    team = dict(leggi('commesse', 'team'))
+    ok(team.get('impresa', {}).get('tel') == '0426 111' and team['impresa'].get('logos') and 'settings' in team, "Commesse vede il telefono cambiato in FV, logo e impostazioni restano")
+    mock = pg.evaluate("JSON.parse(localStorage.getItem('fusaro-mockdb')).documenti_app")
+    ok(any(d['app'] == 'fv' and d['percorso'] == 'config' and d['id'] == 'pdf' for d in mock) and not any(d['app'] == 'fv' and d['id'] == 'azienda' for d in mock), "le altre impostazioni di FV restano sue, l'azienda va nell'archivio comune")
     ci = dict(leggi('commesse', 'team/archivio/indirizzi'))
     ok(len(ci) == 2 and all(v.get('clienteId') == 'f1' for v in ci.values()), 'Commesse vede gli indirizzi inseriti da FV')
     cl = dict(leggi('commesse', 'team/archivio/lavori'))
