@@ -464,6 +464,20 @@ export const CATALOGO = [
   "pagina": "app/commesse/?apri=Listino materiale"
  },
  {
+  "codice": "anagrafiche",
+  "app": "archivio",
+  "gruppo": "Archivi",
+  "gruppo_ordine": 60,
+  "nome": "Importa anagrafiche",
+  "descrizione": "Dai moduli dati anagrafici compilati dai clienti (PDF)",
+  "icona": "file-import",
+  "ordine": 31,
+  "url_attuale": null,
+  "modulo": "interno:anagrafiche",
+  "ruolo_minimo": "editor",
+  "pagina": null
+ },
+ {
   "codice": "clienti_commesse",
   "app": "commesse",
   "gruppo": "Archivi",

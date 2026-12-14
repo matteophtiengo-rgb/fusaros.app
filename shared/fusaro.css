@@ -325,3 +325,9 @@ body.con-schede .fz-top{top:46px}
 @media (max-width:600px){.tab.attiva:not(.fissa){flex:0 0 auto;min-width:168px;max-width:62vw}.tab.attiva.fissa{flex:0 0 auto;min-width:140px;max-width:62vw}}
 
 @media (max-width:520px){.fz-logo{height:36px}}
+
+/* Importa anagrafiche */
+.an-scheda .an-tit{margin:12px 0 2px;font-weight:600;font-size:14px;color:var(--text-2)}
+.an-ind{grid-template-columns:minmax(0,2.4fr) minmax(70px,.6fr) minmax(80px,.7fr) minmax(0,1.6fr) minmax(56px,.5fr)}
+@media (max-width:700px){.an-ind{grid-template-columns:minmax(0,1fr) 96px;grid-template-areas:'via civ' 'com prov' 'cap .'}.an-ind .a-via{grid-area:via}.an-ind .a-civ{grid-area:civ}.an-ind .a-cap{grid-area:cap}.an-ind .a-com{grid-area:com}.an-ind .a-prov{grid-area:prov}}
+.an-scheda textarea{width:100%;box-sizing:border-box}

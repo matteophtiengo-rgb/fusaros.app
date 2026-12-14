@@ -5,6 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 SITO, OUT = Path(sys.argv[1]), Path(sys.argv[2])
+MODULI = Path(__file__).parent / 'moduli'   # moduli compilati con dati di prova
 OUT.mkdir(parents=True, exist_ok=True)
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(SITO))
 handler.log_message = lambda *a: None
@@ -35,12 +36,13 @@ SOGGETTI = [dict(id='s1',tipo='persona_fisica',denominazione='Mario Rossi',cf='R
 FINTO = """
 const DB = %s;
 const CAT = %s;
+window.__DB = DB;
 let sessione = JSON.parse(localStorage.getItem('fusaro-mock-sess') || 'null');
 function q(tab){ let rows = DB[tab] || []; const b = {
   select(){return b}, order(){return b}, limit(){return b}, range(){return b}, eq(k,v){rows = rows.filter(r=>r[k]===v); return b},
   match(){return Promise.resolve({error:null})}, delete(){return b}, neq(k,v){rows = rows.filter(r=>r[k]!==v); return b},
   insert(r){(DB[tab]=DB[tab]||[]).push({...r,id:'n'+Date.now(),creato:new Date().toISOString(),stato:'aperto',autore:sessione&&sessione.user.id}); return Promise.resolve({error:null})},
-  update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(){return Promise.resolve({error:null})},
+  update(){return {eq:()=>Promise.resolve({error:null})}}, upsert(r){ (Array.isArray(r)?r:[r]).forEach(x=>{ const L=(DB[tab]=DB[tab]||[]); const i=L.findIndex(y=>y.app===x.app&&y.percorso===x.percorso&&y.id===x.id); if(i>=0) L[i]=x; else L.push(x); }); return Promise.resolve({error:null})},
   maybeSingle(){return Promise.resolve({data:rows[0]||null,error:null})},
   then(ok){return Promise.resolve({data:rows,count:rows.length,error:null}).then(ok)} }; return b; }
 function ruolo(){ return DB.profili.find(x=>x.id===sessione?.user.id)?.ruolo; }
@@ -61,7 +63,7 @@ export function createClient(){ return {
     return {data:'modifica',error:null}; },
   channel(){ const c={on(){return c},subscribe(cb){return c}}; return c; },
   storage:{from:()=>({upload:async()=>({error:null}),remove:async()=>({error:null}),download:async()=>({data:null,error:{message:'x'}})})} }; }
-""" % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], ticket=[dict(id=7,autore='u2',oggetto='Non salva un impianto',testo='Premo Salva e non succede nulla.',app='fv',sezione='Impianti',dettagli=dict(pagina='app/fv/',schermo='390×844'),stato='aperto',creato='2026-12-14T08:00:00Z')], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
+""" % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], documenti_app=[dict(app='archivio',percorso='clienti',id='c1',dati=dict(nome='ROSSI MARIO',cf='RSSMRA80A01A059X',tel=''))], ticket=[dict(id=7,autore='u2',oggetto='Non salva un impianto',testo='Premo Salva e non succede nulla.',app='fv',sezione='Impianti',dettagli=dict(pagina='app/fv/',schermo='390×844'),stato='aperto',creato='2026-12-14T08:00:00Z')], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
 
 FORMATI = {'telefono': (390, 844), 'tablet': (820, 1180), 'pc': (1440, 900)}
 errori = []
@@ -89,7 +91,7 @@ with sync_playwright() as p:
             ctx, pg = pagina(fmt, tema, False)
             pg.goto(BASE); pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(600)
             n = pg.locator('.tile').count()
-            if n != 42: errori.append(f'{fmt}/{tema} anteprima: {n} tessere invece di 42')
+            if n != 43: errori.append(f'{fmt}/{tema} anteprima: {n} tessere invece di 43')
             pg.screenshot(path=str(OUT / f'anteprima-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} anteprima: scorrimento laterale')
             pg.fill('#cerca', 'quadr'); pg.wait_for_timeout(100)
@@ -124,7 +126,7 @@ with sync_playwright() as p:
             pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
-            if n != 48: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 48')
+            if n != 49: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 49')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
             pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
             pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
@@ -169,6 +171,27 @@ with sync_playwright() as p:
             if 'Utente creato' not in pg.inner_text('#nu-msg'): errori.append(f'{fmt}/{tema}: creazione utente non confermata ({pg.inner_text("#nu-msg")})')
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} nuovo utente: scorrimento laterale')
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} utenti: scorrimento laterale')
+            # importa anagrafiche dai moduli PDF compilati
+            pg.goto(BASE + '#/s/anagrafiche'); pg.wait_for_selector('#an-file', state='attached')
+            pg.set_input_files('#an-file', [str(MODULI / 'prova_privato.pdf'), str(MODULI / 'prova_societa.pdf')])
+            try: pg.wait_for_function("document.querySelectorAll('.an-scheda [data-salva]').length===2", timeout=30000)
+            except Exception: print('ANAGRAFICHE:', pg.inner_text('#v-sezione')[:800]); raise
+            v = pg.evaluate("[...document.querySelectorAll('.an-scheda')].map(s=>({nome:s.querySelector('[id$=-nome]').value, dest:s.querySelector('[id$=-dest]').value, civ:s.querySelector('[id$=-s-civ]').value, prov:s.querySelector('[id$=-s-prov]').value, note:s.querySelector('textarea').value}))")
+            soc = next(x for x in v if 'Edil' in x['nome']); pri = next(x for x in v if 'Rossi' in x['nome'])
+            if pri['dest'] != 'c1': errori.append(f'{fmt}/{tema}: cliente già presente (stesso codice fiscale) non riconosciuto')
+            if pri['civ'] != '12/A' or pri['prov'] != 'RO': errori.append(f'{fmt}/{tema}: civico o provincia letti male {pri}')
+            if 'ampliamento' not in pri['note'] or 'civile' not in pri['note']: errori.append(f'{fmt}/{tema}: caselle del modulo non lette {pri["note"]}')
+            if soc['dest'] != '' or 'SDI: M5UXCR1' not in soc['note']: errori.append(f'{fmt}/{tema}: modulo società letto male {soc}')
+            pg.screenshot(path=str(OUT / f'anagrafiche-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} anagrafiche: scorrimento laterale')
+            pg.click('#an-salva-tutti'); pg.wait_for_timeout(800)
+            db = pg.evaluate("window.__DB.documenti_app.map(r=>({p:r.percorso,id:r.id,d:r.dati}))")
+            cli = [r for r in db if r['p'] == 'clienti']; ind = [r for r in db if r['p'] == 'indirizzi']
+            c1 = next(r for r in cli if r['id'] == 'c1')['d']; ed = next((r['d'] for r in cli if 'Edil' in r['d'].get('nome', '')), None)
+            if c1.get('nome') != 'ROSSI MARIO' or c1.get('tel') != '333 1234567' or 'Dal modulo' not in c1.get('note', ''): errori.append(f'{fmt}/{tema}: aggiornamento del cliente esistente sbagliato {c1}')
+            if not ed or ed.get('piva') != '01234560299' or ed.get('pec') != 'edilprova@pec.it' or ed.get('tipoSoggetto') != 'Persona giuridica' or ed.get('sedeComune') != 'Rovigo': errori.append(f'{fmt}/{tema}: nuova società salvata male {ed}')
+            if len([r for r in ind if r['d'].get('etichetta') == 'Luogo di intervento']) < 2: errori.append(f'{fmt}/{tema}: luoghi di intervento non salvati come indirizzi')
+            pg.evaluate("window.__DB.documenti_app = window.__DB.documenti_app.filter(r=>r.id==='c1'); window.__DB.documenti_app[0].dati={nome:'ROSSI MARIO',cf:'RSSMRA80A01A059X',tel:''}")
             # ticket di assistenza: l'amministratore li vede, chiunque li invia
             pg.goto(BASE + '#/s/ticket'); pg.wait_for_selector('.ticket'); pg.wait_for_timeout(200)
             pg.locator('.ticket .perm-dett summary').first.click(); pg.wait_for_timeout(150)

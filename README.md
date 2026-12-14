@@ -82,6 +82,10 @@ L'amministratore crea gli account da **Utenti e permessi › Nuovo utente**: nom
 
 Nella barra delle schede, la scheda aperta ha il tasto puntina per fissarla in alto: le fissate stanno a sinistra (solo icona), non hanno la X e seguono l'utente su ogni dispositivo. La prima volta sono fissate Commesse e Impianti FV (se permesse). Se l'amministratore toglie l'accesso, la scheda resta fissata ma bloccata (lucchetto) con un avviso e il tasto per toglierla.
 
+## Importa anagrafiche
+
+Sezione *Archivi › Importa anagrafiche* (`shared/anagrafiche.js`): si caricano i **Moduli dati anagrafici** compilati (PDF con campi, privati e società; i moduli vuoti sono in `shared/moduli/`). I campi vengono letti nel browser, si controllano e si salvano nell'archivio comune: cliente (con tipo soggetto, CF, P.IVA, PEC, SDI) più gli indirizzi *Domicilio*, *Sede amministrativa*, *Luogo di intervento*. Se esiste già un cliente con stesso CF, P.IVA o nome, si propone di aggiornarlo riempiendo solo i campi vuoti. Tipologia di intervento, uso dell'edificio e note finiscono nelle note del cliente.
+
 ## Assistenza
 
 Il pulsante salvagente (in alto in ogni app, e nel menu della pagina iniziale) apre **Richiedi assistenza**: oggetto e descrizione, più app, sezione, pagina, browser e schermo aggiunti da soli. I ticket vanno nella tabella `ticket` (`supabase/ticket.sql`, già in `schema.sql`): chiunque sia attivo può inviarli, **solo gli amministratori li leggono** (sezione *Ticket di assistenza*, con stato, nota interna ed eliminazione; il numero dei ticket aperti compare nel menu).

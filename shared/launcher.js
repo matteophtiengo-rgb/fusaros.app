@@ -405,6 +405,7 @@ async function apriSezione(codice) {
     if (z.modulo === 'interno:utenti') return await sezioneUtenti(corpo);
     if (z.modulo === 'interno:backup') return sezioneBackup(corpo);
     if (z.modulo === 'interno:ticket') return await sezioneTicket(corpo);
+    if (z.modulo === 'interno:anagrafiche') { const m = await import('./anagrafiche.js'); return await m.sezioneAnagrafiche(corpo, { sb, prof, avviso, esc, puoScrivere: configurato && ['admin', 'editor'].includes(prof?.ruolo) }); }
     const mod = await precarica(z.modulo);
     corpo.innerHTML = '';
     await mod.monta(corpo, ctx);
