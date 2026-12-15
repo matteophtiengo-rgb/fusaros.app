@@ -4633,6 +4633,26 @@ function coSyncAnalisiVoci(c){ let n=0;
       <p class="hint" style="margin:6px 0 0">Voci con «Nostra voce dal listino»: il prezzo lo calcola l’analisi della voce, con i materiali allineati all’analisi interna (e quindi ai prezzi Metel dopo «Ricalcola da Metel») e la manodopera e i ricarichi di questo computo.</p></div>`;
     const i=html.lastIndexOf('</section>'); return i>=0?html.slice(0,i)+sez+html.slice(i):html+sez;
   }catch(e){ console.error(e); return html; } }; }
+
+/* 6) «Nostra voce corrispondente»: scrivendo nel codice (o nella descrizione) si cerca direttamente nel nostro listino
+      (prima le analisi interne, poi le altre opere compiute). Scelta una voce, si collega come con «Dal listino». */
+function coIrOpere(){ const L=S.data.listino.filter(x=>lsTipo(x)==='opera'&&lsAllowed(x)&&(String(x.cod||'').trim()||String(x.desc||'').trim()));
+  return L.sort((a,b)=>((lsReg(b)===LS_INT)-(lsReg(a)===LS_INT))||String(a.cod||'').localeCompare(String(b.cod||''),'it',{numeric:true})); }
+function coIrLista(campo){ const id='fz-dl-ir-'+campo; let dl=document.getElementById(id); if(!dl){ dl=document.createElement('datalist'); dl.id=id; document.body.appendChild(dl); }
+  const fmtC=(x)=>x.costo?' · '+x.costo+' €':'';
+  dl.innerHTML=coIrOpere().slice(0,3000).map(x=>campo==='cod'
+    ? `<option value="${h(x.cod||'')}" label="${h(String(x.desc||'').slice(0,90)+fmtC(x)+' · '+lsReg(x))}"></option>`
+    : `<option value="${h(String(x.desc||'').replace(/\s+/g,' ').trim().slice(0,160))}" label="${h((x.cod||'')+fmtC(x)+' · '+lsReg(x))}"></option>`).join('');
+  return id; }
+document.addEventListener('focusin',e=>{ const t=e.target; if(!t||!t.dataset||!t.dataset.ir||S.view!=='coedit') return; const campo=t.dataset.ir.split(':')[1]; if(campo!=='cod'&&campo!=='d') return;
+  t.setAttribute('list',coIrLista(campo)); t.setAttribute('autocomplete','off'); if(campo==='cod'&&!t.placeholder.includes('cerca')) t.placeholder='Codice (cerca nel listino)'; });
+document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.dataset||!t.dataset.ir||S.view!=='coedit'||isViewer()) return; const [vid,campo]=t.dataset.ir.split(':'); const val=Core.clean(String(t.value||'').replace(/\s+/g,' ').trim()); if(!val) return;
+  const L=coIrOpere(); const x=campo==='cod'?L.find(y=>Core.clean(String(y.cod||'').trim())===val):L.find(y=>Core.clean(String(y.desc||'').replace(/\s+/g,' ').trim().slice(0,160))===val); if(!x) return;
+  setTimeout(()=>{ coStruct(()=>{ const f=coFind(vid); if(!f) return; f.v.ir={cod:x.cod||'',d:String(x.desc||'').replace(/\s+/g,' ').trim().slice(0,160)};
+    if(x.comp&&x.comp.length&&!Computi.anOn(f.v)){ const mm=x.ore?Math.round(x.ore*60*100)/100:0;
+      f.v.an={on:true,mode:'comp',mo:[],mat:[],nol:[],comp:[...x.comp.map(r=>({id:Computi.nid(),cod:r.cod||'',d:r.d||'',um:r.um||'',q:r.q||'1',c:r.c||'',min:'',lk:x.id})),...(mm?[{id:Computi.nid(),cod:'',d:'Manodopera di posa',um:'',q:'1',c:'',min:String(mm).replace('.',',')}]:[])]}; } });
+  try{ coAnModal(); }catch(_){}
+  toast('Collegata la nostra voce «'+(x.cod||x.desc)+'» ('+lsReg(x)+')'+(x.comp&&x.comp.length?': analisi con '+x.comp.length+' materiali':''),4000); },0); });   // dopo l'evento: il campo sta perdendo il fuoco
 /* prezzo manuale di un articolo: avviso se il salto è forte; se è un articolo Metel, aggiorna le analisi interne che lo usano */
 const lsJump=(x)=>{ const st=x.storico||[]; if(st.length<2) return null; const a=Computi.pn(st[st.length-2].c), b=Computi.pn(st[st.length-1].c); if(!(a>0)||b==null) return null; const pc=(b-a)/a*100; return Math.abs(pc)>=LS_JUMP?pc:null; };
 const lsFmt=(n)=>String(Math.round(n*100)/100).replace('.',',');
