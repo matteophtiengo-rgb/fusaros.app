@@ -4653,6 +4653,93 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.dataset||!t.
       f.v.an={on:true,mode:'comp',mo:[],mat:[],nol:[],comp:[...x.comp.map(r=>({id:Computi.nid(),cod:r.cod||'',d:r.d||'',um:r.um||'',q:r.q||'1',c:r.c||'',min:'',lk:x.id})),...(mm?[{id:Computi.nid(),cod:'',d:'Manodopera di posa',um:'',q:'1',c:'',min:String(mm).replace('.',',')}]:[])]}; } });
   try{ coAnModal(); }catch(_){}
   toast('Collegata la nostra voce «'+(x.cod||x.desc)+'» ('+lsReg(x)+')'+(x.comp&&x.comp.length?': analisi con '+x.comp.length+' materiali':''),4000); },0); });   // dopo l'evento: il campo sta perdendo il fuoco
+/* Materiali Metel da Excel nel computo.
+   Tracciato: una riga per articolo con Sigla (marca Metel), Codice articolo, Quantità, U.M., Descrizione;
+   facoltativi Capitolo, Quadro, Note. Ogni foglio con queste colonne è un elenco (es. un quadro).
+   - Dal computo («Materiali Metel da Excel…»): crea voci con l'analisi a componenti (una per foglio,
+     una per capitolo del foglio o una per articolo).
+   - Dall'analisi di una voce («Importa Excel Metel»): aggiunge gli articoli ai componenti della voce.
+   Prezzo = netto Metel: prima il listino Metel dell'app, poi il catalogo Metel (codice con la sigla indicata,
+   poi lo stesso codice articolo in qualsiasi marca: la sigla nel file può differire, es. SCH invece di SNR). */
+const MX_NORM=s=>String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+const MX_NUM=v=>{ if(typeof v==='number') return v; const n=Computi.pn(String(v||'').trim()); return n==null?null:n; };
+function mxColonne(r){ const k={}; r.forEach((c,i)=>{ const s=String(c||'').trim().toLowerCase(); if(!s) return;
+  if(k.cod==null&&/codice|articolo|^cod\.?$/.test(s)&&!/sigla/.test(s)) k.cod=i;
+  else if(k.sig==null&&/sigla|marca|produttore|metel/.test(s)) k.sig=i;
+  else if(k.q==null&&/^q|quantit|qt[aà]/.test(s)&&!/quadro/.test(s)) k.q=i;
+  else if(k.um==null&&/^u\.?\s?m\.?$|unit/.test(s)) k.um=i;
+  else if(k.d==null&&/descriz|denominaz/.test(s)) k.d=i;
+  else if(k.cap==null&&/capitolo|gruppo|sezione/.test(s)) k.cap=i;
+  else if(k.qd==null&&/quadro/.test(s)) k.qd=i;
+  else if(k.nt==null&&/note/.test(s)) k.nt=i; });
+  return k.cod!=null&&k.q!=null?k:null; }
+async function mxLeggi(file){ const X=await loadXlsxLib(); const wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:'array'}); const fogli=[];
+  for(const nome of wb.SheetNames){ const rows=X.utils.sheet_to_json(wb.Sheets[nome],{header:1,defval:'',raw:true}); let hi=-1,k=null;
+    for(let i=0;i<Math.min(rows.length,15)&&!k;i++){ k=mxColonne(rows[i]); if(k) hi=i; } if(!k) continue;
+    const art=[]; for(const r of rows.slice(hi+1)){ const cod=String(r[k.cod]||'').trim(), q=MX_NUM(r[k.q]); if(!cod||!(q>0)) continue;
+      const g=x=>x==null?'':String(r[x]==null?'':r[x]).replace(/\s+/g,' ').trim();
+      art.push({sig:g(k.sig).toUpperCase(),cod,q,um:(g(k.um)||'pz').toLowerCase(),d:g(k.d),cap:g(k.cap),qd:g(k.qd),nt:g(k.nt)}); }
+    if(art.length) fogli.push({nome,titolo:nome.replace(/_/g,' ').replace(/\s+/g,' ').trim(),art,cap:k.cap!=null}); }
+  return fogli; }
+/* prezzi netti: Map(chiave sig|cod -> {cod,c,sig,dubbio}) */
+async function mxPrezzi(art,prog){ const out=new Map(), key=a=>a.sig+'|'+MX_NORM(a.cod), resta=()=>art.filter(a=>!out.has(key(a)));
+  const met=S.data.listino.filter(y=>lsReg(y)===LS_MET&&Computi.pn(y.costo)>0);
+  for(const a of art){ const n=MX_NORM(a.cod); if(!n) continue; const c=met.filter(y=>{ const z=MX_NORM(y.cod); return z===MX_NORM(a.sig)+n||(z.length===n.length+3&&z.endsWith(n)); });
+    const y=c.find(y=>MX_NORM(y.cod)===MX_NORM(a.sig)+n)||c[0]; if(y) out.set(key(a),{cod:y.cod,c:Computi.pn(y.costo),fonte:'listino Metel',dubbio:c.length>1&&MX_NORM(y.cod)!==MX_NORM(a.sig)+n}); }
+  if(!window.fzMetel) return out;
+  try{ const vuoti=[...new Set(resta().map(a=>a.sig+String(a.cod).trim().toUpperCase()))]; if(vuoti.length){ prog&&prog('Cerco i codici nel catalogo Metel…');
+      (await window.fzMetel.perCodici(vuoti)).forEach(l=>{ const r=catRec(l); resta().forEach(a=>{ if(MX_NORM(a.sig+a.cod)===MX_NORM(r.cod)&&Computi.pn(r.costo)>0) out.set(key(a),{cod:r.cod,c:Computi.pn(r.costo),fonte:'catalogo Metel'}); }); }); } }catch(e){}
+  const altri=[...new Map(resta().map(a=>[MX_NORM(a.cod),a])).values()]; let i=0;
+  const lavora=async()=>{ while(i<altri.length){ const a=altri[i++]; prog&&prog('Cerco nel catalogo Metel '+i+' di '+altri.length+'…'); const n=MX_NORM(a.cod); if(n.length<4) continue;
+      let rows=[]; try{ rows=(await window.fzMetel.cerca(String(a.cod).trim().toLowerCase(),null,60)).rows; if(!rows.length&&/[^A-Za-z0-9]/.test(a.cod)===false&&n.length>7) rows=(await window.fzMetel.cerca(n.slice(0,7).toLowerCase(),null,300)).rows; }catch(e){}
+      const ok=rows.map(catRec).filter(r=>{ const z=MX_NORM(r.cod); return Computi.pn(r.costo)>0&&z.endsWith(n)&&z.length-n.length<=3; });
+      art.filter(b=>MX_NORM(b.cod)===n&&!out.has(key(b))).forEach(b=>{ const r=ok.find(r=>MX_NORM(r.cod)===MX_NORM(b.sig)+n)||ok[0]; if(r) out.set(key(b),{cod:r.cod,c:Computi.pn(r.costo),fonte:'catalogo Metel',sig:r.sig,dubbio:ok.length>1&&!ok.some(r=>MX_NORM(r.cod)===MX_NORM(b.sig)+n)}); }); } };
+  await Promise.all([lavora(),lavora(),lavora(),lavora()]); return out; }
+const mxEur=n=>n==null?'—':n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+function mxComp(a,p,qq){ return {id:Computi.nid(),cod:p?p.cod:(a.sig+a.cod),d:a.d||a.cod,um:a.um||'pz',q:String(qq==null?a.q:qq).replace('.',','),c:p?String(p.c).replace('.',','):'',min:''}; }
+async function mxApri(file,vid){ const layer=document.getElementById('layer'); if(!layer) return; const c=CO(); if(!c) return;
+  let fogli; try{ fogli=await mxLeggi(file); }catch(e){ toast('Non riesco a leggere il file (serve un .xlsx con le colonne Sigla, Codice e Quantità)',5000); return; }
+  if(!fogli.length){ toast('Non trovo fogli con le colonne Codice e Quantità',5000); return; }
+  const chiudi=()=>{ layer.innerHTML=''; if(vid) coAnModal(); };
+  const conCap=fogli.some(f=>f.cap); const def=new Set(fogli.filter(f=>!conCap||f.cap).map(f=>f.nome));
+  const base=file.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim();
+  const modi=vid?'':`<fieldset class="mxmodi"><legend>Come creare le voci</legend>
+    <label><input type="radio" name="mxm" value="foglio" checked> Una voce per foglio (es. un quadro), con tutti gli articoli nell’analisi</label>
+    ${conCap?'<label><input type="radio" name="mxm" value="cap"> Un capitolo per foglio e una voce per ogni suo capitolo</label>':''}
+    <label><input type="radio" name="mxm" value="art"> Un capitolo per foglio e una voce per ogni articolo</label></fieldset>`;
+  layer.innerHTML=`<div class="scrim" role="dialog" aria-modal="true" aria-label="Materiali Metel da Excel"><div class="modal mxmodal"><header><h2 style="margin:0">Materiali Metel da Excel</h2><button class="btn ghost" data-mx="no">Annulla</button></header>
+    <div class="mxcorpo"><p class="muted" style="margin:0 0 10px">${h(file.name)} · ${vid?'gli articoli si aggiungono ai componenti dell’analisi di questa voce':'le voci si aggiungono in fondo al computo'}. Prezzo: netto Metel.</p>
+    <fieldset class="mxfogli"><legend>Fogli da importare</legend>${fogli.map(f=>`<label><input type="checkbox" data-mxf="${h(f.nome)}" ${def.has(f.nome)?'checked':''}> ${h(f.titolo)} <span class="muted">· ${f.art.length} articoli</span></label>`).join('')}
+    ${fogli.length>1&&conCap?'<p class="hint" style="margin:6px 0 0">I fogli senza capitoli (es. «Unico») di solito ripetono gli altri: non sono selezionati per non contare due volte.</p>':''}</fieldset>${modi}
+    <div id="mxesito"></div></div>
+    <div class="actionbar"><span class="grow" id="mxstato"></span><button class="btn primary" data-mx="cerca">Cerca i prezzi</button></div></div></div>`;
+  let prezzi=null, scelti=[];
+  const sel=()=>fogli.filter(f=>layer.querySelector(`[data-mxf="${CSS.escape(f.nome)}"]`)?.checked);
+  layer.onclick=async e=>{ const b=e.target.closest('[data-mx]'); if(!b){ if(e.target.classList.contains('scrim')) chiudi(); return; } const a=b.dataset.mx;
+    if(a==='no'){ chiudi(); return; }
+    if(a==='cerca'){ scelti=sel(); if(!scelti.length){ toast('Scegli almeno un foglio'); return; } b.disabled=true; const st=document.getElementById('mxstato');
+      prezzi=await mxPrezzi(scelti.flatMap(f=>f.art),t=>{ st.textContent=t; }); st.textContent='';
+      const tutti=scelti.flatMap(f=>f.art), key=x=>x.sig+'|'+MX_NORM(x.cod); const no=tutti.filter(x=>!prezzi.has(key(x))), dub=tutti.filter(x=>prezzi.get(key(x))?.dubbio);
+      const tot=tutti.reduce((s,x)=>{ const p=prezzi.get(key(x)); return s+(p?p.c*x.q:0); },0);
+      document.getElementById('mxesito').innerHTML=`<div class="mxriep"><b>${tutti.length-no.length} articoli su ${tutti.length}</b> con prezzo · materiali ${mxEur(Math.round(tot*100)/100)} (netto, prima dei ricarichi)</div>
+        ${no.length?`<details open class="mxno"><summary>${no.length} senza prezzo: entrano con il prezzo vuoto, da completare</summary><ul>${[...new Map(no.map(x=>[key(x),x])).values()].map(x=>`<li><b>${h(x.sig)} ${h(x.cod)}</b> <span class="muted">${h(x.d)}</span></li>`).join('')}</ul></details>`:''}
+        ${dub.length?`<details class="mxno"><summary>${dub.length} trovati con un’altra sigla: controlla</summary><ul>${dub.map(x=>{ const p=prezzi.get(key(x)); return `<li><b>${h(x.sig)} ${h(x.cod)}</b> → ${h(p.cod)} · ${mxEur(p.c)}</li>`; }).join('')}</ul></details>`:''}`;
+      b.textContent='Importa'; b.dataset.mx='ok'; b.disabled=false; return; }
+    if(a==='ok'){ const key=x=>x.sig+'|'+MX_NORM(x.cod), P=x=>prezzi.get(key(x)); let n=0;
+      if(vid){ coStruct(()=>{ const f=coFind(vid); if(!f) return; const v=f.v; if(!v.an||v.an.mode!=='comp'){ v.an={on:true,mode:'comp',mo:[],mat:[],nol:[],comp:[...((v.an&&v.an.comp)||[])]}; v.fix=0; delete v.pz; } v.an.on=true;
+          scelti.forEach(fg=>fg.art.forEach(x=>{ v.an.comp.push(mxComp(x,P(x))); n++; })); });
+        layer.innerHTML=''; coAnModal(); toast(n+' articoli aggiunti all’analisi',4000); return; }
+      const modo=(layer.querySelector('[name="mxm"]:checked')||{}).value||'foglio';
+      const voceAn=(desc,arts,q,um,cod)=>({...Computi.blankVoce(),cod:cod||'',desc,um:um||'cad',q:String(q==null?1:q).replace('.',','),an:{on:true,mode:'comp',mo:[],mat:[],nol:[],comp:arts}});
+      coStruct(()=>{ if(modo==='foglio'){ c.capitoli.push({id:Computi.nid(),titolo:base||'Materiali',voci:scelti.map(fg=>{ n+=fg.art.length; return voceAn(fg.titolo,fg.art.map(x=>mxComp(x,P(x)))); })}); }
+        else scelti.forEach(fg=>{ let voci;
+          if(modo==='cap'){ const g=new Map(); fg.art.forEach(x=>{ const k=x.cap||'Altri materiali'; (g.get(k)||g.set(k,[]).get(k)).push(x); }); voci=[...g].map(([k,xs])=>{ n+=xs.length; return voceAn(k.replace(/^\d+\s*[.)-]\s*/,''),xs.map(x=>mxComp(x,P(x)))); }); }
+          else voci=fg.art.map(x=>{ n++; const p=P(x); return voceAn(x.d||x.cod,[mxComp(x,p,1)],x.q,x.um,p?p.cod:x.sig+x.cod); });
+          c.capitoli.push({id:Computi.nid(),titolo:fg.titolo,voci}); }); });
+      layer.innerHTML=''; toast(n+' articoli importati nel computo: controlla i tempi di posa nelle analisi',5000); return; } };
+}
+document.addEventListener('change',e=>{ const t=e.target; if(!t||!(t.id==='cometx'||(t.dataset&&t.dataset.cometv))) return; const f=t.files&&t.files[0], vid=t.dataset.cometv||null; t.value=''; if(f&&S.view==='coedit'&&!isViewer()) mxApri(f,vid); });
+(()=>{ const st=document.createElement('style'); st.textContent=`.mxmodal{max-width:760px;width:100%;display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}.mxmodal>header{display:flex;justify-content:space-between;align-items:center;gap:12px}.mxcorpo{overflow:auto;padding:4px 20px 0;min-height:0}.mxmodal>header{padding-left:20px;padding-right:20px}.mxmodal fieldset{border:1px solid var(--line,rgba(127,127,127,.35));border-radius:12px;padding:10px 14px;margin:0 0 12px}.mxmodal legend{font-weight:600;padding:0 6px}.mxmodal fieldset label{display:flex;gap:8px;align-items:flex-start;padding:6px 0;line-height:1.35;overflow-wrap:anywhere}.mxmodal fieldset input{margin-top:3px;flex:none;width:18px;height:18px}.mxriep{padding:10px 14px;border-radius:12px;background:rgba(127,127,127,.12);margin-bottom:10px}.mxno{margin-bottom:10px}.mxno summary{cursor:pointer;font-weight:600;padding:4px 0}.mxno ul{margin:6px 0 0;padding-left:20px;max-height:240px;overflow:auto}.mxno li{padding:2px 0;overflow-wrap:anywhere}.mxmodal .actionbar{position:static;margin-top:8px}.anmodal>header .mxan{margin-left:auto;white-space:nowrap}@media (max-width:560px){.anmodal>header{flex-wrap:wrap;row-gap:8px}.anmodal>header>div:first-child{flex:1 1 0}.anmodal>header::after{content:"";flex-basis:100%;order:2}.anmodal>header .mxan{order:3;margin-left:0}}`; document.head.appendChild(st); })();
 /* prezzo manuale di un articolo: avviso se il salto è forte; se è un articolo Metel, aggiorna le analisi interne che lo usano */
 const lsJump=(x)=>{ const st=x.storico||[]; if(st.length<2) return null; const a=Computi.pn(st[st.length-2].c), b=Computi.pn(st[st.length-1].c); if(!(a>0)||b==null) return null; const pc=(b-a)/a*100; return Math.abs(pc)>=LS_JUMP?pc:null; };
 const lsFmt=(n)=>String(Math.round(n*100)/100).replace('.',',');
@@ -4839,7 +4926,7 @@ ${TB('cr',`  <section class="card sec"><header><h2>Costi e ricarichi (analisi pe
    <p class="hint" id="coanr" style="margin:10px 0 0"></p><p class="hint" id="cofix" style="margin:6px 0 0"></p></section>`)}
 ${TB('cmp',`  ${ro?'':`<div class="coricnote"></div><label class="chk" style="margin:0"><input type="checkbox" data-coreg ${c.costi.reg?'checked':''}><span><b>Usa i preziari regionali</b> in questo computo. Se non è spuntato, nelle ricerche e nei suggerimenti escono solo i nostri prezzi.</span></label><details class="cohow" ${S.coHowOpen?'open':''}><summary data-cohow>${svgI('Info',16)} Come si compila <span class="muted" style="font-weight:400">(clic per aprire o chiudere)</span></summary><ol><li><b>Capitolo</b>: scrivi numero e titolo nella riga in alto di ogni riquadro (es. una stanza o una categoria).</li><li><b>Voce</b>: nelle righe sotto compili <b>descrizione</b>, <b>U.M.</b>, <b>quantità</b> e <b>prezzo</b>. Per quantità calcolate usa “Misure”, per prezzi da analisi usa “Analisi”.</li><li><b>Prezzi uguali per più voci</b>: scheda <b>Preziario</b> (in alto), poi collega le voci con l’icona catena.</li><li><b>Totali</b>: in fondo, nel Riepilogo, inserisci ribasso, oneri e IVA; tutto il resto si calcola da solo.</li></ol><p style="margin:6px 0 0"><span class="cokey"><i class="in"></i>da compilare</span><span class="cokey"><i class="calc"></i>calcolato da solo</span><span class="cokey"><i class="lk"></i>prezzo dal preziario (bloccato)</span></p></details>`}
   ${caps}
-  ${ro?'':`<div class="row"><button class="btn" data-coa="addcap">+ Capitolo</button><label class="btn dropbtn" title="Aggiunge capitoli e voci presi da un computo di terzi. Puoi anche trascinare il file sul pulsante">${svgI('FileDown',14)} Aggiungi da computo di terzi… <input type="file" id="cofile3b" accept=".xls,.xlsx,.xlsm,.csv,.pdf" hidden></label><button class="btn ghost" data-coa="opall">Apri/chiudi tutti</button><button class="btn ghost" data-coa="igall" title="Copia prezzo o analisi, U.M. e nostra voce sulle voci con descrizione identica ancora da compilare">Completa voci uguali</button></div>`}
+  ${ro?'':`<div class="row"><button class="btn" data-coa="addcap">+ Capitolo</button><label class="btn dropbtn" title="Aggiunge capitoli e voci presi da un computo di terzi. Puoi anche trascinare il file sul pulsante">${svgI('FileDown',14)} Aggiungi da computo di terzi… <input type="file" id="cofile3b" accept=".xls,.xlsx,.xlsm,.csv,.pdf" hidden></label><label class="btn" title="Distinta materiali in Excel con sigla, codice Metel e quantità (es. un quadro): crea le voci con l’analisi e i prezzi netti Metel">${svgI('FileDown',14)} Materiali Metel da Excel… <input type="file" id="cometx" accept=".xlsx,.xlsm,.xls,.csv" hidden></label><button class="btn ghost" data-coa="opall">Apri/chiudi tutti</button><button class="btn ghost" data-coa="igall" title="Copia prezzo o analisi, U.M. e nostra voce sulle voci con descrizione identica ancora da compilare">Completa voci uguali</button></div>`}
   <section class="card sec"><header class="row" style="justify-content:space-between"><h2>Riepilogo</h2><span id="cotot" style="font-weight:700"></span></header>
    <div class="grid">${R('rib','Ribasso d’asta (%)','es. 12,5')}${R('sic','Oneri della sicurezza (€, non ribassabili)','es. 1500')}${R('iva','IVA (%)','22')}</div>
    <table class="cosum" style="width:100%;margin-top:8px"><tbody>${c.capitoli.map(k=>`<tr><td>${h((k.cod?k.cod+' - ':'')+k.titolo)}</td><td data-ct="${k.id}"></td></tr>`).join('')}
@@ -6896,7 +6983,7 @@ function lockSettings(m){ const f=m.querySelector('#setform'); if(!f) return;
 function coAnModal(){ const layer=document.getElementById('layer'); if(!layer) return; const c=(S.view==='coedit')?CO():null; const id=c&&c.anModal;
   if(!id){ if(layer.dataset.an){ layer.innerHTML=''; delete layer.dataset.an; } return; }
   const f=coFind(id); if(!f){ c.anModal=null; if(layer.dataset.an){ layer.innerHTML=''; delete layer.dataset.an; } return; } const ro=isViewer(); const old=layer.querySelector('.anmodal'); const sc=old?old.scrollTop:0;
-  layer.dataset.an='1'; layer.onclick=null; layer.innerHTML=`<div class="scrim" role="dialog" aria-modal="true" aria-label="Analisi del prezzo"><div class="modal anmodal"><header><div style="min-width:0"><h2 style="margin:0">Analisi del prezzo</h2><div class="muted" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h((f.v.cod?f.v.cod+' · ':'')+String(f.v.desc||'').replace(/\s+/g,' ').slice(0,160))} · per 1 ${h(f.v.um||'unità')}</div></div><button class="btn primary" data-coa="anclose">Fatto</button></header><div class="anbody">${coAnHtml(f.v,ro)}</div></div></div>`;
+  layer.dataset.an='1'; layer.onclick=null; layer.innerHTML=`<div class="scrim" role="dialog" aria-modal="true" aria-label="Analisi del prezzo"><div class="modal anmodal"><header><div style="min-width:0"><h2 style="margin:0">Analisi del prezzo</h2><div class="muted" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h((f.v.cod?f.v.cod+' · ':'')+String(f.v.desc||'').replace(/\s+/g,' ').slice(0,160))} · per 1 ${h(f.v.um||'unità')}</div></div>${ro?'':`<label class="btn sm mxan" title="Aggiunge ai componenti gli articoli di una distinta Excel (sigla, codice Metel, quantità) con i prezzi netti Metel">${svgI('FileDown',14)} Importa Excel Metel<input type="file" data-cometv="${h(f.v.id)}" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>`}<button class="btn primary" data-coa="anclose">Fatto</button></header><div class="anbody">${coAnHtml(f.v,ro)}</div></div></div>`;
   const nm=layer.querySelector('.anmodal'); if(nm) nm.scrollTop=sc; coRefresh(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&S.view==='coedit'&&CO()&&CO().anModal&&!document.querySelector('#layer .anmodal ~ *')){ const c=CO(); if(document.querySelector('#layer .anmodal')){ if(c.anOpen) c.anOpen[c.anModal]=false; c.anModal=null; coAnModal(); rerenderEditor(); } } });
 function rerenderEditor(){ const y=window.scrollY; render(); window.scrollTo(0,y); coAnModal(); }

@@ -129,3 +129,13 @@ python3 tests/prova_pagina.py . /tmp/screenshot
 1. Si esporta il database da Supabase (backup) e lo si importa sul server della ditta, che può essere Supabase installato in proprio o un PostgreSQL.
 2. Si aggiorna `shared/config.js` con il nuovo indirizzo.
 3. Il dominio della ditta, per esempio `app.fusaroimpianti.it`, si può collegare a questo sito da **Settings → Pages → Custom domain**.
+
+## Materiali Metel da Excel (Commesse)
+Nel computo: **Materiali Metel da Excel…** (sotto i capitoli) oppure, dentro l'analisi di una voce, **Importa Excel Metel**.
+Il file ha una riga per articolo con le colonne *Sigla*, *Codice articolo*, *Quantità*, *U.M.*, *Descrizione* (facoltative *Capitolo*, *Quadro*, *Note*); ogni foglio è un elenco (es. un quadro).
+- Si scelgono i fogli (quelli senza capitoli, tipo «Unico», di norma ripetono gli altri e non sono spuntati) e come creare le voci: una per foglio, una per capitolo del foglio o una per articolo.
+- Prezzo = netto Metel: listino Metel dell'app, poi catalogo (sigla + codice, poi lo stesso codice in qualsiasi marca: es. «SCH» nel file → «SNR» in Metel; questi casi sono segnalati da controllare).
+- Gli articoli senza prezzo entrano con il prezzo vuoto e sono elencati prima di importare. I tempi di posa vanno completati nell'analisi.
+
+## Campi di testo
+Mentre si scrive in un campo, gli aggiornamenti dei dati arrivati dal server aspettano (finché si esce dal campo o ci si ferma 2–3 secondi): la pagina non si ridisegna sotto le dita.

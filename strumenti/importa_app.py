@@ -65,6 +65,16 @@ def ritocchi(codice, html):
         if html.count(o) != 1: sys.exit('commesse: pulsanti del preziario non trovati')
         html = html.replace(o, o + '<button class="btn" data-pzagg="1" title="Aggiunge le voci con codice del listino (analisi interne) e aggiorna i prezzi a quelli attuali del listino">${svgI(\'RefreshCw\',14)} Aggiorna dai listini</button>')
         fatti.append('voci con codice di analisi interna e preziario aggiornabile dal listino')
+        # Materiali Metel da Excel (distinta con sigla, codice, quantità) nel computo o nell'analisi di una voce
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'metel_excel.js').read_text(encoding='utf-8') + o)
+        o = 'Aggiungi da computo di terzi… <input type="file" id="cofile3b" accept=".xls,.xlsx,.xlsm,.csv,.pdf" hidden></label>'
+        if html.count(o) != 1: sys.exit('commesse: pulsante computo di terzi non trovato')
+        html = html.replace(o, o + '<label class="btn" title="Distinta materiali in Excel con sigla, codice Metel e quantità (es. un quadro): crea le voci con l’analisi e i prezzi netti Metel">${svgI(\'FileDown\',14)} Materiali Metel da Excel… <input type="file" id="cometx" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>')
+        o = '<button class="btn primary" data-coa="anclose">Fatto</button></header><div class="anbody">'
+        if html.count(o) != 1: sys.exit('commesse: intestazione analisi non trovata')
+        html = html.replace(o, '${ro?\'\':`<label class="btn sm mxan" title="Aggiunge ai componenti gli articoli di una distinta Excel (sigla, codice Metel, quantità) con i prezzi netti Metel">${svgI(\'FileDown\',14)} Importa Excel Metel<input type="file" data-cometv="${h(f.v.id)}" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>`}' + o)
+        fatti.append('materiali Metel da Excel nel computo')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
