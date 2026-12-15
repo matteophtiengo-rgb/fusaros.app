@@ -58,6 +58,13 @@ def ritocchi(codice, html):
         if html.count(o) != 1: sys.exit('commesse: pulsanti delle analisi interne non trovati')
         html = html.replace(o, o[:-1] + '<button class="btn sm" data-lsric="1" title="Aggiorna i prezzi dei materiali delle analisi interne (della categoria aperta, o tutte) dai prezzi Metel; la manodopera non cambia">${svgI(\'RefreshCw\',14)} Ricalcola da Metel</button>`')
         fatti.append('ricalcolo delle analisi interne da Metel')
+        # Voci e preziario del computo dal listino (codice in strumenti/voce_listino.js)
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'voce_listino.js').read_text(encoding='utf-8') + o)
+        o = '<button class="btn" data-coa="pzfrom" title="Crea una riga di preziario per ogni descrizione diversa del computo e collega le voci uguali">Crea dalle voci del computo</button>'
+        if html.count(o) != 1: sys.exit('commesse: pulsanti del preziario non trovati')
+        html = html.replace(o, o + '<button class="btn" data-pzagg="1" title="Aggiunge le voci con codice del listino (analisi interne) e aggiorna i prezzi a quelli attuali del listino">${svgI(\'RefreshCw\',14)} Aggiorna dai listini</button>')
+        fatti.append('voci con codice di analisi interna e preziario aggiornabile dal listino')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
