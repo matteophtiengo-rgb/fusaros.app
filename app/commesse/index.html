@@ -4594,6 +4594,10 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-pzagg]');
       prezzo attuale del listino (aperto il computo, o quando il listino cambia mentre è aperto). */
 const pzOf2=(c,v)=>(c.pz||[]).find(p=>p.id===v.pz)||null;
 function coSyncListino(c){ let n=0; const fmt=(v)=>String(v).replace('.',',');
+  // voci prese dalle analisi interne (Dal listino, codice scritto, computi vecchi) non ancora nel preziario: le aggiungo e le collego
+  for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(v.pz||Computi.anOn(v)) continue;
+    if(v.fonte!==LS_INT&&String(v.prezzo||'').trim()) continue;
+    const x=coOperaDaCod(v.cod); if(!x||lsReg(x)!==LS_INT) continue; coVoceDaOpera(c,v,x); n++; }
   for(const p of (c.pz||[])){ let x=p.lk?byId('listino',p.lk):null;
     if(!x){ const y=coOperaDaCod(p.cod); if(y&&lsReg(y)===LS_INT){ x=y; p.lk=y.id; } }
     if(!x||Computi.pn(x.costo)==null) continue; if(Computi.pn(p.prezzo)!==Computi.pn(x.costo)){ p.prezzo=String(x.costo); n++; } }
@@ -4604,7 +4608,31 @@ function coSyncListino(c){ let n=0; const fmt=(v)=>String(v).replace('.',',');
     if(!p&&Computi.pn(v.prezzo)!==Computi.pn(x.costo)){ v.prezzo=String(x.costo); ch=true; }
     metti('mat',x.mat); metti('mo',x.mo); metti('ore',x.ore); if(ch) n++; }
   return n; }
-{ const coSyncOrig=coSyncCosts; coSyncCosts=function(c){ let n=coSyncOrig(c); try{ if(c&&c.capitoli) n+=coSyncListino(c); }catch(e){ console.error(e); } return n; }; }
+/* 4) Correzione: i materiali delle voci prese con «Nostra voce dal listino» erano collegati all'intera analisi
+      interna, e la sincronizzazione dava a ogni materiale il prezzo totale dell'analisi (prezzi «sfalsati»).
+      Ora ogni materiale prende il prezzo del materiale con lo stesso codice dentro l'analisi interna. */
+function coSyncAnalisiVoci(c){ let n=0;
+  for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]) for(const r of (v.an&&v.an.comp)||[]){
+    if(!r.lk) continue; const it=byId('listino',r.lk); if(!it||lsTipo(it)!=='opera'||!Array.isArray(it.comp)) continue;
+    const kc=Core.clean(String(r.cod||'').trim()), kd=Core.clean(String(r.d||'').trim());
+    const q=it.comp.find(x=>kc&&Core.clean(String(x.cod||'').trim())===kc)||it.comp.find(x=>kd&&Core.clean(String(x.d||'').trim())===kd);
+    if(!q){ delete r.lk; n++; continue; }
+    if(String(r.c||'')!==String(q.c||'')){ r.c=String(q.c||''); n++; } }
+  return n; }
+{ const coSyncOrig=coSyncCosts; coSyncCosts=function(c){ let n=coSyncOrig(c); try{ if(c&&c.capitoli){ n+=coSyncAnalisiVoci(c); n+=coSyncListino(c); } }catch(e){ console.error(e); } return n; }; }
+
+/* 5) Nel preziario del computo compaiono anche le analisi interne usate come «Nostra voce» nelle voci con analisi:
+      codice, descrizione, quante voci, costo attuale nel listino. Il prezzo di quelle voci viene dall'analisi
+      (materiali sincronizzati con l'analisi interna, manodopera e ricarichi del computo). */
+{ const coPzOrig=coPzHtml; coPzHtml=function(c,ro){ let html=coPzOrig(c,ro); try{
+    const usate=new Map();
+    for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(!v.ir||!v.ir.cod) continue; const kk=Core.clean(String(v.ir.cod).trim()); const e=usate.get(kk)||{cod:v.ir.cod,d:v.ir.d||'',n:0}; e.n++; usate.set(kk,e); }
+    if(!usate.size) return html;
+    const righe=[...usate.values()].map(e=>{ const x=coOperaDaCod(e.cod); return `<tr><td class="mono">${h(e.cod)}</td><td>${h((x&&x.desc)||e.d)}</td><td style="text-align:center">${h((x&&x.um)||'')}</td><td style="text-align:right" class="mono">${x&&x.costo?h(x.costo):'—'}</td><td style="text-align:right" class="mono">${e.n}</td></tr>`; }).join('');
+    const sez=`<div class="tablewrap" style="margin-top:12px"><table class="cosum" style="width:100%"><thead><tr><th style="text-align:left">Analisi interna</th><th style="text-align:left">Descrizione</th><th>U.M.</th><th>Costo listino €</th><th>Voci con questa analisi</th></tr></thead><tbody>${righe}</tbody></table>
+      <p class="hint" style="margin:6px 0 0">Voci con «Nostra voce dal listino»: il prezzo lo calcola l’analisi della voce, con i materiali allineati all’analisi interna (e quindi ai prezzi Metel dopo «Ricalcola da Metel») e la manodopera e i ricarichi di questo computo.</p></div>`;
+    const i=html.lastIndexOf('</section>'); return i>=0?html.slice(0,i)+sez+html.slice(i):html+sez;
+  }catch(e){ console.error(e); return html; } }; }
 /* prezzo manuale di un articolo: avviso se il salto è forte; se è un articolo Metel, aggiorna le analisi interne che lo usano */
 const lsJump=(x)=>{ const st=x.storico||[]; if(st.length<2) return null; const a=Computi.pn(st[st.length-2].c), b=Computi.pn(st[st.length-1].c); if(!(a>0)||b==null) return null; const pc=(b-a)/a*100; return Math.abs(pc)>=LS_JUMP?pc:null; };
 const lsFmt=(n)=>String(Math.round(n*100)/100).replace('.',',');
