@@ -10,7 +10,7 @@ let DB = leggi() || {
 };
 const LIVELLO = (window.__MOCK_LIVELLO || 'modifica');
 let sessione = { access_token: 'tok', user: { id: 'u1' } };
-const ascolti = [];
+const ascolti = []; window.__MOCK_EMETTI = ev => ascolti.forEach(f => f(ev));   // per le prove: simula un evento in tempo reale
 function salva() { scrivi(DB); }
 function query(tab) {
   let righe = () => DB[tab] || [];

@@ -436,6 +436,23 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
   const ascoltatori = new Set();    // { percorso, id?, cb }
   const raccolta = p => { if (!cache.has(p)) cache.set(p, new Map()); return cache.get(p); };
   const copia = o => o == null ? o : JSON.parse(JSON.stringify(o));
+  // Confronto che non dipende dall'ordine delle chiavi: il database (jsonb) le riordina, e prima ogni copia
+  // tornata dal server sembrava "cambiata" e faceva ridisegnare l'app (si perdeva il campo in cui si scriveva)
+  const stabile = o => Array.isArray(o) ? '[' + o.map(stabile).join(',') + ']'
+    : o && typeof o === 'object' ? '{' + Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stabile(o[k])).join(',') + '}'
+    : JSON.stringify(o === undefined ? null : o);
+  const uguali = (a, b) => a === b || stabile(a) === stabile(b);
+
+  // Mentre si scrive in un campo, gli avvisi di dati cambiati aspettano: arrivano appena si esce dal campo
+  // o dopo un attimo senza scrivere. Così l'app non ridisegna la pagina sotto le dita.
+  let ultimoTasto = 0; const inAttesa = [];
+  const scrivendo = () => { const a = document.activeElement; return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/i.test(a.type)) || a.isContentEditable) && Date.now() - ultimoTasto < 2500; };
+  const svuotaAttesa = () => { while (inAttesa.length) { try { inAttesa.shift()(); } catch (e) { console.error(e); } } };
+  document.addEventListener('input', () => { ultimoTasto = Date.now(); }, true);
+  document.addEventListener('keydown', () => { ultimoTasto = Date.now(); }, true);
+  document.addEventListener('focusout', () => setTimeout(() => { if (!scrivendo()) svuotaAttesa(); }, 0), true);
+  setInterval(() => { if (inAttesa.length && !scrivendo()) svuotaAttesa(); }, 800);
+  const avvisa = fn => { if (scrivendo()) inAttesa.push(fn); else fn(); };
 
   // Ogni raccolta si scarica la prima volta che l'app la apre (a blocchi da 1000 righe)
   const caricate = new Map();
@@ -549,13 +566,13 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     if (dati !== undefined && copertinaFv(percorso, id)) dati = conLogo(dati);
     const m = raccolta(percorso), prima = m.get(id);
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
-    else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
+    else { if (prima !== undefined && uguali(prima, dati)) return; m.set(id, dati); }
     const tipo = dati === undefined ? 'removed' : prima === undefined ? 'added' : 'modified';
-    ascoltatori.forEach(a => {
+    avvisa(() => ascoltatori.forEach(a => {
       if (a.percorso !== percorso) return;
       if (a.id != null) { if (a.id === id) a.cb(fotoDoc(percorso, id)); }
       else a.cb(fotoRaccolta(percorso, [{ type: tipo, id }]));
-    });
+    }));
   }
 
   // ---------- Oggetti come quelli che le app si aspettano ----------
@@ -843,7 +860,7 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
   function applicaComune(perc, id, dati) {
     const m = archivioC(perc), prima = m.get(id);
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
-    else { if (prima !== undefined && JSON.stringify(prima) === JSON.stringify(dati)) return; m.set(id, dati); }
+    else { if (prima !== undefined && uguali(prima, dati)) return; m.set(id, dati); }
     if (perc === 'impresa' && id === 'impresa') aggiornaLogo().catch(() => {});
     Object.keys(ALIAS_APP || {}).forEach(p => { if (caricate.has(p) && alias(p).dip.includes(perc)) ricostruisci(p); });
     Object.keys(ALIAS_DOC[APP] || {}).forEach(p => { if (caricate.has(p) && docAlias(p).perc === perc && archivioC(perc).has(docAlias(p).idc)) sovrapponi(p); });
@@ -851,7 +868,7 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
   async function scriviComune(ops) {
     for (const o of ops) {
       const prima = archivioC(o.perc).get(o.id);
-      if (o.dati !== undefined && prima !== undefined && JSON.stringify(prima) === JSON.stringify(o.dati)) continue;
+      if (o.dati !== undefined && prima !== undefined && uguali(prima, o.dati)) continue;
       applicaComune(o.perc, o.id, o.dati);
       scritturaInizio();
       const { error } = o.dati === undefined
