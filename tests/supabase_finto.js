@@ -26,7 +26,7 @@ function query(tab) {
     eq(k, v) { filtri.push(x => x[k] === v); return b; },
     gt(k, v) { window.__MOCK_DELTA = (window.__MOCK_DELTA || 0) + 1; filtri.push(x => (x[k] || '') > v); return b; },
     range(x, y) { da = x; a = y; return b; },
-    maybeSingle() { singolo = true; if (tab === 'metel_info') return Promise.resolve({ data: (window.__MOCK_METEL || []).length ? { articoli: window.__MOCK_METEL.length, aggiornato: '14/12/2026', fonte: 'prova.TXT', nomi: { VIW: 'VIMAR SPA', BTI: 'BTICINO' }, sigle: { VIW: 2, BTI: 1 } } : null, error: null }); return Promise.resolve(esegui()); },
+    maybeSingle() { singolo = true; if (tab === 'metel_info') return Promise.resolve({ data: (window.__MOCK_METEL || []).length ? { articoli: window.__MOCK_METEL.length, aggiornato: '14/12/2026', fonte: 'prova.TXT', nomi: { VIW: 'VIMAR SPA', BTI: 'BTICINO', ABL: 'ABL ITALIA' }, sigle: { VIW: 2, BTI: 1, ABL: 2 }, in_db: window.__MOCK_METEL_INDB || [], file_ok: !!window.__MOCK_METEL_INDB, caricato: '2026-12-15T08:00:00Z' } : null, error: null }); return Promise.resolve(esegui()); },
     upsert(rec) {
       if (LIVELLO !== 'modifica' && tab === 'documenti_app') return Promise.resolve({ error: { message: 'new row violates row-level security policy' } });
       const l = DB[tab] = DB[tab] || [];
@@ -72,7 +72,12 @@ export function createClient() {
       const c = { on(_t, _f, cb) { ascolti.push(cb); return c; }, subscribe(cb) { setTimeout(() => cb && cb('SUBSCRIBED'), 10); return c; } };
       return c;
     },
-    storage: { from: () => ({
+    storage: { from: (b) => b === 'metel' ? ({
+      // file per marca del catalogo Metel finto: window.__MOCK_METEL_FILE = { SIGLA: "righe…" } (compresse al volo)
+      download: async id => { const s = id.replace(/\.tsv\.gz$/, ''); const txt = (window.__MOCK_METEL_FILE || {})[s]; if (txt == null) return { data: null, error: { message: 'not found' } };
+        window.__MOCK_METEL_SCARICATI = (window.__MOCK_METEL_SCARICATI || 0) + 1;
+        return { data: await new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip'))).blob(), error: null }; },
+    }) : ({
       upload: async (id, blob) => { DB.file[id] = await blob.text(); salva(); return { error: null }; },
       remove: async ids => { ids.forEach(i => delete DB.file[i]); salva(); return { error: null }; },
       download: async id => DB.file[id] != null ? { data: new Blob([DB.file[id]]), error: null } : { data: null, error: { message: 'not found' } },

@@ -85,3 +85,17 @@ revoke all on function public.metel_svuota() from public, anon;
 grant execute on function public.metel_svuota() to authenticated;
 grant execute on function public.cerca_metel(text, text[], int) to authenticated;
 grant execute on function public.metel_per_codici(text[]) to authenticated;
+
+-- ---------------- Marche nel database, le altre a file ----------------
+-- Nel database restano solo le marche scelte (ricerca veloce dal server); tutte le marche stanno anche
+-- in un file compresso per marca nel bucket privato 'metel' (<sigla>.tsv.gz), letto dal browser solo quando serve.
+alter table public.metel_info add column if not exists in_db jsonb not null default '[]'::jsonb;   -- sigle caricate nel database
+alter table public.metel_info add column if not exists file_ok boolean not null default false;    -- file per marca presenti
+
+insert into storage.buckets (id, name, public) values ('metel', 'metel', false) on conflict (id) do nothing;
+drop policy if exists metel_file_leggi on storage.objects;
+drop policy if exists metel_file_admin on storage.objects;
+create policy metel_file_leggi on storage.objects for select to authenticated using (
+  bucket_id = 'metel' and (public.is_admin() or public.livello_app('commesse') <> 'nessuno'));
+create policy metel_file_admin on storage.objects for all to authenticated using (bucket_id = 'metel' and public.is_admin())
+  with check (bucket_id = 'metel' and public.is_admin());

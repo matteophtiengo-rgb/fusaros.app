@@ -63,7 +63,7 @@ export function createClient(){ return {
     if(fn==='livello_app') return {data:liv({app:a.p_app,codice:'*'}),error:null};
     return {data:'modifica',error:null}; },
   channel(){ const c={on(){return c},subscribe(cb){return c}}; return c; },
-  storage:{from:()=>({upload:async()=>({error:null}),remove:async()=>({error:null}),download:async()=>({data:null,error:{message:'x'}})})} }; }
+  storage:{from:(b)=>({upload:async(id)=>{ if(b==='metel'){ (window.__FILE=window.__FILE||[]).push(id); } return {error:null}; },remove:async()=>({error:null}),download:async()=>({data:null,error:{message:'x'}})})} }; }
 """ % (json.dumps(dict(app_elenco=APPS+[dict(codice='archivio',nome='Archivio comune',ordine=5)], documenti_app=[dict(app='archivio',percorso='clienti',id='c1',dati=dict(nome='ROSSI MARIO',cf='RSSMRA80A01A059X',tel=''))], ticket=[dict(id=7,autore='u2',oggetto='Non salva un impianto',testo='Premo Salva e non succede nulla.',app='fv',sezione='Impianti',dettagli=dict(pagina='app/fv/',schermo='390×844'),stato='aperto',creato='2026-12-14T08:00:00Z')], profili=PROFILI, permessi=PERMESSI, soggetti=SOGGETTI, sezioni=_cat)), json.dumps(_cat))
 
 FORMATI = {'telefono': (390, 844), 'tablet': (820, 1180), 'pc': (1440, 900)}
@@ -197,12 +197,19 @@ with sync_playwright() as p:
             pg.goto(BASE + '#/s/catalogo_metel'); pg.wait_for_selector('#mt-file', state='attached')
             pg.set_input_files('#mt-file', str(MODULI / 'metel_prova.TXT')); pg.wait_for_selector('#mt-via')
             if '3' not in pg.inner_text('#mt-stato'): errori.append(f'{fmt}/{tema}: conteggio articoli Metel sbagliato: {pg.inner_text("#mt-stato")}')
-            pg.click('#mt-via'); pg.wait_for_function("(window.__DB.metel||[]).length===3 && (window.__DB.metel_info||[]).length===1", timeout=15000)
+            if pg.locator('#mt-marche input').count() != 2: errori.append(f'{fmt}/{tema}: elenco marche sbagliato')
+            pg.locator('#mt-marche input[value="FF2"]').uncheck()   # FF2 solo nei file, VIW nel database
+            pg.screenshot(path=str(OUT / f'metel-marche-{fmt}-{tema}.png'), full_page=True)
+            if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} metel marche: scorrimento laterale')
+            pg.click('#mt-via'); pg.wait_for_function("(window.__DB.metel_info||[]).length===1", timeout=15000)
+            if len(pg.evaluate("window.__DB.metel")) != 2: errori.append(f'{fmt}/{tema}: nel database dovevano andare solo i 2 articoli VIW')
+            if sorted(pg.evaluate("window.__FILE||[]")) != ['FF2.tsv.gz', 'VIW.tsv.gz']: errori.append(f'{fmt}/{tema}: file per marca sbagliati {pg.evaluate("window.__FILE")}')
+            if pg.evaluate("window.__DB.metel_info[0].in_db") != ['VIW']: errori.append(f'{fmt}/{tema}: marche nel database non registrate')
             m = pg.evaluate("window.__DB.metel.find(r=>r.codice==='VIW20002')")
             if m['costo'] != '6' or m['listino'] != '6': errori.append(f'{fmt}/{tema}: prezzo per 100 pezzi non riportato al pezzo {m}')
             pg.screenshot(path=str(OUT / f'metel-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} metel: scorrimento laterale')
-            pg.evaluate("window.__DB.metel=[]; window.__DB.metel_info=[]")
+            pg.evaluate("window.__DB.metel=[]; window.__DB.metel_info=[]; window.__FILE=[]")
             # ticket di assistenza: l'amministratore li vede, chiunque li invia
             pg.goto(BASE + '#/s/ticket'); pg.wait_for_selector('.ticket'); pg.wait_for_timeout(200)
             pg.locator('.ticket .perm-dett summary').first.click(); pg.wait_for_timeout(150)

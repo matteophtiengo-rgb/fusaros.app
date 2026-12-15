@@ -913,30 +913,78 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
 
   // ---------- Catalogo Metel dal database (Commesse) ----------
   // Commesse cercava nei blocchi di testo caricati nell'artefatto; qui la ricerca la fa il server (supabase/metel.sql)
-  if (APP === 'commesse' && configurato) window.fzMetel = {
-    async manifest() {
+  if (APP === 'commesse' && configurato) {
+    // Marche nel database: ricerca sul server. Le altre: file compresso per marca (bucket 'metel'), aperto solo
+    // quando si sceglie quella marca o si scrive un suo codice; resta nel browser finché il catalogo non cambia.
+    let info = null;
+    const leggiInfo = async () => {
+      if (info) return info;
       await avvia();
       const { data, error } = await sb.from('metel_info').select('*').maybeSingle();
-      if (error || !data || !data.articoli) return null;
-      return { articoli: data.articoli, aggiornato: data.aggiornato, fonte: data.fonte, names: data.nomi || {}, shards: [{ sigle: data.sigle || {} }], db: true };
-    },
-    async cerca(testo, sigle, limite) {
-      await avvia();
-      const { data, error } = await sb.rpc('cerca_metel', { p_testo: testo, p_sigle: sigle ? [...sigle] : null, p_limite: limite || 150 });
-      if (error) throw error;
-      return { rows: (data || []).map(r => r.riga), tot: data && data.length ? +data[0].totale : 0 };
-    },
-    async perCodici(codici) {
-      await avvia();
-      const out = [];
-      for (let i = 0; i < codici.length; i += 400) {
-        const { data, error } = await sb.rpc('metel_per_codici', { p_codici: codici.slice(i, i + 400) });
+      info = !error && data && data.articoli ? data : null;
+      return info;
+    };
+    const inDb = s => { const l = info && Array.isArray(info.in_db) ? info.in_db : null; return !l || !l.length || !info.file_ok || l.includes(s); };
+    const memFile = new Map();
+    async function fileMarca(sigla) {
+      if (memFile.has(sigla)) return memFile.get(sigla);
+      const chiave = 'metel|' + sigla + '|' + (info && info.caricato);
+      let testo = (await copiaLeggi(chiave)) || null;
+      if (testo == null) {
+        const { data, error } = await sb.storage.from('metel').download(sigla.replace(/[^A-Za-z0-9&._-]/g, '_') + '.tsv.gz');
         if (error) throw error;
-        (data || []).forEach(x => out.push(typeof x === 'string' ? x : x.metel_per_codici));
+        testo = await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        copiaScrivi(chiave, testo);
       }
-      return out;
-    },
-  };
+      const righe = testo ? testo.split('\n') : [];
+      memFile.set(sigla, righe);
+      return righe;
+    }
+    const parole = s => String(s || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const ordina = (a, b) => { const x = a.split('\t'), y = b.split('\t'); return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1], 'it', { numeric: true }); };
+    window.fzMetel = {
+      async manifest() {
+        const d = await leggiInfo(); if (!d) return null;
+        return { articoli: d.articoli, aggiornato: d.aggiornato, fonte: d.fonte, names: d.nomi || {}, shards: [{ sigle: d.sigle || {} }], db: true };
+      },
+      async cerca(testo, sigle, limite) {
+        const d = await leggiInfo(); limite = limite || 150;
+        const ws = parole(testo); if (!ws.length) return { rows: [], tot: 0 };
+        const tutte = Object.keys((d && d.sigle) || {});
+        let scelte = sigle ? [...sigle] : null;
+        // codice di una marca che non è nel database (es. "ABL12345"): apro anche il file di quella marca
+        const daCodice = ws.map(w => w.slice(0, 3).toUpperCase()).filter((s, i) => /\d/.test(ws[i]) && ws[i].length >= 5 && tutte.includes(s) && !inDb(s));
+        const fileDaAprire = [...new Set([...(scelte ? scelte.filter(s => !inDb(s)) : []), ...daCodice])];
+        const sigleDb = scelte ? scelte.filter(inDb) : null;
+        const lavori = [];
+        if (!scelte || sigleDb.length) lavori.push((async () => {
+          const { data, error } = await sb.rpc('cerca_metel', { p_testo: testo, p_sigle: sigleDb, p_limite: limite });
+          if (error) throw error;
+          return { rows: (data || []).map(r => r.riga), tot: data && data.length ? +data[0].totale : 0 };
+        })());
+        for (const s of fileDaAprire) lavori.push(fileMarca(s).then(righe => {
+          const r = righe.filter(l => { const x = l.toLowerCase(); return ws.every(w => x.includes(w)); });
+          return { rows: r.slice(0, limite), tot: r.length };
+        }));
+        const parti = await Promise.all(lavori);
+        return { rows: parti.flatMap(p => p.rows).sort(ordina).slice(0, limite), tot: parti.reduce((a, p) => a + p.tot, 0) };
+      },
+      async perCodici(codici) {
+        await leggiInfo();
+        const out = [], trovati = new Set();
+        for (let i = 0; i < codici.length; i += 400) {
+          const { data, error } = await sb.rpc('metel_per_codici', { p_codici: codici.slice(i, i + 400) });
+          if (error) throw error;
+          (data || []).forEach(x => { const l = typeof x === 'string' ? x : x.metel_per_codici; out.push(l); trovati.add(l.split('\t')[1].toUpperCase()); });
+        }
+        // codici non trovati nel database: li cerco nel file della marca (prime tre lettere del codice)
+        const mancano = codici.map(c => String(c).trim().toUpperCase()).filter(c => c && !trovati.has(c));
+        const perSigla = new Map(); mancano.forEach(c => { const s = c.slice(0, 3); if (info && info.sigle && info.sigle[s] && !inDb(s)) (perSigla.get(s) || perSigla.set(s, new Set()).get(s)).add(c); });
+        for (const [s, cod] of perSigla) { try { (await fileMarca(s)).forEach(l => { if (cod.has((l.split('\t')[1] || '').toUpperCase())) out.push(l); }); } catch (e) {} }
+        return out;
+      },
+    };
+  }
 
   // ---------- Suggerimenti dall'archivio comune (Cavi, Pulsantiere, Luci) ----------
   // Nei campi Commessa / Cantiere, Cliente e Indirizzo compaiono i lavori, i clienti e gli indirizzi
