@@ -4571,7 +4571,7 @@ function coOperaDaCod(cod){ const k=Core.clean(String(cod||'').trim()); if(!k) r
   const tutti=S.data.listino.filter(x=>lsTipo(x)==='opera'&&Core.clean(String(x.cod||'').trim())===k&&String(x.costo||'').trim());
   return tutti.find(x=>lsReg(x)===LS_INT)||tutti.find(x=>lsAllowed(x))||null; }
 function coPzRiga(c,x){ c.pz=c.pz||[]; let p=c.pz.find(q=>pzKey(q.cod)===pzKey(x.cod));
-  if(!p){ p={id:Computi.nid(),cod:x.cod||'',desc:String(x.desc||'').trim(),um:x.um||'cad',prezzo:String(x.costo||'')}; c.pz.push(p); } return p; }
+  if(!p){ p={id:Computi.nid(),cod:x.cod||'',desc:String(x.desc||'').trim(),um:x.um||'cad',prezzo:String(x.costo||''),lk:x.id}; c.pz.push(p); } else if(!p.lk) p.lk=x.id; return p; }
 function coVoceDaOpera(c,v,x){ const vuota=!String(v.desc||'').trim()||Core.clean(v.desc)===Core.clean(v.cod);
   if(vuota) v.desc=x.desc||v.desc; if(x.um&&(vuota||!String(v.um||'').trim())) v.um=x.um;
   if(x.mo!=null&&!String(v.mo||'').trim()) v.mo=String(x.mo).replace('.',','); if(x.ore!=null&&!String(v.ore||'').trim()) v.ore=String(x.ore).replace('.',','); if(x.mat!=null&&!String(v.mat||'').trim()) v.mat=String(x.mat).replace('.',',');
@@ -4588,6 +4588,23 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-pzagg]');
     for(const p of (c.pz||[])){ const x=coOperaDaCod(p.cod); if(!x) continue; if(Computi.pn(p.prezzo)!==Computi.pn(x.costo)){ p.prezzo=String(x.costo); prezzi++; } }
     pzApply(c); });
   toast((prezzi||collegate)?[prezzi?prezzi+' prezzi aggiornati dal listino':'',collegate?collegate+' voci collegate al preziario'+(nuove?' ('+nuove+' righe nuove)':''):''].filter(Boolean).join(' · '):'Il preziario è già allineato al listino',5000); });
+
+/* 3) Sincronizzazione automatica dei prezzi del computo con le analisi interne del listino, come già avviene
+      per i materiali collegati delle analisi: righe del preziario e voci prese dalle analisi interne seguono il
+      prezzo attuale del listino (aperto il computo, o quando il listino cambia mentre è aperto). */
+const pzOf2=(c,v)=>(c.pz||[]).find(p=>p.id===v.pz)||null;
+function coSyncListino(c){ let n=0; const fmt=(v)=>String(v).replace('.',',');
+  for(const p of (c.pz||[])){ let x=p.lk?byId('listino',p.lk):null;
+    if(!x){ const y=coOperaDaCod(p.cod); if(y&&lsReg(y)===LS_INT){ x=y; p.lk=y.id; } }
+    if(!x||Computi.pn(x.costo)==null) continue; if(Computi.pn(p.prezzo)!==Computi.pn(x.costo)){ p.prezzo=String(x.costo); n++; } }
+  if(n) pzApply(c);
+  for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(Computi.anOn(v)||v.fonte!==LS_INT) continue;
+    const p=v.pz?pzOf2(c,v):null; const x=p?(p.lk?byId('listino',p.lk):null):coOperaDaCod(v.cod); if(!x||lsReg(x)!==LS_INT||Computi.pn(x.costo)==null) continue;
+    let ch=false; const metti=(k,val)=>{ if(val!=null&&Computi.pn(v[k])!==Computi.pn(val)){ v[k]=fmt(val); ch=true; } };
+    if(!p&&Computi.pn(v.prezzo)!==Computi.pn(x.costo)){ v.prezzo=String(x.costo); ch=true; }
+    metti('mat',x.mat); metti('mo',x.mo); metti('ore',x.ore); if(ch) n++; }
+  return n; }
+{ const coSyncOrig=coSyncCosts; coSyncCosts=function(c){ let n=coSyncOrig(c); try{ if(c&&c.capitoli) n+=coSyncListino(c); }catch(e){ console.error(e); } return n; }; }
 /* prezzo manuale di un articolo: avviso se il salto è forte; se è un articolo Metel, aggiorna le analisi interne che lo usano */
 const lsJump=(x)=>{ const st=x.storico||[]; if(st.length<2) return null; const a=Computi.pn(st[st.length-2].c), b=Computi.pn(st[st.length-1].c); if(!(a>0)||b==null) return null; const pc=(b-a)/a*100; return Math.abs(pc)>=LS_JUMP?pc:null; };
 const lsFmt=(n)=>String(Math.round(n*100)/100).replace('.',',');
