@@ -1025,3 +1025,32 @@ create policy metel_file_leggi on storage.objects for select to authenticated us
   bucket_id = 'metel' and (public.is_admin() or public.livello_app('commesse') <> 'nessuno'));
 create policy metel_file_admin on storage.objects for all to authenticated using (bucket_id = 'metel' and public.is_admin())
   with check (bucket_id = 'metel' and public.is_admin());
+-- Catalogo Metel veloce anche per gli utenti (non solo dall'editor SQL):
+-- le regole di accesso si valutano una volta per richiesta, non su ogni riga (285.000 righe → timeout di 8 s)
+drop policy if exists metel_leggi on public.metel;
+create policy metel_leggi on public.metel for select to authenticated
+  using ((select public.is_admin()) or (select public.livello_app('commesse')) <> 'nessuno');
+drop policy if exists metel_admin on public.metel;
+create policy metel_admin on public.metel for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+drop policy if exists metel_info_leggi on public.metel_info;
+create policy metel_info_leggi on public.metel_info for select to authenticated
+  using ((select public.is_admin()) or (select public.livello_app('commesse')) <> 'nessuno');
+drop policy if exists metel_info_admin on public.metel_info;
+create policy metel_info_admin on public.metel_info for all to authenticated
+  using ((select public.is_admin())) with check ((select public.is_admin()));
+-- prezzi per codice: passa dall'indice upper(codice)
+create or replace function public.metel_per_codici(p_codici text[])
+returns setof text language sql stable security invoker set search_path = public as
+$$ select public.metel_riga(m) from public.metel m where upper(m.codice) = any(array(select upper(btrim(x)) from unnest(p_codici) x)) $$;
+grant execute on function public.metel_per_codici(text[]) to authenticated;
+-- Prezzi per codice articolo senza sigla (la sigla nel file può differire da quella Metel, es. SCH / SNR):
+-- confronto sul codice senza le prime 3 lettere (la sigla) e senza trattini e spazi, con indice
+create index if not exists metel_articolo on public.metel (regexp_replace(upper(substr(codice, 4)), '[^A-Z0-9]', '', 'g'));
+create or replace function public.metel_per_articoli(p_art text[])
+returns setof text language sql stable security invoker set search_path = public as
+$$ select public.metel_riga(m) from public.metel m
+    where regexp_replace(upper(substr(m.codice, 4)), '[^A-Z0-9]', '', 'g') = any(array(select regexp_replace(upper(x), '[^A-Z0-9]', '', 'g') from unnest(p_art) x))
+    limit 3000 $$;
+grant execute on function public.metel_per_articoli(text[]) to authenticated;
+analyze public.metel;

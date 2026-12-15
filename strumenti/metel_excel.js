@@ -24,7 +24,7 @@ async function mxLeggi(file){ const X=await loadXlsxLib(); const wb=X.read(new U
     const art=[]; for(const r of rows.slice(hi+1)){ const cod=String(r[k.cod]||'').trim(), q=MX_NUM(r[k.q]); if(!cod||!(q>0)) continue;
       const g=x=>x==null?'':String(r[x]==null?'':r[x]).replace(/\s+/g,' ').trim();
       art.push({sig:g(k.sig).toUpperCase(),cod,q,um:(g(k.um)||'pz').toLowerCase(),d:g(k.d),cap:g(k.cap),qd:g(k.qd),nt:g(k.nt)}); }
-    if(art.length) fogli.push({nome,titolo:nome.replace(/_/g,' ').replace(/\s+/g,' ').trim(),art,cap:k.cap!=null}); }
+    if(art.length) fogli.push({nome,titolo:(/^(sheet|foglio)\s*\d*$/i.test(nome)?file.name.replace(/\.[^.]+$/,''):nome).replace(/_/g,' ').replace(/\s+/g,' ').trim(),art,cap:k.cap!=null}); }
   return fogli; }
 /* prezzi netti: Map(chiave sig|cod -> {cod,c,sig,dubbio}) */
 async function mxPrezzi(art,prog){ const out=new Map(), key=a=>a.sig+'|'+MX_NORM(a.cod), resta=()=>art.filter(a=>!out.has(key(a)));
@@ -34,12 +34,14 @@ async function mxPrezzi(art,prog){ const out=new Map(), key=a=>a.sig+'|'+MX_NORM
   if(!window.fzMetel) return out;
   try{ const vuoti=[...new Set(resta().map(a=>a.sig+String(a.cod).trim().toUpperCase()))]; if(vuoti.length){ prog&&prog('Cerco i codici nel catalogo Metel…');
       (await window.fzMetel.perCodici(vuoti)).forEach(l=>{ const r=catRec(l); resta().forEach(a=>{ if(MX_NORM(a.sig+a.cod)===MX_NORM(r.cod)&&Computi.pn(r.costo)>0) out.set(key(a),{cod:r.cod,c:Computi.pn(r.costo),fonte:'catalogo Metel'}); }); }); } }catch(e){}
-  const altri=[...new Map(resta().map(a=>[MX_NORM(a.cod),a])).values()]; let i=0;
-  const lavora=async()=>{ while(i<altri.length){ const a=altri[i++]; prog&&prog('Cerco nel catalogo Metel '+i+' di '+altri.length+'…'); const n=MX_NORM(a.cod); if(n.length<4) continue;
-      let rows=[]; try{ rows=(await window.fzMetel.cerca(String(a.cod).trim().toLowerCase(),null,60)).rows; if(!rows.length&&/[^A-Za-z0-9]/.test(a.cod)===false&&n.length>7) rows=(await window.fzMetel.cerca(n.slice(0,7).toLowerCase(),null,300)).rows; }catch(e){}
-      const ok=rows.map(catRec).filter(r=>{ const z=MX_NORM(r.cod); return Computi.pn(r.costo)>0&&z.endsWith(n)&&z.length-n.length<=3; });
-      art.filter(b=>MX_NORM(b.cod)===n&&!out.has(key(b))).forEach(b=>{ const r=ok.find(r=>MX_NORM(r.cod)===MX_NORM(b.sig)+n)||ok[0]; if(r) out.set(key(b),{cod:r.cod,c:Computi.pn(r.costo),fonte:'catalogo Metel',sig:r.sig,dubbio:ok.length>1&&!ok.some(r=>MX_NORM(r.cod)===MX_NORM(b.sig)+n)}); }); } };
-  await Promise.all([lavora(),lavora(),lavora(),lavora()]); return out; }
+  /* stesso codice articolo con un'altra sigla: una sola richiesta indicizzata (niente ricerca testuale, che sui codici assenti è lenta) */
+  const pref=a=>{ const n=MX_NORM(a.cod); return !a.sig&&/^[A-Z]{3}/.test(n)&&n.length>6?n.slice(0,3):MX_NORM(a.sig); };
+  const artDi=a=>{ const n=MX_NORM(a.cod); return !a.sig&&/^[A-Z]{3}/.test(n)&&n.length>6?[n,n.slice(3)]:[n]; };
+  const mancano=resta(); if(mancano.length&&window.fzMetel.perArticoli){ prog&&prog('Cerco gli articoli in tutte le marche…');
+    let righe=[]; try{ righe=(await window.fzMetel.perArticoli([...new Set(mancano.flatMap(artDi))])).map(catRec).filter(r=>Computi.pn(r.costo)>0); }catch(e){}
+    mancano.forEach(a=>{ const cand=artDi(a), ok=righe.filter(r=>cand.includes(MX_NORM(r.cod).slice(3))); if(!ok.length) return; const s=pref(a), r=ok.find(r=>MX_NORM(r.cod).slice(0,3)===s)||ok[0];
+      out.set(key(a),{cod:r.cod,c:Computi.pn(r.costo),fonte:'catalogo Metel',sig:r.sig,dubbio:MX_NORM(r.cod).slice(0,3)!==s}); }); }
+  return out; }
 const mxEur=n=>n==null?'—':n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 function mxComp(a,p,qq){ return {id:Computi.nid(),cod:p?p.cod:(a.sig+a.cod),d:a.d||a.cod,um:a.um||'pz',q:String(qq==null?a.q:qq).replace('.',','),c:p?String(p.c).replace('.',','):'',min:''}; }
 async function mxApri(file,vid){ const layer=document.getElementById('layer'); if(!layer) return; const c=CO(); if(!c) return;

@@ -986,6 +986,16 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
         const parti = await Promise.all(lavori);
         return { rows: parti.flatMap(p => p.rows).sort(ordina).slice(0, limite), tot: parti.reduce((a, p) => a + p.tot, 0) };
       },
+      // righe con lo stesso codice articolo in qualsiasi marca (solo marche nel database)
+      async perArticoli(art) {
+        const out = [];
+        for (let i = 0; i < art.length; i += 300) {
+          const { data, error } = await sb.rpc('metel_per_articoli', { p_art: art.slice(i, i + 300) });
+          if (error) throw error;
+          (data || []).forEach(x => out.push(typeof x === 'string' ? x : x.metel_per_articoli));
+        }
+        return out;
+      },
       async perCodici(codici) {
         await leggiInfo();
         const out = [], trovati = new Set();
