@@ -139,3 +139,9 @@ Il file ha una riga per articolo con le colonne *Sigla*, *Codice articolo*, *Qua
 
 ## Campi di testo
 Mentre si scrive in un campo, gli aggiornamenti dei dati arrivati dal server aspettano (finché si esce dal campo o ci si ferma 2–3 secondi): la pagina non si ridisegna sotto le dita.
+
+## Prezzo della voce bloccabile (Commesse)
+Nel computo il prezzo di ogni voce si può sempre scrivere, anche quando viene dall'analisi o dal preziario (il valore calcolato si vede in grigio nel campo).
+- Scrivendo sopra un prezzo calcolato, la voce si blocca da sola (lucchetto pieno).
+- Lucchetto chiuso: vale il prezzo scritto, nei totali, nel PDF e negli Excel; analisi, preziario e listino non lo cambiano. Costi, ore e margini restano quelli dell'analisi.
+- Lucchetto aperto: il prezzo torna a seguire analisi o preziario.

@@ -75,6 +75,23 @@ def ritocchi(codice, html):
         if html.count(o) != 1: sys.exit('commesse: intestazione analisi non trovata')
         html = html.replace(o, '${ro?\'\':`<label class="btn sm mxan" title="Aggiunge ai componenti gli articoli di una distinta Excel (sigla, codice Metel, quantità) con i prezzi netti Metel">${svgI(\'FileDown\',14)} Importa Excel Metel<input type="file" data-cometv="${h(f.v.id)}" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>`}' + o)
         fatti.append('materiali Metel da Excel nel computo')
+        # prezzo della voce sempre modificabile e bloccabile (v.pb): vale il prezzo scritto, anche nei totali e negli Excel
+        def sost(o, n, quante=1):
+            nonlocal html
+            if html.count(o) != quante: sys.exit('commesse (prezzo bloccabile): non trovato ' + o[:60])
+            html = html.replace(o, n)
+        sost("const p = an ? an.prezzo : (pn(v.prezzo) || 0);", "const p = v.pb && pn(v.prezzo) != null ? pn(v.prezzo) : an ? an.prezzo : (pn(v.prezzo) || 0);")
+        sost("if (an || cl) { T = (an || cl).prezzo; F('T', m, RO, T); }", "if (v.pb) { T = res.p || 0; P('T', m, T); } else if (an || cl) { T = (an || cl).prezzo; F('T', m, RO, T); }")
+        sost("if (an || cl) { Tv = (an || cl).prezzo; fx(ws,", "if (v.pb) { Tv = res.p || 0; val(ws, 'T' + m, Tv); } else if (an || cl) { Tv = (an || cl).prezzo; fx(ws,")
+        sost("cm.F('K' + r, `ROUND(E${r}*J${r},2)`, z2); cmRow[v.id] = r;", "if (v.pb && res) cm.S('J' + r, res.p, z2); cm.F('K' + r, `ROUND(E${r}*J${r},2)`, z2); cmRow[v.id] = r;")
+        sost("for(const v of k.voci){ if(!v.pz) continue; const p=(c.pz||[]).find(x=>x.id===v.pz);", "for(const v of k.voci){ if(!v.pz||v.pb) continue; const p=(c.pz||[]).find(x=>x.id===v.pz);")
+        i = html.index("${Computi.anOn(v)?`<b class=\"con\" style=\"width:92px;text-align:right\" data-vp=")
+        j = html.index("<b class=\"con\" style=\"min-width:96px;text-align:right\" data-vi=", i)
+        html = html[:i] + "${coPrezzoHtml(v,ro)}" + html[j:]
+        fatti.append('prezzo della voce modificabile e bloccabile')
+        # mentre si scrive in un campo, il ridisegno (backup automatico, sessioni, dati) aspetta l'uscita dal campo
+        sost("rq=requestAnimationFrame(()=>{rq=0; if(!document.querySelector('.scrim')", "rq=requestAnimationFrame(()=>{rq=0; if(window.fzScrivendo&&window.fzScrivendo()){ window.fzDopo(scheduleRender); return; } if(!document.querySelector('.scrim')")
+        fatti.append('niente ridisegni mentre si scrive')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

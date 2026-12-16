@@ -445,14 +445,21 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
 
   // Mentre si scrive in un campo, gli avvisi di dati cambiati aspettano: arrivano appena si esce dal campo
   // o dopo un attimo senza scrivere. Così l'app non ridisegna la pagina sotto le dita.
-  let ultimoTasto = 0; const inAttesa = [];
-  const scrivendo = () => { const a = document.activeElement; return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/i.test(a.type)) || a.isContentEditable) && Date.now() - ultimoTasto < 2500; };
+  // L'attesa dura finché si resta nel campo in cui si è scritto (anche fermandosi a pensare): prima bastava una pausa
+  // di 2,5 s perché un aggiornamento (es. la sessione ogni 45 s in Commesse) ridisegnasse la pagina e facesse uscire.
+  // Un campo solo selezionato, mai toccato, non blocca nulla; dopo 10 minuti fermi gli aggiornamenti passano comunque.
+  let ultimoTasto = 0, campoToccato = null; const inAttesa = [];
+  const scrivendo = () => { const a = document.activeElement; return !!a && a === campoToccato && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/i.test(a.type)) || a.isContentEditable) && Date.now() - ultimoTasto < 600000; };
   const svuotaAttesa = () => { while (inAttesa.length) { try { inAttesa.shift()(); } catch (e) { console.error(e); } } };
-  document.addEventListener('input', () => { ultimoTasto = Date.now(); }, true);
-  document.addEventListener('keydown', () => { ultimoTasto = Date.now(); }, true);
+  document.addEventListener('input', e => { ultimoTasto = Date.now(); campoToccato = e.target; }, true);
+  document.addEventListener('keydown', e => { ultimoTasto = Date.now(); if (e.key && e.key.length === 1) campoToccato = e.target; }, true);
+  document.addEventListener('focusin', e => { if (e.target !== campoToccato) campoToccato = null; }, true);
   document.addEventListener('focusout', () => setTimeout(() => { if (!scrivendo()) svuotaAttesa(); }, 0), true);
   setInterval(() => { if (inAttesa.length && !scrivendo()) svuotaAttesa(); }, 800);
   const avvisa = fn => { if (scrivendo()) inAttesa.push(fn); else fn(); };
+  // per le app: «sto scrivendo?» e «fallo quando esco dal campo» (Commesse lo usa nel suo ridisegno)
+  window.fzScrivendo = scrivendo;
+  window.fzDopo = fn => { if (!inAttesa.includes(fn)) inAttesa.push(fn); };
 
   // Ogni raccolta si scarica la prima volta che l'app la apre (a blocchi da 1000 righe)
   const caricate = new Map();

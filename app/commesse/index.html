@@ -2646,7 +2646,7 @@ const Computi = (() => {
   }
   function calc(co) {
     const out = { voci: {}, caps: {}, nvoci: 0, ore: {}, oreTot: 0, costo: 0, ricavo: 0, nan: 0, tmat: 0, tmo: 0, fx: { n: 0, imp: 0, mo: 0, mat: 0, ore: 0 } }; let lav = 0;
-    for (const c of co.capitoli || []) { let t = 0; for (const v of c.voci || []) { const q = vq(v); const an = anOn(v) ? anCalc(co, v) : null; const p = an ? an.prezzo : (pn(v.prezzo) || 0); const imp = r2(q * p); out.voci[v.id] = { q, imp, p, an }; t += imp; out.nvoci++;
+    for (const c of co.capitoli || []) { let t = 0; for (const v of c.voci || []) { const q = vq(v); const an = anOn(v) ? anCalc(co, v) : null; const p = v.pb && pn(v.prezzo) != null ? pn(v.prezzo) : an ? an.prezzo : (pn(v.prezzo) || 0); const imp = r2(q * p); out.voci[v.id] = { q, imp, p, an }; t += imp; out.nvoci++;
         if (!an && v.fix) { out.fx.n++; out.fx.imp += imp; out.fx.mo += q * (pn(v.mo) || 0); out.fx.mat += q * (pn(v.mat) || 0); out.fx.ore += q * (pn(v.ore) || 0); out.oreTot += q * (pn(v.ore) || 0); /* come nell'Excel: costi del preziario nella base di Costi E Ricariche */ const Mm = pn(((co && co.costi) || {}).M); out.tmat += q * r2(pn(v.mat) || 0); out.tmo += q * r2(r2((pn(v.ore) || 0) * 60) * (Mm == null ? 28 : Mm) / 60); }
         if (an) { out.nan++; out.tmat += q * (an.cm + (an.cn || 0)); out.tmo += q * an.cmo; out.costo += q * an.base; out.ricavo += imp; out.oreTot += q * an.ore; for (const [id, h] of Object.entries(an.byQ)) out.ore[id] = (out.ore[id] || 0) + q * h; } }
       out.caps[c.id] = r2(t); lav += r2(t); }
@@ -2718,7 +2718,7 @@ const Computi = (() => {
           cm.F('I' + r, `F${r}*${CR(cMo)}/100+G${r}*${CR(cMat)}/100+H${r}*${CR(cNol)}/100+(F${r}+I_${r})*0`.replace(`+(F${r}+I_${r})*0`, ''), z2);
           cm.F('J' + r, `ROUND((F${r}+G${r}+H${r}+I${r})*(1+${CR(cSg)}/100)*(1+${CR(cUt)}/100),2)`, z2); cm.F('L' + r, `E${r}*(F${r}+G${r}+H${r})`, z2); }
         else { const pp = res ? res.p : 0; cm.S('J' + r, pp, z2); }
-        cm.F('K' + r, `ROUND(E${r}*J${r},2)`, z2); cmRow[v.id] = r; r++; } r++; }
+        if (v.pb && res) cm.S('J' + r, res.p, z2); cm.F('K' + r, `ROUND(E${r}*J${r},2)`, z2); cmRow[v.id] = r; r++; } r++; }
     cm.S('C' + r, 'Totale'); cm.F('K' + r, `SUM(K3:K${r - 1})`, zE); cm.F('L' + r, `SUM(L3:L${r - 1})`, zE); cm.S('C' + (r + 1), 'Margine (ricavo − costo diretto), voci con analisi'); bounds(cm.sh);
     /* Computo (offerta) */
     const c = mk('Computo', [33, 90, 400, 50, 80, 85, 100]); ['N.', 'Codice', 'DESCRIZIONE DEI LAVORI', 'U.M.', 'Quantità', 'Prezzo unit.', 'Importo'].forEach((t, i) => c.S(addr(1, i + 1), t));
@@ -3014,7 +3014,7 @@ const Computi = (() => {
           const ovr = (x) => (x != null && String(x).trim() !== '' && pn(x) != null); const va = v.an || {};
           if (cl) { P('R', m, cR, { z: '0.00####%' }); P('S', m, cS, { z: '0.00####%' }); } else { if (an && ovr(va.rm)) P('R', m, Math.round(pn(va.rm) * 1e6) / 1e8, { z: '0.00####%' }); else F('R', m, '$R$9', gR); if (an && ovr(va.ro)) P('S', m, Math.round(pn(va.ro) * 1e6) / 1e8, { z: '0.00####%' }); else F('S', m, '$S$9', gS); }
           const RO = `ROUND((H${m}+H${m}*R${m})+(N${m}+N${m}*S${m}),2)`; let T;
-          if (an || cl) { T = (an || cl).prezzo; F('T', m, RO, T); }
+          if (v.pb) { T = res.p || 0; P('T', m, T); } else if (an || cl) { T = (an || cl).prezzo; F('T', m, RO, T); }
           else if (fixV) { T = res.p || 0; P('T', m, T); const xc = ws.getCell('X' + m); xc.value = 'PREZIARIO' + (v.fonte ? ': ' + v.fonte : ''); /* colonna nascosta: segna il prezzo non ricaricabile */ }
           else { T = res.p || 0; F('T', m, `IF(H${m}+N${m}=0,${T},${RO})`, T); }
           const Uv = r2(q * T); F('U', m, `F${m}*T${m}`, Uv);
@@ -3204,7 +3204,7 @@ const Computi = (() => {
           else { if (an && ovr(va.rm)) { val(ws, 'R' + m, Math.round(pn(va.rm) * 1e6) / 1e8); ws.getCell('R' + m).numFmt = '0.00####%'; } else fx(ws, 'R' + m, '$R$9', gR);
             if (an && ovr(va.ro)) { val(ws, 'S' + m, Math.round(pn(va.ro) * 1e6) / 1e8); ws.getCell('S' + m).numFmt = '0.00####%'; } else fx(ws, 'S' + m, '$S$9', gS); }
           const RO = `ROUND((H${m}+H${m}*R${m})+(N${m}+N${m}*S${m}),2)`; let Tv;
-          if (an || cl) { Tv = (an || cl).prezzo; fx(ws, 'T' + m, `IF(H${m}+N${m}=0,0,${RO})`, Tv); }
+          if (v.pb) { Tv = res.p || 0; val(ws, 'T' + m, Tv); } else if (an || cl) { Tv = (an || cl).prezzo; fx(ws, 'T' + m, `IF(H${m}+N${m}=0,0,${RO})`, Tv); }
           else if (fixV) { Tv = res.p || 0; val(ws, 'T' + m, Tv); val(ws, 'X' + m, 'PREZIARIO' + (v.fonte ? ': ' + v.fonte : '')); }
           else { Tv = res.p || 0; fx(ws, 'T' + m, `IF(H${m}+N${m}=0,${Tv},${RO})`, Tv); }
           const Uv = r2(q * Tv); fx(ws, 'U' + m, `F${m}*T${m}`, Uv);
@@ -3659,7 +3659,7 @@ async function initStore(){
   }catch(e){ clearTimeout(timer); fallback(); }
 }
 if(!window.claude){ setTimeout(()=>{ if(S.mode==='loading'){ S.mode='local'; localLoad(); render(); } },600); }
-let rq=0; function scheduleRender(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0; if(!document.querySelector('.scrim')&&!document.activeElement?.closest?.('.picker,.sections,.modal,.search,#impform,#setform,.authcard,#uform,#meform,#pwform,#qform,#mform')) render(); else if(S.me&&!S.me.mustChange) renderNav(); }); }
+let rq=0; function scheduleRender(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0; if(window.fzScrivendo&&window.fzScrivendo()){ window.fzDopo(scheduleRender); return; } if(!document.querySelector('.scrim')&&!document.activeElement?.closest?.('.picker,.sections,.modal,.search,#impform,#setform,.authcard,#uform,#meform,#pwform,#qform,#mform')) render(); else if(S.me&&!S.me.mustChange) renderNav(); }); }
 
 // cronologia delle ultime 5 modifiche e creatore non modificabile (DiCo, quadri CE, piani di manutenzione)
 const HIST_COLS=['dico','quadri','manutenzioni','computi','manuali','cabine'];
@@ -4595,7 +4595,7 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-pzagg]');
 const pzOf2=(c,v)=>(c.pz||[]).find(p=>p.id===v.pz)||null;
 function coSyncListino(c){ let n=0; const fmt=(v)=>String(v).replace('.',',');
   // voci prese dalle analisi interne (Dal listino, codice scritto, computi vecchi) non ancora nel preziario: le aggiungo e le collego
-  for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(v.pz||Computi.anOn(v)) continue;
+  for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(v.pz||v.pb||Computi.anOn(v)) continue;
     if(v.fonte!==LS_INT&&String(v.prezzo||'').trim()) continue;
     const x=coOperaDaCod(v.cod); if(!x||lsReg(x)!==LS_INT) continue; coVoceDaOpera(c,v,x); n++; }
   for(const p of (c.pz||[])){ let x=p.lk?byId('listino',p.lk):null;
@@ -4605,7 +4605,7 @@ function coSyncListino(c){ let n=0; const fmt=(v)=>String(v).replace('.',',');
   for(const caps of pzCaps(c)) for(const k of caps||[]) for(const v of k.voci||[]){ if(Computi.anOn(v)||v.fonte!==LS_INT) continue;
     const p=v.pz?pzOf2(c,v):null; const x=p?(p.lk?byId('listino',p.lk):null):coOperaDaCod(v.cod); if(!x||lsReg(x)!==LS_INT||Computi.pn(x.costo)==null) continue;
     let ch=false; const metti=(k,val)=>{ if(val!=null&&Computi.pn(v[k])!==Computi.pn(val)){ v[k]=fmt(val); ch=true; } };
-    if(!p&&Computi.pn(v.prezzo)!==Computi.pn(x.costo)){ v.prezzo=String(x.costo); ch=true; }
+    if(!p&&!v.pb&&Computi.pn(v.prezzo)!==Computi.pn(x.costo)){ v.prezzo=String(x.costo); ch=true; }
     metti('mat',x.mat); metti('mo',x.mo); metti('ore',x.ore); if(ch) n++; }
   return n; }
 /* 4) Correzione: i materiali delle voci prese con «Nostra voce dal listino» erano collegati all'intera analisi
@@ -4653,6 +4653,29 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.dataset||!t.
       f.v.an={on:true,mode:'comp',mo:[],mat:[],nol:[],comp:[...x.comp.map(r=>({id:Computi.nid(),cod:r.cod||'',d:r.d||'',um:r.um||'',q:r.q||'1',c:r.c||'',min:'',lk:x.id})),...(mm?[{id:Computi.nid(),cod:'',d:'Manodopera di posa',um:'',q:'1',c:'',min:String(mm).replace('.',',')}]:[])]}; } });
   try{ coAnModal(); }catch(_){}
   toast('Collegata la nostra voce «'+(x.cod||x.desc)+'» ('+lsReg(x)+')'+(x.comp&&x.comp.length?': analisi con '+x.comp.length+' materiali':''),4000); },0); });   // dopo l'evento: il campo sta perdendo il fuoco
+
+/* Prezzo della voce sempre modificabile e bloccabile.
+   - Si può scrivere il prezzo anche se viene dall'analisi o dal preziario: scrivendolo, la voce si blocca.
+   - Lucchetto chiuso (v.pb): vale il prezzo scritto; analisi, preziario e listino non lo cambiano più
+     (l'analisi resta per costi, ore e margini). Lucchetto aperto: il prezzo torna a seguire analisi/preziario. */
+const coPbFmt=n=>n==null?'':(Math.round(n*100)/100).toFixed(2).replace('.',',');
+function coPbAuto(v){ return Computi.anOn(v)||!!pzOf(v); }
+function coPrezzoHtml(v,ro){ const auto=coPbAuto(v), pb=!!v.pb, src=Computi.anOn(v)?'dall’analisi':pzOf(v)?'dal preziario':'';
+  const tit=pb?'Prezzo bloccato: non cambia con analisi, preziario o listino. Tocca il lucchetto per sbloccarlo'
+    :auto?'Prezzo calcolato '+src+': scrivine uno per bloccarlo':'Prezzo scritto a mano: tocca il lucchetto per bloccarlo (il listino non lo aggiorna più)';
+  return `<span class="copz${pb?' bloccato':''}${auto&&!pb?' calcolato':''}"><input type="text" inputmode="decimal" data-voce="${v.id}" data-k="prezzo" data-pbv="${v.id}" value="${h(auto&&!pb?'':(v.prezzo||''))}" placeholder="${auto&&!pb?'':'Prezzo €'}" ${ro?'disabled':''} title="${h(tit)}" aria-label="Prezzo unitario">`
+   +`<button type="button" class="copb" data-copb="${v.id}" ${ro?'disabled':''} aria-pressed="${pb}" title="${pb?'Sblocca il prezzo':'Blocca il prezzo'}" aria-label="${pb?'Sblocca il prezzo':'Blocca il prezzo'}">${pb?'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>'}</button></span>`; }
+/* prezzo calcolato mostrato nel campo (come segnaposto, così si vede ma si scrive sopra) */
+const _coRefreshPb=coRefresh;
+coRefresh=function(){ const r=_coRefreshPb.apply(this,arguments); try{ const c=CO(); if(!c) return r; let K=null;
+  document.querySelectorAll('#coform input[data-pbv]').forEach(el=>{ const f=coFind(el.dataset.pbv); if(!f||f.v.pb||!coPbAuto(f.v)) return; K=K||Computi.calc(c); const x=K.voci[f.v.id]; const s=x?coPbFmt(x.p):''; if(el.placeholder!==s) el.placeholder=s; }); }catch(e){} return r; };
+/* scrivere sopra un prezzo calcolato lo blocca (prima del gestore dell'app, che poi salva il valore) */
+document.addEventListener('input',e=>{ const el=e.target; if(!el||!el.dataset||!el.dataset.pbv||isViewer()) return; const f=coFind(el.dataset.pbv); if(!f||f.v.pb) return;
+  if(coPbAuto(f.v)){ f.v.pb=1; const w=el.closest('.copz'); if(w){ w.classList.add('bloccato'); w.classList.remove('calcolato'); const b=w.querySelector('.copb'); if(b){ b.setAttribute('aria-pressed','true'); b.title='Sblocca il prezzo'; b.setAttribute('aria-label','Sblocca il prezzo'); } } } },true);
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-copb]'); if(!b||isViewer()) return; e.preventDefault(); const c=CO(); const f=c&&coFind(b.dataset.copb); if(!f) return;
+  coStruct(()=>{ const v=f.v; if(v.pb){ delete v.pb; if(v.pz) pzApply(c); toast(coPbAuto(v)?'Prezzo sbloccato: torna a seguire '+(Computi.anOn(v)?'l’analisi':'il preziario'):'Prezzo sbloccato'); }
+    else { if(String(v.prezzo==null?'':v.prezzo).trim()===''||coPbAuto(v)){ const x=Computi.calc(c).voci[v.id]; if(x) v.prezzo=coPbFmt(x.p); } v.pb=1; toast('Prezzo bloccato a '+(v.prezzo||'0')+' €'); } }); });
+(()=>{ const st=document.createElement('style'); st.textContent=`.copz{display:inline-flex;align-items:center;gap:4px;flex:none}.copz input{width:92px;text-align:right}.copz.calcolato input::placeholder{color:var(--ink);opacity:.9}.copz.calcolato input{border-style:dashed!important}.copz.bloccato input{border-color:var(--accent)!important;font-weight:600}.copb{display:inline-grid;place-items:center;width:32px;height:36px;border-radius:8px;border:1px solid var(--fieldline,rgba(127,127,127,.4));background:var(--surface);color:var(--muted);cursor:pointer;padding:0;flex:none}.copb[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}.copb:disabled{opacity:.5;cursor:default}@media (pointer:coarse){.copb{width:40px;height:40px}}.covhead .p{width:128px!important;padding-right:36px;box-sizing:border-box}@media (pointer:coarse){.covhead .p{width:136px!important;padding-right:44px}}`; document.head.appendChild(st); })();
 /* Materiali Metel da Excel nel computo.
    Tracciato: una riga per articolo con Sigla (marca Metel), Codice articolo, Quantità, U.M., Descrizione;
    facoltativi Capitolo, Quadro, Note. Ogni foglio con queste colonne è un elenco (es. un quadro).
@@ -4809,7 +4832,7 @@ function coMisHtml(v,m,ro){ const I=(k,ph,w)=>`<input type="text" inputmode="tex
 /* ---- Preziario interno del computo: voci collegate ai prezzi, modificando un prezzo si aggiornano tutte ---- */
 const pzOf=(v)=>{ if(!v.pz) return null; const c=CO(); return c&&(c.pz||[]).find(p=>p.id===v.pz)||null; };
 function pzCaps(c){ const L=[c.capitoli]; if(c.base&&c.base.capitoli) L.push(c.base.capitoli); (c.vars||[]).forEach(v=>{ if(v.capitoli) L.push(v.capitoli); }); return [...new Set(L)]; }
-function pzApply(c){ let n=0; for(const caps of pzCaps(c)) for(const k of caps) for(const v of k.voci){ if(!v.pz) continue; const p=(c.pz||[]).find(x=>x.id===v.pz); if(!p){ delete v.pz; continue; } if(String(v.prezzo||'')!==String(p.prezzo||'')){ v.prezzo=p.prezzo||''; n++; } } return n; }
+function pzApply(c){ let n=0; for(const caps of pzCaps(c)) for(const k of caps) for(const v of k.voci){ if(!v.pz||v.pb) continue; const p=(c.pz||[]).find(x=>x.id===v.pz); if(!p){ delete v.pz; continue; } if(String(v.prezzo||'')!==String(p.prezzo||'')){ v.prezzo=p.prezzo||''; n++; } } return n; }
 const pzKey=(d)=>Core.clean(String(d||'').replace(/\s+/g,' ').trim());
 function pzLinkSame(c,p,all){ let n=0; const kd=pzKey(p.desc),kc=pzKey(p.cod); for(const caps of pzCaps(c)) for(const k of caps) for(const v of k.voci){ if(v.pz||Computi.anOn(v)) continue; if((kd&&pzKey(v.desc)===kd)||(kc&&pzKey(v.cod)===kc)){ v.pz=p.id; v.prezzo=p.prezzo||''; n++; } } return n; }
 const pzCount=(c,id)=>{ let n=0; for(const k of c.capitoli) for(const v of k.voci) if(v.pz===id) n++; return n; };
@@ -4824,7 +4847,7 @@ function coVoceHtml(v,n,ro){ const hasM=v.misure&&v.misure.length;
     <textarea class="codesc" data-voce="${v.id}" data-k="desc" rows="2" placeholder="Descrizione della voce" ${ro?'disabled':''}>${h(v.desc||'')}</textarea>
     <span class="coum"><input type="text" data-voce="${v.id}" data-k="um" value="${h(v.um||'')}" placeholder="U.M." ${ro?'disabled':''} style="width:56px"></span>
     ${hasM?`<b class="con" style="min-width:84px;text-align:right" data-vq="${v.id}"></b>`:`<input type="text" inputmode="text" data-voce="${v.id}" data-k="q" value="${h(v.q||'')}" placeholder="Quantità" ${ro?'disabled':''} style="width:92px;text-align:right">`}
-    ${Computi.anOn(v)?`<b class="con" style="width:92px;text-align:right" data-vp="${v.id}" title="Prezzo calcolato dall’analisi dei costi"></b>`:`<input type="text" inputmode="decimal" data-voce="${v.id}" data-k="prezzo" value="${h(v.prezzo||'')}" placeholder="Prezzo €" ${ro||pzOf(v)?'disabled':''} ${pzOf(v)?'title="Prezzo dal preziario del computo: modificalo nella scheda Preziario" style="width:92px;text-align:right;border-style:dashed;background:var(--accent-soft)"':'style="width:92px;text-align:right"'}>`}<b class="con" style="min-width:96px;text-align:right" data-vi="${v.id}"></b>
+    ${coPrezzoHtml(v,ro)}<b class="con" style="min-width:96px;text-align:right" data-vi="${v.id}"></b>
     ${ro?'':`<span class="row coacts" style="gap:2px;flex-wrap:nowrap"><button class="btn sm ghost" data-coa="${hasM?'addmis':'tomis'}:${v.id}" title="${hasM?'Aggiungi misura':'Calcola la quantità con misure (parti uguali × lunghezza × larghezza × altezza)'}">${hasM?'+ Misura':'Misure'}</button><button class="btn sm ${v.an&&v.an.on?'':'ghost'}" data-coa="an:${v.id}" title="Analisi del prezzo: manodopera, materiali, noli, spese generali e utile">Analisi</button><button class="btn sm ${pzOf(v)?'':'ghost'}" data-coa="pzlink:${v.id}" title="${pzOf(v)?'Collegata al preziario: clic per scollegare':'Collega la voce al preziario del computo'}">${svgI('Link',14)}</button><button class="btn sm ghost" data-coa="dupvoce:${v.id}" title="Duplica voce">${svgI('CopyPlus',14)}</button><button class="btn sm ghost" data-coa="upvoce:${v.id}" title="Sposta su">${svgI('ArrowUp',14)}</button><button class="btn sm ghost" data-coa="dnvoce:${v.id}" title="Sposta giù">${svgI('ArrowDown',14)}</button><button class="btn sm ghost danger" data-coa="delvoce:${v.id}" title="Elimina voce">${svgI('Trash2',14)}</button></span>`}</div>
     ${CO().pzOpen===v.id?`<div class="row" style="gap:8px;align-items:center;margin:2px 0 6px 36px"><label>Collega a <select data-pzsel="${v.id}"><option value="">— scegli dal preziario —</option>${(CO().pz||[]).map(p=>`<option value="${p.id}">${h((p.cod?p.cod+' · ':'')+String(p.desc||'').slice(0,80))} (${h(p.prezzo||'—')} €)</option>`).join('')}</select></label></div>`:''}
     ${v.fix&&!Computi.anOn(v)?`<div class="row" style="gap:8px;align-items:center;margin:2px 0 6px 36px;font-size:12px;flex-wrap:wrap"><span class="chip" title="Prezzo di vendita del preziario${v.fonte?' ('+h(v.fonte)+')':''}: non si applicano ricarichi, spese generali e utile">Prezzo di preziario${v.fonte?' · '+h(v.fonte):''} · non ricaricabile</span><label>Manodopera €/u <input type="text" inputmode="decimal" data-voce="${v.id}" data-k="mo" value="${h(v.mo||'')}" ${ro?'disabled':''} style="width:78px;text-align:right"></label><label>Minuti/u <input type="text" inputmode="decimal" data-voce="${v.id}" data-k="orem" value="${h(toMin(v.ore))}" ${ro?'disabled':''} style="width:60px;text-align:right"></label><label>Materiali €/u <input type="text" inputmode="decimal" data-voce="${v.id}" data-k="mat" value="${h(v.mat||'')}" ${ro?'disabled':''} style="width:78px;text-align:right"></label>${ro?'':`<button class="btn sm ghost" data-coa="tonp:${v.id}" title="Trasforma in nuovo prezzo (NP): analisi a componenti con materiali e ore di posa del preziario, poi ricaricabile">Crea NP</button>`}</div>`:''}
