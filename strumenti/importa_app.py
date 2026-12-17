@@ -113,6 +113,13 @@ def ritocchi(codice, html):
         sost("async function primusDone(file,target,r){ const g=r.capitoli; g.forEach((x,i)=>{ x.cod=String(i+1); });",
              "async function primusDone(file,target,r){ const g=r.capitoli; const base0=(target==='append'&&CO())?Math.max(0,...CO().capitoli.map(c=>parseInt(c.cod,10)||0)):0; g.forEach((x,i)=>{ x.cod=String(base0+i+1); });")
         fatti.append('tracciato PDF PriMus: riconoscimento robusto, listino, controllo dei numeri d ordine')
+        # il backup automatico ridisegnava la pagina ogni ~6 secondi anche senza fare nulla (la posizione tornava in alto)
+        sost("bkBusy=true; try{\n    if(kind==='auto'){", "bkBusy=true; let fatto=kind!=='auto'; try{\n    if(kind==='auto'){")
+        sost("await bkPrune(); return rec;", "await bkPrune(); fatto=true; return rec;")
+        sost("finally{ bkBusy=false; scheduleRender(); } }", "finally{ bkBusy=false; if(fatto) scheduleRender(); } }")
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'mantieni_scroll.js').read_text(encoding='utf-8') + o)
+        fatti.append('posizione di scorrimento mantenuta e niente ridisegni a vuoto del backup')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

@@ -154,3 +154,6 @@ Il PDF di computo con «Num.Ord. / TARIFFA / DESIGNAZIONE DEI LAVORI / SOMMANO»
 
 ## Aggiornamenti del sito
 Il sito si controlla a ogni apertura (nessuna copia vecchia per 10 minuti). La versione è in fondo al menu utente; se esce una nuova versione mentre l'app è aperta compare «È disponibile una nuova versione» con il pulsante Ricarica.
+
+### Aspetto uguale ovunque
+Il tema scelto nella pagina iniziale o in una qualsiasi app vale per tutte le schede: quella in vista si ricarica appena non si sta scrivendo, le altre quando ci si torna. Dopo un refresh resta quello scelto (il salvataggio sul profilo usa sempre l'aspetto più recente).

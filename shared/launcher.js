@@ -32,8 +32,21 @@ function segnaTema() {
 function cambiaLook(patch) {
   const l = { ...leggiLook(), ...patch };
   scriviLook(l); applicaLook(l); segnaTema();
-  prefs.look = l; salvaPrefs();
+  prefs.look = l; salvaPrefs(); diffondiLook();
 }
+// Un cambio di aspetto vale per tutte le schede: quella in vista si aggiorna subito (appena non si sta scrivendo),
+// le altre si ricaricano quando ci si torna. Anche le app lo comunicano qui.
+function diffondiLook(daFrame) {
+  document.querySelectorAll('#cornici iframe').forEach(f => {
+    if (daFrame && f.contentWindow === daFrame) return;
+    if (f.classList.contains('nascosto')) f.dataset.vecchio = '1';
+    else { try { f.contentWindow.postMessage({ fz: 'look' }, location.origin); } catch {} }
+  });
+}
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.fz !== 'look-cambiato') return;
+  const l = leggiLook(); applicaLook(l); segnaTema(); prefs.look = l; salvaPrefs(); diffondiLook(e.source);
+});
 menu.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => cambiaLook({ tema: b.dataset.tema }));
 menu.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => cambiaLook({ palette: b.dataset.palette }));
 $('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
@@ -153,6 +166,7 @@ function leggiPrefs() {
 }
 let timerPrefs = null;
 function salvaPrefs() {
+  prefs.look = leggiLook();   // l'aspetto più recente (può essere stato cambiato da un'app)
   try { localStorage.setItem(PREF_K(), JSON.stringify(prefs)); } catch {}
   if (sb && prof) { clearTimeout(timerPrefs); timerPrefs = setTimeout(() => sb.rpc('salva_preferenze', { p: prefs }).then(() => {}, () => {}), 600); }
 }
@@ -271,7 +285,7 @@ function mostraScheda(id) {
   const inApp = id !== 'home';
   document.body.classList.toggle('in-scheda', inApp);
   $('cornici').classList.toggle('nascosto', !inApp);
-  [...$('cornici').children].forEach(f => f.classList.toggle('nascosto', f.dataset.scheda !== id));
+  [...$('cornici').children].forEach(f => { f.classList.toggle('nascosto', f.dataset.scheda !== id); if (f.dataset.scheda === id && f.dataset.vecchio) { delete f.dataset.vecchio; if (f.tagName === 'IFRAME') f.src = f.src; } });
   if (!inApp) { document.title = 'App Fusaro Impianti'; return; }
   const x = schede.find(y => y.id === id);
   document.title = x.titolo + ' · Fusaro Impianti';
@@ -728,7 +742,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '17/12/2026 · 2';
+const VERSIONE = '17/12/2026 · 4';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');

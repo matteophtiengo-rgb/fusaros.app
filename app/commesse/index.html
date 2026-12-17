@@ -4765,6 +4765,16 @@ async function mxApri(file,vid){ const layer=document.getElementById('layer'); i
 }
 document.addEventListener('change',e=>{ const t=e.target; if(!t||!(t.id==='cometx'||(t.dataset&&t.dataset.cometv))) return; const f=t.files&&t.files[0], vid=t.dataset.cometv||null; t.value=''; if(f&&S.view==='coedit'&&!isViewer()) mxApri(f,vid); });
 (()=>{ const st=document.createElement('style'); st.textContent=`.mxmodal{max-width:760px;width:100%;display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}.mxmodal>header{display:flex;justify-content:space-between;align-items:center;gap:12px}.mxcorpo{overflow:auto;padding:4px 20px 0;min-height:0}.mxmodal>header{padding-left:20px;padding-right:20px}.mxmodal fieldset{border:1px solid var(--line,rgba(127,127,127,.35));border-radius:12px;padding:10px 14px;margin:0 0 12px}.mxmodal legend{font-weight:600;padding:0 6px}.mxmodal fieldset label{display:flex;gap:8px;align-items:flex-start;padding:6px 0;line-height:1.35;overflow-wrap:anywhere}.mxmodal fieldset input{margin-top:3px;flex:none;width:18px;height:18px}.mxriep{padding:10px 14px;border-radius:12px;background:rgba(127,127,127,.12);margin-bottom:10px}.mxno{margin-bottom:10px}.mxno summary{cursor:pointer;font-weight:600;padding:4px 0}.mxno ul{margin:6px 0 0;padding-left:20px;max-height:240px;overflow:auto}.mxno li{padding:2px 0;overflow-wrap:anywhere}.mxmodal .actionbar{position:static;margin-top:8px}.anmodal>header .mxan{margin-left:auto;white-space:nowrap}@media (max-width:560px){.anmodal>header{flex-wrap:wrap;row-gap:8px}.anmodal>header>div:first-child{flex:1 1 0}.anmodal>header::after{content:"";flex-basis:100%;order:2}.anmodal>header .mxan{order:3;margin-left:0}}`; document.head.appendChild(st); })();
+/* Ogni ridisegno della pagina (render) rimette la posizione in alto: qui si ricorda dove eri
+   (pagina e riquadri con la propria barra di scorrimento) e la si rimette dopo il ridisegno. */
+(()=>{ const _render=render;
+  const scorrevoli=()=>[...document.querySelectorAll('body *')].filter(e=>e.scrollTop>0&&e.scrollHeight>e.clientHeight&&/(auto|scroll)/.test(getComputedStyle(e).overflowY));
+  const chiave=e=>{ const sel=e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\s+/).join('.'):''); const stessi=[...document.querySelectorAll(sel)]; return {sel,i:stessi.indexOf(e)}; };
+  render=function(){ const y=window.scrollY, x=window.scrollX; let dentro=[]; try{ dentro=scorrevoli().filter(e=>!e.closest('.scrim')).map(e=>({...chiave(e),top:e.scrollTop})); }catch(_){}
+    const r=_render.apply(this,arguments);
+    const ripristina=()=>{ try{ dentro.forEach(k=>{ const e=document.querySelectorAll(k.sel)[k.i]; if(e&&Math.abs(e.scrollTop-k.top)>2) e.scrollTop=k.top; }); if(y>0&&Math.abs(window.scrollY-y)>2) window.scrollTo(x,y); }catch(_){} };
+    ripristina(); requestAnimationFrame(ripristina); return r; };
+})();
 /* prezzo manuale di un articolo: avviso se il salto è forte; se è un articolo Metel, aggiorna le analisi interne che lo usano */
 const lsJump=(x)=>{ const st=x.storico||[]; if(st.length<2) return null; const a=Computi.pn(st[st.length-2].c), b=Computi.pn(st[st.length-1].c); if(!(a>0)||b==null) return null; const pc=(b-a)/a*100; return Math.abs(pc)>=LS_JUMP?pc:null; };
 const lsFmt=(n)=>String(Math.round(n*100)/100).replace('.',',');
@@ -6418,7 +6428,7 @@ const bkDue=()=>{ const l=lastAuto(); const sl=bkSlot(); return !l||l.at<sl-(BKC
 const archReady=()=>ARCH_COLS.every(c=>S.colReady.has(c));
 async function bkRun(kind='auto'){
   if(bkBusy) return null; if(S.mode!=='db'||!AS||!BKCOL){ if(kind!=='auto') toast('Le copie nell’app si possono fare solo dall’archivio condiviso, con accesso da Editor'); return null; }
-  bkBusy=true; try{
+  bkBusy=true; let fatto=kind!=='auto'; try{
     if(kind==='auto'){ const r=await BKST.collection('lock').doc('run').acquire({holder:S.me?.id||'x',ttlMs:120000}).catch(()=>({acquired:false})); if(!r.acquired) return null;
       const fresh=await BKCOL.get().catch(()=>null); if(fresh){ S.bk=fresh.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.at-a.at); } if(!bkDue()) return null; }
     const j=bkSnapshot(); const counts=bkCounts(j);
@@ -6428,9 +6438,9 @@ async function bkRun(kind='auto'){
     const rec={at:Date.now(),by:S.me?.id||'',kind,asset:up.id,size:up.sizeBytes||blob.size,counts,appVer:APP_VER};
     const id=new Date(rec.at).toISOString().replace(/[-:T.Z]/g,'').slice(0,14)+'_'+uid().slice(-4);
     await BKCOL.doc(id).set(rec); S.bk=[{...rec,id},...S.bk.filter(x=>x.id!==id)];
-    await bkPrune(); return rec;
+    await bkPrune(); fatto=true; return rec;
   }catch(e){ if(kind!=='auto') toast(e.code==='quota_exceeded'?'Spazio per le copie esaurito: elimina qualche copia vecchia':'Copia non riuscita ('+(e.code||'errore')+')',5000); return null; }
-  finally{ bkBusy=false; scheduleRender(); } }
+  finally{ bkBusy=false; if(fatto) scheduleRender(); } }
 async function bkPrune(){ const keep=+BKC().keep||14; const autos=S.bk.filter(x=>x.kind==='auto').sort((a,b)=>b.at-a.at); const pres=S.bk.filter(x=>x.kind==='pre').sort((a,b)=>b.at-a.at);
   for(const x of [...autos.slice(keep),...pres.slice(3)]) await bkDelete(x,true); }
 async function bkDelete(x,quiet){ try{ const r=await AS.delete(x.asset); }catch(e){ if(e.code==='not_uploader'){ if(!x.gone){ const o={...x,gone:true}; delete o.id; await BKCOL.doc(x.id).set(o).catch(()=>{}); } return; } if(!quiet) toast('Eliminazione non riuscita'); return; }

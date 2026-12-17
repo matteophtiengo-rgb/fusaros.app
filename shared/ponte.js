@@ -65,6 +65,7 @@
     const nuovo = { ...att, ...l };
     if (JSON.stringify(att) === JSON.stringify(nuovo)) return;
     try { st.call(localStorage, LOOK_K, JSON.stringify(nuovo)); } catch (e) {}
+    try { if (window.top !== window) window.top.postMessage({ fz: 'look-cambiato' }, location.origin); } catch (e) {}
     clearTimeout(timerLook);
     timerLook = setTimeout(() => { try { if (sb && me) { me.preferenze = { ...(me.preferenze || {}), look: nuovo }; sb.rpc('salva_preferenze', { p: me.preferenze }).then(() => {}, () => {}); } } catch (e) {} }, 800);
   }
@@ -189,6 +190,12 @@
   const daAprire = new URLSearchParams(location.search).get('apri');
   if (daAprire) vaiSezione(daAprire, false);
   // Dalla pagina iniziale: un'altra sezione della stessa app, nella stessa scheda
+  // L'aspetto è stato cambiato altrove (pagina iniziale o altra scheda): ricarico l'app, ma mai mentre si scrive
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.fz !== 'look') return;
+    const via = () => { if (window.fzScrivendo && window.fzScrivendo()) return setTimeout(via, 1500); location.reload(); };
+    setTimeout(via, 200);
+  });
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.fz !== 'apri' || !e.data.apri) return;
     vaiSezione(e.data.apri, true);
