@@ -145,3 +145,12 @@ Nel computo il prezzo di ogni voce si può sempre scrivere, anche quando viene d
 - Scrivendo sopra un prezzo calcolato, la voce si blocca da sola (lucchetto pieno).
 - Lucchetto chiuso: vale il prezzo scritto, nei totali, nel PDF e negli Excel; analisi, preziario e listino non lo cambiano. Costi, ore e margini restano quelli dell'analisi.
 - Lucchetto aperto: il prezzo torna a seguire analisi o preziario.
+
+## Computo PDF (tracciato PriMus)
+Il PDF di computo con «Num.Ord. / TARIFFA / DESIGNAZIONE DEI LAVORI / SOMMANO» (anche senza prezzi) è letto come capitoli, voci con codice, U.M. e righe di misura.
+- Dopo la lettura il messaggio dice se i numeri d'ordine sono completi («56 voci su 56») oppure quali mancano.
+- Funziona per «Importa computo», «Aggiungi da computo di terzi» (la numerazione dei capitoli prosegue) e «Importa nel listino» (codice, descrizione, U.M., prezzo se c'è).
+- Se il PDF ha i «SOMMANO» ma non è leggibile con certezza, non si importa nulla invece di creare righe sbagliate.
+
+## Aggiornamenti del sito
+Il sito si controlla a ogni apertura (nessuna copia vecchia per 10 minuti). La versione è in fondo al menu utente; se esce una nuova versione mentre l'app è aperta compare «È disponibile una nuova versione» con il pulsante Ricarica.

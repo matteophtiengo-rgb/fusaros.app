@@ -92,6 +92,27 @@ def ritocchi(codice, html):
         # mentre si scrive in un campo, il ridisegno (backup automatico, sessioni, dati) aspetta l'uscita dal campo
         sost("rq=requestAnimationFrame(()=>{rq=0; if(!document.querySelector('.scrim')", "rq=requestAnimationFrame(()=>{rq=0; if(window.fzScrivendo&&window.fzScrivendo()){ window.fzDopo(scheduleRender); return; } if(!document.querySelector('.scrim')")
         fatti.append('niente ridisegni mentre si scrive')
+        # Tracciato PriMus (PDF): riconoscimento più robusto, usato anche per il listino, controllo dei numeri d'ordine
+        sost("const isPrimus=(P)=>{ const t=P.slice(0,4).flat().map(i=>i.s).join(' '); return /DESIGNAZIONE DEI LAVORI/i.test(t)&&/Num\\.?\\s*Ord/i.test(t)&&P.flat().some(i=>/^\\s*SOMMANO\\b/i.test(i.s)); };",
+             "const isPrimus=(P)=>{ const t=P.slice(0,6).flat().map(i=>i.s).join('').replace(/\\s+/g,''); return /DESIGNAZIONEDEILAVORI/i.test(t)&&/Num\\.?Ord/i.test(t)&&P.flat().some(i=>/^\\s*SOMMANO/i.test(i.s)); };\n"
+             "/* voci PriMus -> righe per l'importazione generica (listino): N., Codice, Descrizione, U.M., Quantità, Prezzo, Importo */\n"
+             "function primusRows(r){ const rows=[['N.','Codice','Descrizione','U.M.','Quantità','Prezzo','Importo']]; const pn2=(s)=>{ const v=parseFloat(String(s==null?'':s).replace(/\\./g,'').replace(',','.')); return isNaN(v)?'':v; }; let n=0;\n"
+             "  for(const c of r.capitoli){ rows.push(['','',c.titolo||'Capitolo','','','','']); for(const v of c.voci){ n++; let q=pn2(v.q); if(q===''&&v.misure&&v.misure.length){ q=v.misure.reduce((a,m)=>{ const p=[m.n,m.l,m.w,m.h].filter(x=>x!=='').map(x=>pn2(x)); return a+(p.length?p.reduce((x,y)=>x*y,1):0); },0); } const pr=pn2(v.prezzo); rows.push([n,v.cod||'',v.desc||'',v.um||'',q,pr,(q!==''&&pr!=='')?Math.round(q*pr*100)/100:'']); } } return rows; }")
+        sost("let wb; try{ let xb; if(/\\.pdf$/i.test(file.name)||file.type==='application/pdf'){ toast('Leggo il PDF…',2000); const rows=await pdfToRows(file);",
+             "let wb; try{ let xb; if(/\\.pdf$/i.test(file.name)||file.type==='application/pdf'){ toast('Leggo il PDF…',2000); let rows=null; try{ const P2=await pdfPages(file); if(isPrimus(P2)){ const r2=primusParse(P2); if(r2&&r2.capitoli.length) rows=primusRows(r2); } }catch(e){ console.error('PriMus listino',e); }\n"
+             "    if(!rows&&window.__pdfSomm&&target!=='listino'){ toast('Il PDF è un computo (ha i «SOMMANO») ma non riesco a leggerlo con certezza: non ho importato nulla per non creare righe sbagliate.',8000); return; }\n"
+             "    if(!rows) rows=await pdfToRows(file);")
+        sost("const P=await pdfPages(file); if(isPrimus(P)){ const r=primusParse(P); if(r&&r.capitoli.length){ await primusDone(file,target,r); return; } } else if(isCapitolato(P))",
+             "const P=await pdfPages(file); window.__pdfSomm=P.flat().some(i=>/^\\s*SOMMANO/i.test(i.s)); if(target!=='listino'&&isPrimus(P)){ const r=primusParse(P); if(r&&r.capitoli.length){ await primusDone(file,target,r); return; } } else if(target!=='listino'&&isCapitolato(P))")
+        # numeri d'ordine letti: tutti da 1 al massimo, altrimenti si dice quali mancano
+        sost("nv:items.length,diff,priced,open:items.filter(v=>!v.closed).length}; }",
+             "nv:items.length,diff,priced,open:items.filter(v=>!v.closed).length,ord:(()=>{ const o=items.map(v=>v.n); const mx=o.length?Math.max(...o):0; const miss=[]; for(let i=1;i<=mx;i++) if(!o.includes(i)) miss.push(i); return {max:mx,miss}; })()}; }")
+        sost("'Le quantità coincidono con i “SOMMANO” del PDF.'} ${r.priced?",
+             "'Le quantità coincidono con i “SOMMANO” del PDF.'} ${r.ord?(r.ord.miss.length?`<span style=\"color:var(--danger,#B3261E)\"><b>Mancano i numeri d’ordine ${r.ord.miss.join(', ')}</b> (voci non lette).</span>`:`Numeri d’ordine completi: ${nv} voci su ${r.ord.max}.`):''} ${r.open?`<span style=\"color:var(--danger,#B3261E)\">${r.open} voci senza «SOMMANO»: controllale.</span>`:''} ${r.priced?")
+        # aggiungendo a un computo che ha già dei capitoli, la numerazione prosegue invece di ripartire da 1
+        sost("async function primusDone(file,target,r){ const g=r.capitoli; g.forEach((x,i)=>{ x.cod=String(i+1); });",
+             "async function primusDone(file,target,r){ const g=r.capitoli; const base0=(target==='append'&&CO())?Math.max(0,...CO().capitoli.map(c=>parseInt(c.cod,10)||0)):0; g.forEach((x,i)=>{ x.cod=String(base0+i+1); });")
+        fatti.append('tracciato PDF PriMus: riconoscimento robusto, listino, controllo dei numeri d ordine')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

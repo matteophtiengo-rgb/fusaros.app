@@ -726,9 +726,26 @@ function sezioneBackup(corpo) {
   };
 }
 
+// ---------------- Versione ----------------
+// Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
+const VERSIONE = '17/12/2026 · 2';
+function nuovaVersione() {
+  if ($('nuova-versione')) return;
+  const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');
+  d.innerHTML = '<span>È disponibile una nuova versione del portale.</span><button class="btn">Ricarica</button>';
+  d.querySelector('button').onclick = () => location.reload();
+  document.body.appendChild(d);
+}
+
 // ---------------- Avvio ----------------
 (async () => {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const gia = !!navigator.serviceWorker.controller;   // già gestita da una versione precedente
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // dopo un aggiornamento del sito la pagina aperta resta quella vecchia: lo si dice invece di lasciarla all'insaputa
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (gia) nuovaVersione(); });
+  }
+  $('menu-ver').textContent = 'Versione ' + VERSIONE;
   if (!configurato) {
     leggiPrefs();
     await caricaSezioni();

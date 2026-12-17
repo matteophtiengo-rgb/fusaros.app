@@ -23,7 +23,8 @@ Le 5 app del portale sono copie degli artefatti Claude originali, collegate al l
    - `python3 tests/prova_archivio_comune.py . /tmp/arch` se l'app è Commesse o FV (clienti, indirizzi, lavori, impresa, logo);
    - `python3 tests/prova_testata.py . /tmp/testa` → «ERRORI: 0» (barra in alto, menu, telefono/tablet/PC).
 4. Guarda almeno uno screenshot per tema (chiaro e scuro) della parte modificata.
-5. Commit su `main` e push: GitHub Pages pubblica in circa un minuto; i browser possono tenere la versione vecchia fino a 10 minuti.
+5. Aggiorna `VERSIONE` in `shared/launcher.js` (data e numero): compare in fondo al menu utente e permette di vedere se il browser ha la versione nuova.
+6. Commit su `main` e push: GitHub Pages pubblica in circa un minuto; i browser possono tenere la versione vecchia fino a 10 minuti.
 
 ## Da sapere
 

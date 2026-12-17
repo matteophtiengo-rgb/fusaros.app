@@ -334,3 +334,9 @@ body.con-schede .fz-top{top:46px}
 
 .barra{height:10px;border-radius:5px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden}
 .barra>span{display:block;height:100%;background:var(--accent);transition:width .2s}
+
+/* versione del portale e avviso di aggiornamento */
+.menu-ver{padding:6px 14px 8px;font-size:.75rem;color:var(--text-2);text-align:left}
+#nuova-versione{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;border-radius:var(--radius);background:var(--card);color:var(--text);border:1px solid var(--line-2);box-shadow:var(--shadow);font-size:.9rem}
+#nuova-versione .btn{min-height:var(--tap);padding:0 16px;flex:none}
+@media (max-width:520px){#nuova-versione{flex-direction:column;align-items:stretch;text-align:center;width:calc(100vw - 24px)}}
