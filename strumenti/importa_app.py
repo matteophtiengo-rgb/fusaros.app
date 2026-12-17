@@ -120,6 +120,9 @@ def ritocchi(codice, html):
         o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
         html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'mantieni_scroll.js').read_text(encoding='utf-8') + o)
         fatti.append('posizione di scorrimento mantenuta e niente ridisegni a vuoto del backup')
+        # categorie del listino mancanti nella scaletta (10.50.50, 10.50.60 e il gruppo 10.50.70 degli impianti di terra)
+        sost("'10.50.40.40 - SISTEMI BATTISCOPA E CORNICE',", "'10.50.40.40 - SISTEMI BATTISCOPA E CORNICE','10.50.50 - TUBI-SCATOLE ED ACCESSORI Fe-Al','10.50.60 - TUBI-SCATOLE ED ACCESSORI IN PVC','10.50.70 - COMPONENTI IMPIANTI DI TERRA ED EQ','10.50.70.10 - DISPERSORI','10.50.70.20 - COLLETTORI E CONNETTORI','10.50.70.30 - MORSETTIERE',")
+        fatti.append('categorie listino: aggiunte 10.50.50, 10.50.60, 10.50.70 (e .10 .20 .30)')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
