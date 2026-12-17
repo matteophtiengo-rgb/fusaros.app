@@ -123,6 +123,21 @@ def ritocchi(codice, html):
         # categorie del listino mancanti nella scaletta (10.50.50, 10.50.60 e il gruppo 10.50.70 degli impianti di terra)
         sost("'10.50.40.40 - SISTEMI BATTISCOPA E CORNICE',", "'10.50.40.40 - SISTEMI BATTISCOPA E CORNICE','10.50.50 - TUBI-SCATOLE ED ACCESSORI Fe-Al','10.50.60 - TUBI-SCATOLE ED ACCESSORI IN PVC','10.50.70 - COMPONENTI IMPIANTI DI TERRA ED EQ','10.50.70.10 - DISPERSORI','10.50.70.20 - COLLETTORI E CONNETTORI','10.50.70.30 - MORSETTIERE',")
         fatti.append('categorie listino: aggiunte 10.50.50, 10.50.60, 10.50.70 (e .10 .20 .30)')
+        # Catalogo Metel direttamente dalle analisi (voce del computo e analisi di una voce del listino)
+        sost("async function catOpen(){ if(isViewer()) return;", "async function catOpen(pick){ if(isViewer()) return;")
+        sost("non è disponibile in questa modalità'); return; }", "non è disponibile in questa modalità'); if(pick) pick([]); return; }")
+        sost("Aggiungi al listino Metel (${CAT.sel.size})", "${pick?'Aggiungi all’analisi':'Aggiungi al listino Metel'} (${CAT.sel.size})")
+        sost("Se un codice c’è già nel listino, il prezzo viene aggiornato.", "${pick?'Il costo è il prezzo netto del catalogo.':'Se un codice c’è già nel listino, il prezzo viene aggiornato.'}")
+        sost("b.textContent='Aggiungi al listino Metel ('+CAT.sel.size+')'", "b.textContent=(pick?'Aggiungi all’analisi':'Aggiungi al listino Metel')+' ('+CAT.sel.size+')'")
+        sost("if(t.closest('[data-catclose]')||t.classList.contains('scrim')){ layer.innerHTML=''; return; }", "if(t.closest('[data-catclose]')||t.classList.contains('scrim')){ layer.innerHTML=''; if(pick) pick([]); return; }")
+        sost("layer.innerHTML=''; await lsMetApply(recs); return; }", "layer.innerHTML=''; if(pick){ pick([...recs.values()]); return; } await lsMetApply(recs); return; }")
+        # analisi di una voce del listino
+        sost('<button class="btn sm ghost" data-lsap="1">+ Dal listino</button></div>', '<button class="btn sm ghost" data-lsap="1">+ Dal listino</button><button class="btn sm ghost" data-lsmc="1" title="Cerca un articolo nel catalogo Metel e aggiungilo ai componenti">+ Dal catalogo Metel</button></div>')
+        sost("    if(d.lsap){", "    if(d.lsmc){ layer.innerHTML=''; const r=await new Promise(res=>catOpen(res)); (r||[]).forEach(y=>D.comp.push({cod:y.cod||'',d:y.desc||'',um:y.um||'pz',q:'1',c:String(y.costo||'')})); draw(); return; }\n    if(d.lsap){")
+        # analisi di una voce del computo
+        sost('title="Aggiungi un materiale scegliendolo dal listino">+ Dal listino</button>`}', 'title="Aggiungi un materiale scegliendolo dal listino">+ Dal listino</button><button class="btn sm ghost" data-coa="metpick:${v.id}" title="Cerca un articolo nel catalogo Metel e aggiungilo ai componenti">+ Dal catalogo Metel</button>`}')
+        sost("  else if(k==='lspick'){", "  else if(k==='metpick'){ const r=await new Promise(res=>catOpen(res)); coAnModal(); if(r.length) coStruct(()=>{ const f=coFind(p1); f.v.an=f.v.an||{on:false,mo:[],mat:[],nol:[]}; f.v.an.mode='comp'; f.v.an.comp=f.v.an.comp||[]; r.forEach(x=>f.v.an.comp.push({id:Computi.nid(),cod:x.cod||'',d:x.desc||'',um:x.um||'pz',q:'1',c:String(x.costo||''),min:''})); }); return; }\n  else if(k==='lspick'){")
+        fatti.append('catalogo Metel dalle analisi (voce del computo e voce del listino)')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
