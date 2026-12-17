@@ -239,7 +239,7 @@ function salvaSchede() { try { localStorage.setItem(SK, JSON.stringify({ schede,
 // Schede fissate: restano in alto (a sinistra), seguono l'utente su ogni dispositivo (preferenze)
 // e non si chiudono per sbaglio. Se l'amministratore toglie l'accesso restano, bloccate, con un avviso.
 const FISSE_STD = ['commesse', 'fv'];   // proposte la prima volta: le app più usate, se permesse
-const codiceBase = c => String(c).split('#')[0];
+const codiceBase = c => String(c).split('#')[0].split('@')[0];
 function puoAprire(codice) {
   const c = codiceBase(codice);
   return c.startsWith('app:') ? sezioni.some(z => (z.pagina || '').startsWith('app/' + c.slice(4) + '/')) : sezioni.some(z => z.codice === c);
@@ -320,7 +320,9 @@ const APP_INFO = { commesse: ['Commesse', 'folders'], fv: ['Impianti FV', 'solar
   pulsantiere: ['Domotica', 'device-tablet'], luci: ['Progettazione luci', 'bulb'] };
 function apriScheda(z) {
   const m = /^app\/([^/]+)\//.exec(z.pagina || ''), app = m && APP_INFO[m[1]] ? m[1] : null;
-  const codice = app ? 'app:' + app : z.codice;
+  // ogni sezione ha la sua scheda (così si possono tenere aperte in parallelo); l'app senza sezione è la scheda dell'app
+  const apriSez = app ? new URLSearchParams((z.pagina || '').split('?')[1] || '').get('apri') : '';
+  const codice = app ? 'app:' + app + (apriSez ? '@' + apriSez : '') : z.codice;
   const esiste = schede.find(x => x.codice === codice);
   if (esiste) {
     const f = $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(esiste.id)}"]`);
@@ -330,7 +332,7 @@ function apriScheda(z) {
     if (f && apri) f.contentWindow.postMessage({ fz: 'apri', apri }, location.origin);
     return;
   }
-  const x = { id: 's' + Date.now().toString(36), codice, titolo: app ? APP_INFO[app][0] : z.nome, icona: app ? APP_INFO[app][1] : z.icona, url: encodeURI(z.pagina) };
+  const x = { id: 's' + Date.now().toString(36), codice, titolo: app ? (apriSez && z.nome ? z.nome : APP_INFO[app][0]) : z.nome, icona: app ? (apriSez && z.icona ? z.icona : APP_INFO[app][1]) : z.icona, url: encodeURI(z.pagina) };
   schede.push(x); mostraScheda(x.id);
 }
 function chiudiScheda(id) {
@@ -742,7 +744,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '17/12/2026 · 4';
+const VERSIONE = '17/12/2026 · 5';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');
