@@ -164,6 +164,12 @@ def ritocchi(codice, html):
         sost("if(sz>250000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 256 KB): dividilo in due computi');", "if(sz>4000000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 4 MB): dividilo in due computi');")
         sost("if(vs>250000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 256 KB)');", "if(vs>4000000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 4 MB)');")
         fatti.append('limite dei computi alzato a 4 MB')
+        # il computo NON alimenta più da solo il listino (articoli e voci come analisi): solo se lo chiede chi fa il computo
+        sost("lo fa su tutto il computo.</span></label>", "lo fa su tutto il computo.</span></label><label class=\"chk\" style=\"margin:6px 0 0\"><input type=\"checkbox\" data-cofeed ${c.cop.feed==='1'?'checked':''} ${ro?'disabled':''}><span><b>Aggiungi al listino articoli e analisi di questo computo</b>: se attivo, al salvataggio gli articoli e le voci con analisi finiscono nel listino materiale (fonte «Computo»). Di norma è spento, per tenere leggero il listino.</span></label>")
+        sost("else if(t.dataset&&t.dataset.coautoug!==undefined){", "else if(t.dataset&&t.dataset.cofeed!==undefined){ coPush(); c.cop.feed=t.checked?'1':''; coMark(); rerenderEditor(); }\n  else if(t.dataset&&t.dataset.coautoug!==undefined){")
+        sost("lsFeedAll(c).then(n=>{", "(c.cop&&c.cop.feed==='1'?lsFeedAll(c):Promise.resolve(0)).then(n=>{")
+        sost("else if(kk==='c'&&sec==='comp'){ lsFeed(l,'Computo: '+(CO().titolo||'')).catch(()=>{}); }", "else if(kk==='c'&&sec==='comp'){ if(CO().cop&&CO().cop.feed==='1') lsFeed(l,'Computo: '+(CO().titolo||'')).catch(()=>{}); }")
+        fatti.append('listino alimentato dal computo solo se richiesto')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
