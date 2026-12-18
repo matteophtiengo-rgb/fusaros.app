@@ -145,6 +145,21 @@ def ritocchi(codice, html):
         sost('${k===\'cod\'?\'list="dl-listino"\':\'\'}', "")
         sost('${k===\'cod\'||k===\'d\'?\'list="dl-listino"\':\'\'}', "")
         fatti.append('suggerimenti articoli (listino e catalogo Metel) mentre si scrive nelle analisi')
+        # tabella del listino: tutte le celle allineate sulla stessa riga (quella dei campi), anche quando la descrizione ha il tasto analisi sotto
+        sost('<table class="cosum" style="width:100%;min-width:720px"><thead><tr><th></th><th style="text-align:left">Codice</th>', '<table class="cosum lstbl" style="width:100%;min-width:720px"><thead><tr><th></th><th style="text-align:left">Codice</th>')
+        css = '''<style id="lstbl-css">
+.lstbl th{vertical-align:bottom}
+.lstbl td{vertical-align:top;padding-top:6px;padding-bottom:6px}
+.lstbl td>input[type=text],.lstbl td>div>input[type=text]{height:34px;box-sizing:border-box;margin:0}
+.lstbl td:first-child{padding-top:6px}.lstbl td:first-child input{margin:9px 0 0}
+.lstbl td.con{line-height:34px}
+.lstbl td.muted{line-height:17px;padding-top:15px}
+.lstbl td details summary{line-height:34px;display:block}
+.lstbl td:last-child .btn,.lstbl td:last-child button{height:34px;min-width:34px;display:inline-flex;align-items:center;justify-content:center}
+</style>'''
+        assert html.count('</head>') == 1
+        html = html.replace('</head>', css + '</head>')
+        fatti.append('listino: righe della tabella allineate')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
