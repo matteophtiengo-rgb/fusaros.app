@@ -170,6 +170,12 @@ def ritocchi(codice, html):
         sost("lsFeedAll(c).then(n=>{", "(c.cop&&c.cop.feed==='1'?lsFeedAll(c):Promise.resolve(0)).then(n=>{")
         sost("else if(kk==='c'&&sec==='comp'){ lsFeed(l,'Computo: '+(CO().titolo||'')).catch(()=>{}); }", "else if(kk==='c'&&sec==='comp'){ if(CO().cop&&CO().cop.feed==='1') lsFeed(l,'Computo: '+(CO().titolo||'')).catch(()=>{}); }")
         fatti.append('listino alimentato dal computo solo se richiesto')
+        # allegati del computo (norme, tavole): archivio file del database
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        assert html.count(o) == 1
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'allegati_computo.js').read_text(encoding='utf-8') + o)
+        sost("Di norma è spento, per tenere leggero il listino.</span></label>", "Di norma è spento, per tenere leggero il listino.</span></label>${coAllegatiHtml(c,ro)}")
+        fatti.append('allegati del computo')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
