@@ -179,8 +179,14 @@ def ritocchi(codice, html):
         # voci senza prezzo né analisi: evidenziate in rosso con la dicitura «Da quotare»
         sost('<div class="covoce" id="cov-${v.id}"><div class="covh">', '<div class="covoce${coVuota(v)?\' covuota\':\'\'}" id="cov-${v.id}"><div class="covh">${coVuota(v)?\'<span class="badge-quota">Da quotare</span>\':\'\'}')
         sost('function coVoceHtml(v,n,ro){', "const coVuota=(v)=>{ try{ return !Computi.anOn(v)&&!(Computi.pn(v.prezzo)>0)&&!pzOf(v)&&!String(v.desc||'').trim().startsWith('NOTE'); }catch(_){ return false; } };\nfunction coVoceHtml(v,n,ro){")
-        sost('</head>', '<style id="covuota-css">.covoce.covuota{position:relative;box-shadow:inset 4px 0 0 #e5484d;background:rgba(229,72,77,.09);border-radius:8px}.badge-quota{position:absolute;top:-9px;left:10px;z-index:1;font-size:11px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;border:1px solid #e5484d;color:var(--text,inherit);background:var(--bg,#1c2420);pointer-events:none}</style></head>')
+        sost('</head>', '<style id="covuota-css">.covoce.covuota{position:relative;box-shadow:inset 4px 0 0 var(--quota,#e5484d);background:color-mix(in srgb,var(--quota,#e5484d) 11%,transparent);border-radius:8px}.badge-quota{position:absolute;top:-9px;left:10px;z-index:1;font-size:11px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;border:1px solid var(--quota,#e5484d);color:var(--ink,inherit);background:var(--surface,#1c2420);pointer-events:none}.cocap.covuota{box-shadow:inset 5px 0 0 var(--quota,#e5484d);background-image:linear-gradient(color-mix(in srgb,var(--quota,#e5484d) 7%,transparent),color-mix(in srgb,var(--quota,#e5484d) 7%,transparent))}.badge-quota-n{display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;border:1px solid var(--quota,#e5484d);color:var(--ink,inherit);background:color-mix(in srgb,var(--quota,#e5484d) 16%,transparent);white-space:nowrap}</style></head>')
         fatti.append('voci da quotare evidenziate')
+        sost('<section class="card sec cocap">', '<section class="card sec cocap${k.voci.some(coVuota)?\' covuota\':\'\'}">')
+        sost('<span class="muted" style="white-space:nowrap">${k.voci.length} voci · <b class="con" data-ct="${k.id}"></b></span>', '<span class="muted" style="white-space:nowrap">${k.voci.some(coVuota)?`<b class="badge-quota-n">${k.voci.filter(coVuota).length} da quotare</b> · `:\'\'}${k.voci.length} voci · <b class="con" data-ct="${k.id}"></b></span>')
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        assert html.count(o) == 1
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'colore_quota.js').read_text(encoding='utf-8') + o)
+        fatti.append('capitoli da quotare evidenziati, colore complementare al tema')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
