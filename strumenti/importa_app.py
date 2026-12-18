@@ -240,6 +240,11 @@ def ritocchi(codice, html):
         sost("const p = v.pb && pn(v.prezzo) != null ? pn(v.prezzo)", "const p = v.dsc ? 0 : v.pb && pn(v.prezzo) != null ? pn(v.prezzo)")
         sost("row(rh,{[D]:{t:'MISURA',v:'top'},", "row(rh,v.dsc?{}:{[D]:{t:'MISURA',v:'top'},")
         fatti.append('voci descrittive senza prezzo')
+        # standard generale di costi e ricarichi per i nuovi computi (come le condizioni standard)
+        sost("const coCosti=(x)=>{ if(x&&x.costi) return {...Computi.COSTI0(),...coClone(x.costi)}; return Computi.COSTI0(); };", "const coCostiStd=()=>{ const st=S.settings&&S.settings.costiStd; return st?{...Computi.COSTI0(),...JSON.parse(JSON.stringify(st))}:Computi.COSTI0(); };\nconst coCosti=(x)=>{ if(x&&x.costi) return {...Computi.COSTI0(),...coClone(x.costi)}; return coCostiStd(); };")
+        sost("   <div class=\"grid\" style=\"margin-top:6px\"><div class=\"fld s4\"><label>Totale preventivo (oneri compresi)", "   ${(ro||!isAdmin())?'':`<div class=\"comisl\"><button class=\"btn sm\" data-coa=\"costistd:save\" title=\"Usa questi costi e ricarichi (manodopera, spese generali, utile, trasferte, ricarico materiali e manodopera) per tutti i nuovi computi\">Salva costi e ricarichi come standard</button> <button class=\"btn sm ghost\" data-coa=\"costistd:reset\" title=\"Torna ai valori originali del programma per i nuovi computi\">Ripristina standard originale</button></div>`}\n   <div class=\"grid\" style=\"margin-top:6px\"><div class=\"fld s4\"><label>Totale preventivo (oneri compresi)")
+        sost("  else if(k==='applyric'){", "  else if(k==='costistd'){ if(!isAdmin()){ toast('Solo un amministratore può cambiare lo standard'); return; } if(p1==='save'){ const o=JSON.parse(JSON.stringify(c.costi)); o.prev=''; await saveSettings({...S.settings,costiStd:o}); toast('Costi e ricarichi salvati come standard per i nuovi computi',3500); } else if(p1==='reset'){ if(await confirmAsk('Ripristinare costi e ricarichi originali del programma per i nuovi computi?','Ripristina')){ const st={...S.settings}; delete st.costiStd; await saveSettings(st); toast('Standard originale ripristinato',3000); } } }\n  else if(k==='applyric'){")
+        fatti.append('standard generale di costi e ricarichi')
         fatti.append('riepilogo dei raggruppamenti in Excel e PDF')
         return html, fatti
     fatti = []
