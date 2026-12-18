@@ -187,6 +187,43 @@ def ritocchi(codice, html):
         assert html.count(o) == 1
         html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'colore_quota.js').read_text(encoding='utf-8') + o)
         fatti.append('capitoli da quotare evidenziati, colore complementare al tema')
+        # tabella di riepilogo dei raggruppamenti (capitoli) in Excel e PDF, senza toccare il resto della stampa
+        sost("let r = 12, n = 0, prevT = 0;", "let r = 12, n = 0, prevT = 0; const capInfo = [];")
+        sost("for (const cap of caps || []) { if (!(cap.voci || []).length) continue;", "for (const cap of caps || []) { if (!(cap.voci || []).length) continue; const ci = { t: (cap.cod ? cap.cod + ' - ' : '') + (cap.titolo || ''), m: [], n: 0, v: 0 }; capInfo.push(ci);")
+        sost("sum.U += Uv;\n          cpRow(t, P.sa, ws, m + 1);", "sum.U += Uv; ci.m.push(m); ci.n++; ci.v += Uv;\n          cpRow(t, P.sa, ws, m + 1);")
+        sost("ws.pageSetup.printTitlesRow = '2:4';\n      return { ws, tr, sum }; };", "ws.pageSetup.printTitlesRow = '2:4';\n      return { ws, tr, sum, capInfo }; };")
+        sost("    /* ---------- ordine dei fogli come nel modello ---------- */", r"""    /* ---------- riepilogo dei raggruppamenti (capitoli): foglio in più dopo il computo di vendita ---------- */
+    const riepCap = (o, ver) => { try { const ci = o.capInfo || []; if (ci.length < 2) return; const sn = "'" + String(o.ws.name).replace(/'/g, "''") + "'";
+      const ws = newSheet(cname(vers.length > 1 ? 'Riepilogo ' + (ver.nome || 'Vendita') : 'Riepilogo capitoli'), tSale || tCost, 5); ws.views = [{ state: 'normal' }]; ws.pageSetup.printArea = null; delete ws.pageSetup.printArea;
+      [6, 62, 9, 17, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      const fnt = (b, col) => ({ name: 'Times New Roman', size: 12, bold: !!b, color: { argb: col || 'FF000000' } }); const bd = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+      const dark = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF333333' } };
+      ws.mergeCells('A1:E1'); const t1 = ws.getCell('A1'); t1.value = 'RIEPILOGO PER RAGGRUPPAMENTI'; t1.font = fnt(1, 'FFFFFFFF'); t1.fill = dark; t1.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 21;
+      ['N.', 'RAGGRUPPAMENTO', 'N. VOCI', 'IMPORTO €', 'INCIDENZA'].forEach((x, i) => { const c = ws.getCell(3, i + 1); c.value = x; c.font = fnt(1, 'FFFFFFFF'); c.fill = dark; c.border = bd; c.alignment = { horizontal: 'center', vertical: 'middle' }; }); ws.getRow(3).height = 21;
+      const f0 = 4, tr = f0 + ci.length; let tot = 0; ci.forEach((c, i) => { tot += r2(c.v); });
+      ci.forEach((c, i) => { const r = f0 + i, imp = r2(c.v); const row = ws.getRow(r); row.height = Math.max(15.75, Math.ceil(c.t.length / 58) * 15.75);
+        const put = (col, v, nf, al) => { const x = ws.getCell(r, col); x.value = v; x.font = fnt(0); x.border = bd; x.alignment = { horizontal: al, vertical: 'center', wrapText: col === 2 }; if (nf) x.numFmt = nf; return x; };
+        put(1, i + 1, '0', 'center'); put(2, c.t, null, 'left'); put(3, c.n, '0', 'center');
+        const f = c.m.map((x) => sn + '!U' + x).join('+'); if (f.length < 7000) { const x = put(4, null, '#,##0.00', 'right'); fx(ws, 'D' + r, f, imp); } else put(4, imp, '#,##0.00', 'right');
+        put(5, null, '0.00%', 'right'); fx(ws, 'E' + r, `IF($D$${tr}=0,0,D${r}/$D$${tr})`, tot ? imp / tot : 0); });
+      const tb = (col, v, nf, al) => { const x = ws.getCell(tr, col); if (v != null) x.value = v; x.font = fnt(1); x.border = bd; x.alignment = { horizontal: al, vertical: 'center' }; if (nf) x.numFmt = nf; };
+      tb(1, null, null, 'center'); tb(2, 'Totale lavori', null, 'left'); tb(3, null, '0', 'center'); fx(ws, 'C' + tr, `SUM(C${f0}:C${tr - 1})`, ci.reduce((a, c) => a + c.n, 0)); tb(4, null, '#,##0.00', 'right'); fx(ws, 'D' + tr, `SUM(D${f0}:D${tr - 1})`, tot); tb(5, null, '0.00%', 'right'); fx(ws, 'E' + tr, `SUM(E${f0}:E${tr - 1})`, tot ? 1 : 0);
+      ws.pageSetup.printTitlesRow = undefined; delete ws.pageSetup.printTitlesRow; } catch (e) { console.warn('riepilogo raggruppamenti', e); } };
+    /* ---------- ordine dei fogli come nel modello ---------- */""")
+        sost("outs.push(buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')));", "{ const oo = buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')); outs.push(oo); riepCap(oo, ver); }")
+        sost("if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1); }", r"""if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1);
+    /* riepilogo dei raggruppamenti (capitoli), in coda al foglio di vendita: stesse colonne, stessi bordi */
+    if(multi){ try{ const caps2=c.capitoli.filter(cp=>(cp.voci||[]).length); const rh2=15.75*SV; y+=2*15*SV; need(rh2*4+21*SV);
+      const dk=(a,b,t)=>{ rect(X[a],y,X[b]-X[a],21*SV,thin,S); fillR(X[a],y,X[b]-X[a],21*SV,'#333333'); rect(X[a],y,X[b]-X[a],21*SV,thin,S); cellT([R(t,{size:FS,b:1,color:'#FFFFFF',serif:1})],X[a],y,X[b]-X[a],21*SV,{al:'center',v:'center',size:FS}); };
+      fillR(X[B],y,X[U+1]-X[B],21*SV,'#333333'); dk(B,C,'N.'); dk(C,E,'RAGGRUPPAMENTO'); dk(E,T,'N. voci'); dk(T,U,'Incidenza'); dk(U,U+1,'Importo €'); y+=21*SV;
+      const cell=(a,b,t,al,bold,h)=>{ rect(X[a],y,X[b]-X[a],h,thin,S); if(t!=='') cellT([R(t,{size:FS,b:bold,serif:1})],X[a],y,X[b]-X[a],h,{al,v:'center',size:FS,nowrap:a!==C}); };
+      let tot=0, nv=0; const rows2=caps2.map((cp,i)=>{ let s2=0; for(const v of cp.voci){ const r=k.voci[v.id]; s2+=r&&r.imp?r.imp:0; } tot+=s2; nv+=cp.voci.length; return {i:i+1,t:(cp.cod?cp.cod+' - ':'')+(cp.titolo||''),n:cp.voci.length,imp:s2}; });
+      const pc=(x)=>tot?fmt2(x/tot*100)+'%':'';
+      const line2=(lab,n,inc,imp,bold,i)=>{ const lines=H([R(lab,{size:12,serif:1})],xl(wch[C])+xl(wch[D])-3.2,12)/(12*1.28); const h=Math.max(15.75,Math.ceil(lines-0.01)*15.75)*SV; need(h);
+        cell(B,C,i==null?'':String(i),'center',bold,h); cell(C,E,lab,'left',bold,h); cell(E,T,n==null?'':String(n),'center',bold,h); cell(T,U,inc,'right',bold,h); cell(U,U+1,fmt2(imp),'right',bold,h); y+=h; };
+      rows2.forEach(x=>line2(x.t,x.n,pc(x.imp),x.imp,0,x.i)); line2('Totale lavori',nv,tot?'100,00%':'',tot,1,null);
+    }catch(e){ console.warn('riepilogo raggruppamenti PDF',e); } } }""")
+        fatti.append('riepilogo dei raggruppamenti in Excel e PDF')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
