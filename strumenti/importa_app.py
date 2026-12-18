@@ -176,6 +176,11 @@ def ritocchi(codice, html):
         html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'allegati_computo.js').read_text(encoding='utf-8') + o)
         sost("Di norma è spento, per tenere leggero il listino.</span></label>", "Di norma è spento, per tenere leggero il listino.</span></label>${coAllegatiHtml(c,ro)}")
         fatti.append('allegati del computo')
+        # voci senza prezzo né analisi: evidenziate in rosso con la dicitura «Da quotare»
+        sost('<div class="covoce" id="cov-${v.id}"><div class="covh">', '<div class="covoce${coVuota(v)?\' covuota\':\'\'}" id="cov-${v.id}"><div class="covh">${coVuota(v)?\'<span class="badge-quota">Da quotare</span>\':\'\'}')
+        sost('function coVoceHtml(v,n,ro){', "const coVuota=(v)=>{ try{ return !Computi.anOn(v)&&!(Computi.pn(v.prezzo)>0)&&!pzOf(v)&&!String(v.desc||'').trim().startsWith('NOTE'); }catch(_){ return false; } };\nfunction coVoceHtml(v,n,ro){")
+        sost('</head>', '<style id="covuota-css">.covoce.covuota{border-left:4px solid #e5484d;background:rgba(229,72,77,.09);padding-left:10px;border-radius:8px}.badge-quota{display:inline-block;flex:0 0 auto;font-size:12px;font-weight:700;line-height:1;padding:6px 8px;border-radius:999px;border:1px solid #e5484d;color:var(--text,inherit);background:rgba(229,72,77,.16);align-self:center}</style></head>')
+        fatti.append('voci da quotare evidenziate')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
