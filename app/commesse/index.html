@@ -5066,8 +5066,8 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.dataset||t.d
 const coFind=(id)=>{ for(const k of CO().capitoli){ const i=k.voci.findIndex(v=>v.id===id); if(i>=0) return {cap:k,i,v:k.voci[i]}; } return null; };
 function coRecord(){ const c=CO(); const k=Computi.calc(c); const p=coPack(c); const kb=Computi.calc({...c,capitoli:p.base.capitoli,riep:p.base.riep}); const o={titolo:c.titolo||'Computo',commessa:c.commessa||'',cliente:c.cliente||'',note:c.note||'',cop:c.cop,costi:c.costi,capitoli:p.base.capitoli,riep:p.base.riep,nvars:p.vars.length,bn:c.bn||'',cond:c.cond||condStd(),nvoci:kb.nvoci,tot:kb.tot,author:c.author||S.me?.id||''}; if(c.chk) o.chk=c.chk; if(c.pz&&c.pz.length) o.pz=c.pz; if(c.imp&&c.imp.length) o._imp=c.imp; if(c.id) o.id=c.id; return o; }
 async function saveComputo(){ const c=CO(); if(!c) return null;
-  try{ const rec=coRecord(); const sz=JSON.stringify(rec).length; if(sz>250000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 256 KB): dividilo in due computi');
-    const p=coPack(c); for(const v of p.vars){ const vs=JSON.stringify(v).length; if(vs>250000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 256 KB)'); }
+  try{ const rec=coRecord(); const sz=JSON.stringify(rec).length; if(sz>4000000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 4 MB): dividilo in due computi');
+    const p=coPack(c); for(const v of p.vars){ const vs=JSON.stringify(v).length; if(vs>4000000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 4 MB)'); }
     const out=await putDoc('computi',rec); c.id=out.id; c.imp=null;
     for(let i=0;i<p.vars.length;i++){ const v=p.vars[i]; await putDoc('covars',{id:v.id,comp:out.id,ord:i,nome:v.nome||'Variante',capitoli:v.capitoli,riep:v.riep}); }
     const keep=new Set(p.vars.map(v=>v.id)); for(const v of S.data.covars.filter(v=>v.comp===out.id&&!keep.has(v.id))) await delDoc('covars',v.id);

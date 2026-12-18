@@ -160,6 +160,10 @@ def ritocchi(codice, html):
         assert html.count('</head>') == 1
         html = html.replace('</head>', css + '</head>')
         fatti.append('listino: righe della tabella allineate')
+        # limite di salvataggio dei computi: 4 MB invece di 250 KB (il database regge molto di più)
+        sost("if(sz>250000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 256 KB): dividilo in due computi');", "if(sz>4000000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 4 MB): dividilo in due computi');")
+        sost("if(vs>250000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 256 KB)');", "if(vs>4000000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 4 MB)');")
+        fatti.append('limite dei computi alzato a 4 MB')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
