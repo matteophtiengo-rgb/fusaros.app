@@ -208,6 +208,13 @@ def ritocchi(codice, html):
         put(5, null, '0.00%', 'right'); fx(ws, 'E' + r, `IF($D$${tr}=0,0,D${r}/$D$${tr})`, tot ? imp / tot : 0); });
       const tb = (col, v, nf, al) => { const x = ws.getCell(tr, col); if (v != null) x.value = v; x.font = fnt(1); x.border = bd; x.alignment = { horizontal: al, vertical: 'center' }; if (nf) x.numFmt = nf; };
       tb(1, null, null, 'center'); tb(2, 'Totale lavori', null, 'left'); tb(3, null, '0', 'center'); fx(ws, 'C' + tr, `SUM(C${f0}:C${tr - 1})`, ci.reduce((a, c) => a + c.n, 0)); tb(4, null, '#,##0.00', 'right'); fx(ws, 'D' + tr, `SUM(D${f0}:D${tr - 1})`, tot); tb(5, null, '0.00%', 'right'); fx(ws, 'E' + tr, `SUM(E${f0}:E${tr - 1})`, tot ? 1 : 0);
+      { /* dal totale lavori all'IVA da calcolare: ribasso, oneri, imponibile, IVA, totale IVA inclusa */
+        const RP = co.riep || {}; const pr = pn(RP.rib) || 0, ps = pn(RP.sic) || 0, pi = pn(RP.iva) == null ? 22 : pn(RP.iva); let rr = tr + 1; const dr = [`D${tr}`]; let acc = tot;
+        const ln = (lab, f, res, bold) => { for (let c = 1; c <= 5; c++) { const x = ws.getCell(rr, c); x.font = fnt(bold); x.border = bd; x.alignment = { horizontal: c === 4 ? 'right' : 'left', vertical: 'center' }; } ws.getCell(rr, 2).value = lab; ws.getCell(rr, 4).numFmt = '#,##0.00'; if (typeof f === 'string') fx(ws, 'D' + rr, f, res); else ws.getCell(rr, 4).value = f; rr++; return rr - 1; };
+        if (pr) { const x = r2(-tot * pr / 100); ln('Ribasso (' + String(pr).replace('.', ',') + '%)', `ROUND(-D${tr}*${pr}/100,2)`, x); dr.push('D' + (rr - 1)); acc += x; }
+        if (ps) { ln('Oneri della sicurezza (non ribassabili)', r2(ps), r2(ps)); dr.push('D' + (rr - 1)); acc += r2(ps); }
+        acc = r2(acc); const ri = ln('Imponibile', dr.length > 1 ? dr.join('+') : `D${tr}`, acc, 1); const iv = r2(acc * pi / 100);
+        const rv = ln('IVA (' + String(pi).replace('.', ',') + '%)', `ROUND(D${ri}*${pi}/100,2)`, iv); ln('Totale IVA inclusa', `D${ri}+D${rv}`, r2(acc + iv), 1); }
       ws.pageSetup.printTitlesRow = undefined; delete ws.pageSetup.printTitlesRow; } catch (e) { console.warn('riepilogo raggruppamenti', e); } };
     /* ---------- ordine dei fogli come nel modello ---------- */""")
         sost("outs.push(buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')));", "{ const oo = buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')); outs.push(oo); riepCap(oo, ver); }")
@@ -222,6 +229,10 @@ def ritocchi(codice, html):
       const line2=(lab,n,inc,imp,bold,i)=>{ const lines=H([R(lab,{size:12,serif:1})],xl(wch[C])+xl(wch[D])-3.2,12)/(12*1.28); const h=Math.max(15.75,Math.ceil(lines-0.01)*15.75)*SV; need(h);
         cell(B,C,i==null?'':String(i),'center',bold,h); cell(C,E,lab,'left',bold,h); cell(E,T,n==null?'':String(n),'center',bold,h); cell(T,U,inc,'right',bold,h); cell(U,U+1,fmt2(imp),'right',bold,h); y+=h; };
       rows2.forEach(x=>line2(x.t,x.n,pc(x.imp),x.imp,0,x.i)); line2('Totale lavori',nv,tot?'100,00%':'',tot,1,null);
+      /* dal totale lavori all'IVA da calcolare */
+      if(k.rib) line2('Ribasso'+(Computi.pn(c.riep.rib)?' ('+fmt2(Computi.pn(c.riep.rib))+'%)':''),null,'',k.rib,0,null);
+      if(k.sic) line2('Oneri della sicurezza (non ribassabili)',null,'',k.sic,0,null);
+      line2('Imponibile',null,'',k.imp,1,null); line2('IVA ('+fmt2(Computi.pn(c.riep.iva)==null?22:Computi.pn(c.riep.iva))+'%)',null,'',k.iva,0,null); line2('Totale IVA inclusa',null,'',k.tot,1,null);
     }catch(e){ console.warn('riepilogo raggruppamenti PDF',e); } } }""")
         fatti.append('riepilogo dei raggruppamenti in Excel e PDF')
         return html, fatti
