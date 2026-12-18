@@ -226,7 +226,7 @@ def ritocchi(codice, html):
       cellT([R('RIEPILOGO PER RAGGRUPPAMENTI',{size:FS*1.15,b:1,serif:1})],X[B],y,X[U+1]-X[B],24*SV,{al:'center',v:'center',size:FS*1.15}); y+=34*SV; th();
       const cell=(a,b,t,al,bold,h)=>{ rect(X[a],y,X[b]-X[a],h,thin,S); if(t!=='') cellT([R(t,{size:FS,b:bold,serif:1})],X[a],y,X[b]-X[a],h,{al,v:'center',size:FS,nowrap:a!==C}); };
       let tot=0, nv=0; const rows2=caps2.map((cp,i)=>{ let s2=0; for(const v of cp.voci){ const r=k.voci[v.id]; s2+=r&&r.imp?r.imp:0; } tot+=s2; nv+=cp.voci.length; return {i:cp.cod||(i+1),t:cp.titolo||'',n:cp.voci.length,imp:s2}; });
-      const pc=(x)=>tot?fmt2(x/tot*100)+'%':'';
+      const pc=(x)=>(tot&&x)?fmt2(x/tot*100)+'%':'';
       const line2=(lab,n,inc,imp,bold,i)=>{ const lines=H([R(lab,{size:12,serif:1})],xl(wch[C])+xl(wch[D])-3.2,12)/(12*1.28); const h=Math.max(15.75,Math.ceil(lines-0.01)*15.75)*SV; need(h);
         cell(B,C,i==null?'':String(i),'center',bold,h); cell(C,E,lab,'left',bold,h); cell(E,T,n==null?'':String(n),'center',bold,h); cell(T,U,inc,'right',bold,h); cell(U,U+1,fmt2(imp),'right',bold,h); y+=h; };
       { const pv0=Computi.pn(c.riep.iva)==null?22:Computi.pn(c.riep.iva); const nTr=2+(k.rib?1:0)+(k.sic?1:0)+(pv0?3:1); rows2.forEach((x,i)=>{ if(i===Math.max(0,rows2.length-3)) need(rh2*(Math.min(3,rows2.length)+nTr)); line2(x.t,x.n,pc(x.imp),x.imp,0,x.i); }); } line2('Totale lavori',nv,tot?'100,00%':'',tot,1,null);
