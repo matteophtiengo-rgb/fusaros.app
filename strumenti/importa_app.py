@@ -213,8 +213,8 @@ def ritocchi(codice, html):
         const ln = (lab, f, res, bold) => { for (let c = 1; c <= 5; c++) { const x = ws.getCell(rr, c); x.font = fnt(bold); x.border = bd; x.alignment = { horizontal: c === 4 ? 'right' : 'left', vertical: 'center' }; } ws.getCell(rr, 2).value = lab; ws.getCell(rr, 4).numFmt = '#,##0.00'; if (typeof f === 'string') fx(ws, 'D' + rr, f, res); else ws.getCell(rr, 4).value = f; rr++; return rr - 1; };
         if (pr) { const x = r2(-tot * pr / 100); ln('Ribasso (' + String(pr).replace('.', ',') + '%)', `ROUND(-D${tr}*${pr}/100,2)`, x); dr.push('D' + (rr - 1)); acc += x; }
         if (ps) { ln('Oneri della sicurezza (non ribassabili)', r2(ps), r2(ps)); dr.push('D' + (rr - 1)); acc += r2(ps); }
-        acc = r2(acc); const ri = ln('Imponibile', dr.length > 1 ? dr.join('+') : `D${tr}`, acc, 1); const iv = r2(acc * pi / 100);
-        const rv = ln('IVA (' + String(pi).replace('.', ',') + '%)', `ROUND(D${ri}*${pi}/100,2)`, iv); ln('Totale IVA inclusa', `D${ri}+D${rv}`, r2(acc + iv), 1); }
+        acc = r2(acc); const ri = ln(pi ? 'Imponibile' : 'Totale (IVA esclusa, da calcolare)', dr.length > 1 ? dr.join('+') : `D${tr}`, acc, 1); if (pi) { const iv = r2(acc * pi / 100);
+        const rv = ln('IVA (' + String(pi).replace('.', ',') + '%)', `ROUND(D${ri}*${pi}/100,2)`, iv); ln('Totale IVA inclusa', `D${ri}+D${rv}`, r2(acc + iv), 1); } }
       ws.pageSetup.printTitlesRow = undefined; delete ws.pageSetup.printTitlesRow; } catch (e) { console.warn('riepilogo raggruppamenti', e); } };
     /* ---------- ordine dei fogli come nel modello ---------- */""")
         sost("outs.push(buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')));", "{ const oo = buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')); outs.push(oo); riepCap(oo, ver); }")
@@ -232,7 +232,7 @@ def ritocchi(codice, html):
       /* dal totale lavori all'IVA da calcolare */
       if(k.rib) line2('Ribasso'+(Computi.pn(c.riep.rib)?' ('+fmt2(Computi.pn(c.riep.rib))+'%)':''),null,'',k.rib,0,null);
       if(k.sic) line2('Oneri della sicurezza (non ribassabili)',null,'',k.sic,0,null);
-      line2('Imponibile',null,'',k.imp,1,null); line2('IVA ('+fmt2(Computi.pn(c.riep.iva)==null?22:Computi.pn(c.riep.iva))+'%)',null,'',k.iva,0,null); line2('Totale IVA inclusa',null,'',k.tot,1,null);
+      { const pv=Computi.pn(c.riep.iva)==null?22:Computi.pn(c.riep.iva); if(!pv) line2('Totale (IVA esclusa, da calcolare)',null,'',k.imp,1,null); else { line2('Imponibile',null,'',k.imp,1,null); line2('IVA ('+fmt2(pv)+'%)',null,'',k.iva,0,null); line2('Totale IVA inclusa',null,'',k.tot,1,null); } }
     }catch(e){ console.warn('riepilogo raggruppamenti PDF',e); } } }""")
         # voci descrittive (senza prezzo): non vanno quotate, non sono evidenziate e non stampano quantità
         sost("${hasM?`<div class=\"comisw\">", "${(!ro&&(coVuota(v)||v.dsc))?`<label class=\"chk\" style=\"margin:2px 0 4px 36px;font-size:12px\"><input type=\"checkbox\" data-codsc=\"${v.id}\" ${v.dsc?'checked':''}><span>Voce descrittiva: senza prezzo, non va quotata</span></label>`:''}\n    ${hasM?`<div class=\"comisw\">")
