@@ -138,6 +138,13 @@ def ritocchi(codice, html):
         sost('title="Aggiungi un materiale scegliendolo dal listino">+ Dal listino</button>`}', 'title="Aggiungi un materiale scegliendolo dal listino">+ Dal listino</button><button class="btn sm ghost" data-coa="metpick:${v.id}" title="Cerca un articolo nel catalogo Metel e aggiungilo ai componenti">+ Dal catalogo Metel</button>`}')
         sost("  else if(k==='lspick'){", "  else if(k==='metpick'){ const r=await new Promise(res=>catOpen(res)); coAnModal(); if(r.length) coStruct(()=>{ const f=coFind(p1); f.v.an=f.v.an||{on:false,mo:[],mat:[],nol:[]}; f.v.an.mode='comp'; f.v.an.comp=f.v.an.comp||[]; r.forEach(x=>f.v.an.comp.push({id:Computi.nid(),cod:x.cod||'',d:x.desc||'',um:x.um||'pz',q:'1',c:String(x.costo||''),min:''})); }); return; }\n  else if(k==='lspick'){")
         fatti.append('catalogo Metel dalle analisi (voce del computo e voce del listino)')
+        # suggerimenti mentre si scrive nei componenti delle analisi (listino + catalogo Metel)
+        o = '/* prezzo manuale di un articolo: avviso se il salto è forte'
+        assert html.count(o) == 1
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'suggerisci_art.js').read_text(encoding='utf-8') + o)
+        sost('${k===\'cod\'?\'list="dl-listino"\':\'\'}', "")
+        sost('${k===\'cod\'||k===\'d\'?\'list="dl-listino"\':\'\'}', "")
+        fatti.append('suggerimenti articoli (listino e catalogo Metel) mentre si scrive nelle analisi')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
