@@ -220,9 +220,10 @@ def ritocchi(codice, html):
         sost("outs.push(buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')));", "{ const oo = buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')); outs.push(oo); riepCap(oo, ver); }")
         sost("if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1); }", r"""if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1);
     /* riepilogo dei raggruppamenti (capitoli), in coda al foglio di vendita: stesse colonne, stessi bordi */
-    if(multi){ try{ const caps2=c.capitoli.filter(cp=>(cp.voci||[]).length); const rh2=15.75*SV; y+=2*15*SV; need(rh2*4+21*SV);
+    if(multi){ try{ const caps2=c.capitoli.filter(cp=>(cp.voci||[]).length); const rh2=15.75*SV; let th; const pg2=()=>{ newPg({l:fileName,c:true,r:'IL COMMITTENTE',s:S}); y=TOP; }; const need=(h)=>{ if(y+h>BOT){ pg2(); th(); } }; pg2();
       const dk=(a,b,t)=>{ rect(X[a],y,X[b]-X[a],21*SV,thin,S); fillR(X[a],y,X[b]-X[a],21*SV,'#333333'); rect(X[a],y,X[b]-X[a],21*SV,thin,S); cellT([R(t,{size:FS,b:1,color:'#FFFFFF',serif:1})],X[a],y,X[b]-X[a],21*SV,{al:'center',v:'center',size:FS}); };
-      fillR(X[B],y,X[U+1]-X[B],21*SV,'#333333'); dk(B,C,'N.'); dk(C,E,'RAGGRUPPAMENTO'); dk(E,T,'N. voci'); dk(T,U,'Incidenza'); dk(U,U+1,'Importo €'); y+=21*SV;
+      th=()=>{ fillR(X[B],y,X[U+1]-X[B],21*SV,'#333333'); dk(B,C,'N.'); dk(C,E,'RAGGRUPPAMENTO'); dk(E,T,'N. voci'); dk(T,U,'Incidenza'); dk(U,U+1,'Importo €'); y+=21*SV; };
+      cellT([R('RIEPILOGO PER RAGGRUPPAMENTI',{size:FS*1.15,b:1,serif:1})],X[B],y,X[U+1]-X[B],24*SV,{al:'center',v:'center',size:FS*1.15}); y+=34*SV; th();
       const cell=(a,b,t,al,bold,h)=>{ rect(X[a],y,X[b]-X[a],h,thin,S); if(t!=='') cellT([R(t,{size:FS,b:bold,serif:1})],X[a],y,X[b]-X[a],h,{al,v:'center',size:FS,nowrap:a!==C}); };
       let tot=0, nv=0; const rows2=caps2.map((cp,i)=>{ let s2=0; for(const v of cp.voci){ const r=k.voci[v.id]; s2+=r&&r.imp?r.imp:0; } tot+=s2; nv+=cp.voci.length; return {i:cp.cod||(i+1),t:cp.titolo||'',n:cp.voci.length,imp:s2}; });
       const pc=(x)=>tot?fmt2(x/tot*100)+'%':'';
