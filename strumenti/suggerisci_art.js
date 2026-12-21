@@ -28,12 +28,15 @@
     const qt=document.querySelector(t.dataset.lsae?`input[data-lsae="${riga(t).i}:q"]`:`input[data-an="${t.dataset.an.replace(/:(cod|d)$/,':q')}"]`); if(qt) qt.focus(); };
   const avvia=(t)=>{ const q=t.value.trim(); cur=t; if(q.length<2){ chiudi(); return; } voci=cerca(q); sel=voci.length?0:-1; const mio=++seq; mostra(window.fzMetel?'Cerco nel catalogo Metel…':'');
     clearTimeout(timer); if(!window.fzMetel) return;
-    timer=setTimeout(async()=>{ const prova=async(x)=>{ try{ return await catSearch(x,null,10); }catch(e1){ await new Promise(r=>setTimeout(r,600)); return await catSearch(x,null,10); } };
+    timer=setTimeout(async()=>{ const prova=async(x)=>{ try{ return await catSearch(x,null,500); }catch(e1){ await new Promise(r=>setTimeout(r,600)); return await catSearch(x,null,500); } };
       try{ let r=await prova(q); if(mio!==seq||cur!==t) return;
         /* codice scritto come nel nostro listino (SIGLA.CODICE, es. SNR.OVA44012): nel catalogo Metel il codice è senza sigla */
         const m=q.match(/^[A-Za-z0-9]{2,4}\.(\S{4,})$/); if(!(r.rows||[]).length&&m){ r=await prova(m[1]); if(mio!==seq||cur!==t) return; }
         const gia=new Set(voci.map(x=>Core.clean(x.cod)));
-        (r.rows||[]).map(catRec).filter(x=>!gia.has(Core.clean(x.cod))).slice(0,10).forEach(x=>voci.push({cod:x.cod,desc:x.desc,um:x.um||'pz',costo:x.costo,fonte:'Catalogo Metel'+(x.forn?' · '+x.forn:'')}));
+        /* il catalogo restituisce fino a 500 righe: le ordino per pertinenza (es. «gri 25» trova GRI25 prima di «zigrinato … 25») */
+        const ws=q.toLowerCase().split(/\s+/).filter(Boolean), jn=ws.join(''), esc=(z)=>z.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        const pt=(x)=>{ const d=String(x.desc||'').toLowerCase(), dn=d.replace(/\s+/g,''); let p=0; if(dn.includes(jn)) p+=10; if(d.startsWith(jn)) p+=2; if(String(x.cod||'').toLowerCase().includes(jn)) p+=8; ws.forEach(w=>{ if(new RegExp('(^|[^a-z0-9])'+esc(w)).test(d)) p+=2; }); return p; };
+        (r.rows||[]).map(catRec).filter(x=>!gia.has(Core.clean(x.cod))).map((x,i)=>({x,i,p:pt(x)})).sort((a,b)=>b.p-a.p||a.i-b.i).map(o=>o.x).slice(0,10).forEach(x=>voci.push({cod:x.cod,desc:x.desc,um:x.um||'pz',costo:x.costo,fonte:'Catalogo Metel'+(x.forn?' · '+x.forn:'')}));
         if(sel<0&&voci.length) sel=0; mostra(voci.length?'':'Nessun articolo trovato nel catalogo Metel per «'+q+'»: prova con meno parole o solo il codice'); }catch(_){ if(mio===seq) mostra('Catalogo Metel non raggiungibile in questo momento: riprova tra un attimo'); } },300); };
   document.addEventListener('input',e=>{ const t=e.target; if(e.isTrusted===false) return; if(ok(t)) avvia(t); },true);
   document.addEventListener('keydown',e=>{ if(!box||!cur) return; if(e.key==='Escape'){ chiudi(); return; } if(!voci.length) return;
