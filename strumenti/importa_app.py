@@ -267,7 +267,7 @@ def ritocchi(codice, html):
         # analisi a righe separate: nei materiali la descrizione cerca anche nel catalogo Metel (al posto della tendina del listino)
         sost("${k==='d'&&sec!=='mo'?'list=\"dl-listino\" autocomplete=\"off\"':''}", "${k==='d'&&sec==='nol'?'list=\"dl-listino\" autocomplete=\"off\"':(k==='d'&&sec!=='mo'?'autocomplete=\"off\"':'')}")
         # intestazione "Costo mat." prima del prezzo (la cella è in voce_listino.js)
-        sost('<span class="p">Prezzo €</span>', '<span class="m" title="Costo del materiale per unità, senza ricarichi">Costo mat. €</span><span class="p">Prezzo €</span>')
+        sost('<span class="p">Prezzo €</span>', '<span class="m" title="Costo del materiale per unità, senza ricarichi">Costo mat.</span><span class="p">Prezzo €</span>')
         fatti.append('costo del materiale prima del prezzo')
         return html, fatti
     fatti = []
