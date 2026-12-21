@@ -251,6 +251,9 @@ def ritocchi(codice, html):
         sost("    const V = (key) => String(v[key] ?? '');", "    const V = (key) => String(v[key] ?? '');\n    const VIA = (key) => { const s = String(v[key] ?? '').trim(); return /^(via|viale|v\\.le|vicolo|piazza|p\\.zza|piazzale|corso|c\\.so|strada|str\\.|largo|contrada|c\\.da|localit|loc\\.|borgo|lungo|salita|riviera|rione|frazione|fraz\\.)(\\s|\\.|$)/i.test(s) ? s : 'via ' + s; };")
         sost("con sede in via ${V('imp_via')}", "con sede in ${VIA('imp_via')}")
         sost("(prov. ${V('loc_prov')}), via ${V('loc_via')} n.", "(prov. ${V('loc_prov')}), ${VIA('loc_via')} n.")
+        # voci con lo stesso codice di elenco prezzi: se ne modifichi l'analisi, si aggiornano tutte
+        sost("const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; };", "const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; coSyncAn(c); };\nlet _syncAn=false;\nfunction coSyncAn(c){ if(_syncAn||!c||!c.anModal) return; const f=coFind(c.anModal); const v=f&&f.v; const cod=v&&v.ir&&String(v.ir.cod||'').trim(); if(!cod||!v.an||!v.an.on) return; _syncAn=true; try{ const src=JSON.stringify(v.an); let n=0; (c.capitoli||[]).forEach(k=>(k.voci||[]).forEach(w=>{ if(w===v||!w.ir||String(w.ir.cod||'').trim()!==cod||w.dsc) return; const a=JSON.parse(src); (a.comp||[]).forEach(x=>{ x.id=Computi.nid(); }); w.an=a; n++; })); c.anSyncN=n; }finally{ _syncAn=false; } }")
+        fatti.append('modifica analisi estesa a tutte le voci con lo stesso codice')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

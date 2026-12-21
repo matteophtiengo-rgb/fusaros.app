@@ -5104,7 +5104,9 @@ function coRefresh(){ const c=CO(); if(!c) return; coSyncCosts(c); for(const key
   for(const x of ['lav','rib','sic','imp','iva','tot']) set(`[data-r="${x}"]`,coEur(k[x])); set('#cotot','Totale IVA inclusa '+coEur(k.tot)); return k; }
 const coAfterRender=()=>coRefresh();
 function openCoEditor(x,keep){ const d=coFromDoc(x); S.coedit={...d,id:x.id,av:'',base:null,open:{},undo:[],dirty:!!keep,author:x.author||'',chk:x.chk||null,imp:x.imp||null}; if(d.capitoli.length>3) d.capitoli.forEach(()=>0); S.view='coedit'; histReset(histGet()); render(); window.scrollTo(0,0); }
-const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; };
+const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; coSyncAn(c); };
+let _syncAn=false;
+function coSyncAn(c){ if(_syncAn||!c||!c.anModal) return; const f=coFind(c.anModal); const v=f&&f.v; const cod=v&&v.ir&&String(v.ir.cod||'').trim(); if(!cod||!v.an||!v.an.on) return; _syncAn=true; try{ const src=JSON.stringify(v.an); let n=0; (c.capitoli||[]).forEach(k=>(k.voci||[]).forEach(w=>{ if(w===v||!w.ir||String(w.ir.cod||'').trim()!==cod||w.dsc) return; const a=JSON.parse(src); (a.comp||[]).forEach(x=>{ x.id=Computi.nid(); }); w.an=a; n++; })); c.anSyncN=n; }finally{ _syncAn=false; } }
 function coDoUndo(){ const c=CO(); const s=c.undo.pop(); if(s){ const o=JSON.parse(s); c.capitoli=o.capitoli; c.riep=o.riep; if(o.costi) c.costi=o.costi; coMark(); rerenderEditor(); } }
 function coPush(){ const c=CO(); c.undo.push(JSON.stringify({capitoli:c.capitoli,riep:c.riep,costi:c.costi})); if(c.undo.length>40) c.undo.shift(); }
 function coStruct(fn){ if(isViewer()) return; coPush(); fn(); coMark(); rerenderEditor(); }
