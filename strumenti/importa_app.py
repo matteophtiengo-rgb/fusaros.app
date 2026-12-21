@@ -260,6 +260,10 @@ def ritocchi(codice, html):
         sost("    const righe=[...usate.values()].map(e=>{ const x=coOperaDaCod(e.cod);", "    const KK=Computi.calc(c); const righe=[...usate.values()].map(e=>{ const x=coOperaDaCod(e.cod);")
         sost("<th>Voci con questa analisi</th></tr></thead>", "<th>Voci con questa analisi</th><th>Prezzo nel computo €</th><th></th></tr></thead>")
         sost("Voci con «Nostra voce dal listino»: il prezzo lo calcola", "Con «Modifica analisi» cambi componenti, quantità e costi: la modifica vale per tutte le voci del computo con lo stesso codice. Voci con «Nostra voce dal listino»: il prezzo lo calcola")
+        # preziario: costo reale (materiali + posa) e ricarico effettivo di ogni analisi, accanto al costo del listino
+        sost("<td style=\"text-align:right\" class=\"mono\">${KK.voci[e.first]?h(String(KK.voci[e.first].p.toFixed(2)).replace('.',',')):'—'}</td>", "<td style=\"text-align:right\" class=\"mono\">${(()=>{ const w=coFind(e.first); const a=w&&w.v.an; if(!a||!a.comp) return '—'; let H=0,mn=0; a.comp.forEach(z=>{ const q=Computi.pn(z.q)||0; H+=q*(Computi.pn(z.c)||0); mn+=q*(Computi.pn(z.min)||0); }); e.base=H+mn/60*(Computi.pn(c.costi.M)||0); return h(e.base.toFixed(2).replace('.',',')); })()}</td><td style=\"text-align:right\" class=\"mono\">${KK.voci[e.first]?h(String(KK.voci[e.first].p.toFixed(2)).replace('.',',')):'—'}</td><td style=\"text-align:right\" class=\"mono\">${(e.base&&KK.voci[e.first])?Math.round((KK.voci[e.first].p/e.base-1)*100)+'%':'—'}</td>")
+        sost("<th>Prezzo nel computo €</th>", "<th>Costo reale (materiali + posa) €</th><th>Prezzo nel computo €</th><th>Ricarico effettivo</th>")
+        sost("<th>Costo listino €</th>", "<th>Costo listino € (indicativo)</th>")
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
