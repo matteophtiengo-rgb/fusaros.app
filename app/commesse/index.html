@@ -1232,6 +1232,7 @@ const DicoPdf = (() => {
   function build(data, kk = 1, logo = null) {
     const v = data.values || {}, c = data.checks || {}, k = data.conds || {};
     const V = (key) => String(v[key] ?? '');
+    const VIA = (key) => { const s = String(v[key] ?? '').trim(); return /^(via|viale|v\.le|vicolo|piazza|p\.zza|piazzale|corso|c\.so|strada|str\.|largo|contrada|c\.da|localit|loc\.|borgo|lungo|salita|riviera|rione|frazione|fraz\.)(\s|\.|$)/i.test(s) ? s : 'via ' + s; };
     const B = (key) => ({ box: !!c[key] });
     const sup = (t) => ({ t, sup: true });
     const pdf = new PdfWriter.Doc({ size: 9, k: kk, logo, footer: 'Dichiarazione di conformità – D.M. 37/08 – pag.', footerLeft: data.author ? 'Redatto da: ' + data.author : '' });
@@ -1248,7 +1249,7 @@ const DicoPdf = (() => {
     pdf.para([`Dichiarazione n. ${V('dico_num')}   del ${V('dico_data')}`], { align: 'right', after: 1 });
 
     SEC('Impresa installatrice');
-    pdf.para([`Il sottoscritto ${V('imp_resp')}, titolare o legale rappresentante dell’impresa (ragione sociale) ${V('imp_rag')}, operante nel settore ${V('imp_settore')}, con sede in via ${V('imp_via')} n. ${V('imp_civ')}, comune di ${V('imp_comune')} (prov. ${V('imp_prov')}), tel. ${V('imp_tel')}, e-mail/PEC ${V('imp_mail')}, partita IVA ${V('imp_piva')}`], { align: 'justify' });
+    pdf.para([`Il sottoscritto ${V('imp_resp')}, titolare o legale rappresentante dell’impresa (ragione sociale) ${V('imp_rag')}, operante nel settore ${V('imp_settore')}, con sede in ${VIA('imp_via')} n. ${V('imp_civ')}, comune di ${V('imp_comune')} (prov. ${V('imp_prov')}), tel. ${V('imp_tel')}, e-mail/PEC ${V('imp_mail')}, partita IVA ${V('imp_piva')}`], { align: 'justify' });
     CB('imp_rea_chk', [`iscritta nel registro delle imprese (d.P.R. 7/12/1995, n. 581) della Camera C.I.A.A. di ${V('imp_cciaa')} n. ${V('imp_rea')}`]);
     CB('imp_art_chk', [`iscritta all’Albo provinciale delle imprese artigiane (L. 8/8/1985, n. 443) di ${V('imp_art_prov')} n. ${V('imp_art_num')}`], { after: 3 });
     pdf.para(['abilitata per gli impianti di cui all’art. 1, comma 2, lettere:  ', ...ROW([['lett_a', 'a)'], ['lett_b', 'b)']])], { size: 9 });
@@ -1261,7 +1262,7 @@ const DicoPdf = (() => {
 
     SEC('Committente e luogo di installazione');
     pdf.para([`commissionato da: ${V('com_txt')}`]);
-    pdf.para([`installato nei locali siti nel comune di ${V('loc_comune')} (prov. ${V('loc_prov')}), via ${V('loc_via')} n. ${V('loc_civ')}${V('loc_extra')}`]);
+    pdf.para([`installato nei locali siti nel comune di ${V('loc_comune')} (prov. ${V('loc_prov')}), ${VIA('loc_via')} n. ${V('loc_civ')}${V('loc_extra')}`]);
     if (k.cat) pdf.para([`dati catastali: ${V('cat_txt')}`]);
     pdf.para([`di proprietà di (nome, cognome o ragione sociale e indirizzo): ${V('prop_txt')}`]);
     pdf.para(['in edificio adibito ad uso:  ', ...ROW([['uso_ind', 'industriale'], ['uso_civ', 'civile'], ['uso_com', 'commercio'], ['uso_altri', 'altri usi']]), ' ' + V('uso_altri_txt')]);

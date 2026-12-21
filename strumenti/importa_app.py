@@ -247,6 +247,10 @@ def ritocchi(codice, html):
         sost("  else if(k==='applyric'){", "  else if(k==='costistd'){ if(!isAdmin()){ toast('Solo un amministratore può cambiare lo standard'); return; } if(p1==='save'){ const o=JSON.parse(JSON.stringify(c.costi)); o.prev=''; await saveSettings({...S.settings,costiStd:o}); toast('Costi e ricarichi salvati come standard per i nuovi computi',3500); } else if(p1==='reset'){ if(await confirmAsk('Ripristinare costi e ricarichi originali del programma per i nuovi computi?','Ripristina')){ const st={...S.settings}; delete st.costiStd; await saveSettings(st); toast('Standard originale ripristinato',3000); } } }\n  else if(k==='applyric'){")
         fatti.append('standard generale di costi e ricarichi')
         fatti.append('riepilogo dei raggruppamenti in Excel e PDF')
+        # DiCo: niente "via Via ..." se l'indirizzo contiene già il tipo di strada
+        sost("    const V = (key) => String(v[key] ?? '');", "    const V = (key) => String(v[key] ?? '');\n    const VIA = (key) => { const s = String(v[key] ?? '').trim(); return /^(via|viale|v\\.le|vicolo|piazza|p\\.zza|piazzale|corso|c\\.so|strada|str\\.|largo|contrada|c\\.da|localit|loc\\.|borgo|lungo|salita|riviera|rione|frazione|fraz\\.)(\\s|\\.|$)/i.test(s) ? s : 'via ' + s; };")
+        sost("con sede in via ${V('imp_via')}", "con sede in ${VIA('imp_via')}")
+        sost("(prov. ${V('loc_prov')}), via ${V('loc_via')} n.", "(prov. ${V('loc_prov')}), ${VIA('loc_via')} n.")
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
