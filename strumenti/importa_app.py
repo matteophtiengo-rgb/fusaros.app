@@ -257,6 +257,12 @@ def ritocchi(codice, html):
         # DiCo: scala, piano, interno e dati catastali sempre scritti (spazio vuoto se mancano)
         sost("values.loc_extra=[has(values.loc_scala)&&`, scala ${values.loc_scala}`,has(values.loc_piano)&&`, piano ${values.loc_piano}`,has(values.loc_int)&&`, interno ${values.loc_int}`].filter(Boolean).join('');", "const bl=(x)=>has(x)?String(x).trim():'______'; values.loc_extra=`, scala ${bl(values.loc_scala)}, piano ${bl(values.loc_piano)}, interno ${bl(values.loc_int)}`;")
         sost("values.cat_txt=[has(values.cat_fg)&&`foglio ${values.cat_fg}`,has(values.cat_map)&&`mappale ${values.cat_map}`,has(values.cat_sub)&&`sub. ${values.cat_sub}`].filter(Boolean).join(', ');", "values.cat_txt=`foglio ${bl(values.cat_fg)}, mappale ${bl(values.cat_map)}, sub. ${bl(values.cat_sub)}`;")
+        # preziario: le analisi interne usate si modificano da qui e valgono per tutte le voci con quel codice
+        sost("const e=usate.get(kk)||{cod:v.ir.cod,d:v.ir.d||'',n:0}; e.n++; usate.set(kk,e); }", "const e=usate.get(kk)||{cod:v.ir.cod,d:v.ir.d||'',n:0,first:v.id}; e.n++; usate.set(kk,e); }")
+        sost("<td style=\"text-align:right\" class=\"mono\">${e.n}</td></tr>`; }).join('');", "<td style=\"text-align:right\" class=\"mono\">${e.n}</td><td style=\"text-align:right\" class=\"mono\">${KK.voci[e.first]?h(String(KK.voci[e.first].p.toFixed(2)).replace('.',',')):'—'}</td><td style=\"text-align:center\">${ro?'':`<button type=\"button\" class=\"btn sm\" data-coa=\"an:${e.first}\">Modifica analisi</button>`}</td></tr>`; }).join('');")
+        sost("    const righe=[...usate.values()].map(e=>{ const x=coOperaDaCod(e.cod);", "    const KK=Computi.calc(c); const righe=[...usate.values()].map(e=>{ const x=coOperaDaCod(e.cod);")
+        sost("<th>Voci con questa analisi</th></tr></thead>", "<th>Voci con questa analisi</th><th>Prezzo nel computo €</th><th></th></tr></thead>")
+        sost("Voci con «Nostra voce dal listino»: il prezzo lo calcola", "Con «Modifica analisi» cambi componenti, quantità e costi: la modifica vale per tutte le voci del computo con lo stesso codice. Voci con «Nostra voce dal listino»: il prezzo lo calcola")
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
