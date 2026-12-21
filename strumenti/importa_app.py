@@ -264,6 +264,8 @@ def ritocchi(codice, html):
         sost("<td style=\"text-align:right\" class=\"mono\">${KK.voci[e.first]?h(String(KK.voci[e.first].p.toFixed(2)).replace('.',',')):'—'}</td>", "<td style=\"text-align:right\" class=\"mono\">${(()=>{ const w=coFind(e.first); const a=w&&w.v.an; if(!a||!a.comp) return '—'; let H=0,mn=0; a.comp.forEach(z=>{ const q=Computi.pn(z.q)||0; H+=q*(Computi.pn(z.c)||0); mn+=q*(Computi.pn(z.min)||0); }); e.base=H+mn/60*(Computi.pn(c.costi.M)||0); return h(e.base.toFixed(2).replace('.',',')); })()}</td><td style=\"text-align:right\" class=\"mono\">${KK.voci[e.first]?h(String(KK.voci[e.first].p.toFixed(2)).replace('.',',')):'—'}</td><td style=\"text-align:right\" class=\"mono\">${(e.base&&KK.voci[e.first])?Math.round((KK.voci[e.first].p/e.base-1)*100)+'%':'—'}</td>")
         sost("<th>Prezzo nel computo €</th>", "<th>Costo reale (materiali + posa) €</th><th>Prezzo nel computo €</th><th>Ricarico effettivo</th>")
         sost("<th>Costo listino €</th>", "<th>Costo listino € (indicativo)</th>")
+        # analisi a righe separate: nei materiali la descrizione cerca anche nel catalogo Metel (al posto della tendina del listino)
+        sost("${k==='d'&&sec!=='mo'?'list=\"dl-listino\" autocomplete=\"off\"':''}", "${k==='d'&&sec==='nol'?'list=\"dl-listino\" autocomplete=\"off\"':(k==='d'&&sec!=='mo'?'autocomplete=\"off\"':'')}")
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

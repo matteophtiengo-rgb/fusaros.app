@@ -2,7 +2,7 @@
    prima gli articoli già nel listino (interno e Metel importato), poi il catalogo Metel. */
 (()=>{
   const SEL='input[data-lsae$=":cod"],input[data-lsae$=":d"],input[data-an$=":cod"],input[data-an$=":d"]';
-  const ok=(t)=>t&&t.matches&&t.matches(SEL)&&!t.disabled&&(t.dataset.lsae||/:comp:\d+:(cod|d)$/.test(t.dataset.an||''));
+  const ok=(t)=>t&&t.matches&&t.matches(SEL)&&!t.disabled&&(t.dataset.lsae||/:(comp|mat):\d+:(cod|d)$/.test(t.dataset.an||''));
   let box=null, cur=null, voci=[], sel=-1, timer=0, seq=0;
   const chiudi=()=>{ seq++; clearTimeout(timer); if(box){ box.remove(); box=null; } cur=null; voci=[]; sel=-1; };
   const riga=(t)=>{ const m=(t.dataset.lsae||t.dataset.an).match(/(\d+):(cod|d)$/); return m?{i:m[1],k:m[2]}:null; };
