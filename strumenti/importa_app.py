@@ -215,7 +215,7 @@ def ritocchi(codice, html):
         if (ps) { ln('Oneri della sicurezza (non ribassabili)', r2(ps), r2(ps)); dr.push('D' + (rr - 1)); acc += r2(ps); }
         acc = r2(acc); const ri = ln(pi ? 'Imponibile' : 'Totale (IVA esclusa, da calcolare)', dr.length > 1 ? dr.join('+') : `D${tr}`, acc, 1); if (pi) { const iv = r2(acc * pi / 100);
         const rv = ln('IVA (' + String(pi).replace('.', ',') + '%)', `ROUND(D${ri}*${pi}/100,2)`, iv); ln('Totale IVA inclusa', `D${ri}+D${rv}`, r2(acc + iv), 1); } }
-      ws.pageSetup.printTitlesRow = undefined; delete ws.pageSetup.printTitlesRow; } catch (e) { console.warn('riepilogo raggruppamenti', e); } };
+      ws.pageSetup.printTitlesRow = undefined; delete ws.pageSetup.printTitlesRow; ws.pageSetup.orientation = 'portrait'; ws.pageSetup.paperSize = 9; ws.pageSetup.fitToWidth = 1; ws.pageSetup.fitToHeight = 1; ws.pageSetup.scale = undefined; ws.properties.pageSetUpPr = { fitToPage: true }; ws.pageSetup.horizontalCentered = true; } catch (e) { console.warn('riepilogo raggruppamenti', e); } };
     /* ---------- ordine dei fogli come nel modello ---------- */""")
         sost("outs.push(buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')));", "{ const oo = buildCME(tSale || tCost, ver.capitoli, true, k2, cname(ver.nome || 'Vendita')); outs.push(oo); riepCap(oo, ver); }")
         sost("if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1); }", r"""if(String(cop.valid||'').trim()) tl('Offerta valida fino al '+cop.valid,0,1);
