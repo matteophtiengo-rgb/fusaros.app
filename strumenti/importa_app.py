@@ -254,6 +254,9 @@ def ritocchi(codice, html):
         # voci con lo stesso codice di elenco prezzi: se ne modifichi l'analisi, si aggiornano tutte
         sost("const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; };", "const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; coSyncAn(c); };\nlet _syncAn=false;\nfunction coSyncAn(c){ if(_syncAn||!c||!c.anModal) return; const f=coFind(c.anModal); const v=f&&f.v; const cod=v&&v.ir&&String(v.ir.cod||'').trim(); if(!cod||!v.an||!v.an.on) return; _syncAn=true; try{ const src=JSON.stringify(v.an); let n=0; (c.capitoli||[]).forEach(k=>(k.voci||[]).forEach(w=>{ if(w===v||!w.ir||String(w.ir.cod||'').trim()!==cod||w.dsc) return; const a=JSON.parse(src); (a.comp||[]).forEach(x=>{ x.id=Computi.nid(); }); w.an=a; n++; })); c.anSyncN=n; }finally{ _syncAn=false; } }")
         fatti.append('modifica analisi estesa a tutte le voci con lo stesso codice')
+        # DiCo: scala, piano, interno e dati catastali sempre scritti (spazio vuoto se mancano)
+        sost("values.loc_extra=[has(values.loc_scala)&&`, scala ${values.loc_scala}`,has(values.loc_piano)&&`, piano ${values.loc_piano}`,has(values.loc_int)&&`, interno ${values.loc_int}`].filter(Boolean).join('');", "const bl=(x)=>has(x)?String(x).trim():'______'; values.loc_extra=`, scala ${bl(values.loc_scala)}, piano ${bl(values.loc_piano)}, interno ${bl(values.loc_int)}`;")
+        sost("values.cat_txt=[has(values.cat_fg)&&`foglio ${values.cat_fg}`,has(values.cat_map)&&`mappale ${values.cat_map}`,has(values.cat_sub)&&`sub. ${values.cat_sub}`].filter(Boolean).join(', ');", "values.cat_txt=`foglio ${bl(values.cat_fg)}, mappale ${bl(values.cat_map)}, sub. ${bl(values.cat_sub)}`;")
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
