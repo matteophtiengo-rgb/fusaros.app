@@ -744,7 +744,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '21/12/2026 · 18';
+const VERSIONE = '21/12/2026 · 19';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');
