@@ -72,7 +72,7 @@ Commesse e Archivio FV usano gli stessi dati, salvati una volta sola con app `ar
 
 **Logo dell'impresa**: uno solo per tutte le app: è il logo della copertina di Commesse (`impresa.logoCop = 'lib:<id>'`, immagini in `logosCop`). FV lo legge in `config/copertina.logo` (non più salvato lì), Quadri e cavi in Impostazioni › Report, Domotica e Luci in Impostazioni › PDF. Cambiarlo o toglierlo in un'app vale per tutte; una copia (`fusaro-logo`) resta nel browser per l'avvio.
 
-Il ponte traduce i campi nei due sensi e tiene anche quelli propri dell'altra app. Lo script `supabase/migrazione_archivio_comune.sql` ha copiato i dati esistenti (le righe originali restano come copia). Materiali per computi (listino) e per dichiarazioni sono già unici, in Commesse; cataloghi tecnici (moduli FV, apparecchi, comandi, cavi, piastre) restano delle singole app. Prova: `python3 tests/prova_archivio_comune.py . /tmp/a`.
+Il ponte traduce i campi nei due sensi e tiene anche quelli propri dell'altra app. Lo script `supabase/migrazione_archivio_comune.sql` ha copiato i dati esistenti (le righe originali restano come copia). Listino materiale (listino) e per dichiarazioni sono già unici, in Commesse; cataloghi tecnici (moduli FV, apparecchi, comandi, cavi, piastre) restano delle singole app. Prova: `python3 tests/prova_archivio_comune.py . /tmp/a`.
 
 ## Utenti
 

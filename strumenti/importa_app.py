@@ -296,6 +296,24 @@ def ritocchi(codice, html):
   const rows=(a.comp||[])""", """${al?'text-align:right':''}" ></label>`;
   const rows=(a.comp||[])""")
         fatti.append('contrasti, avvisi compatti, spiegazioni sotto la (i), etichette nelle analisi')
+        # Righe collegate a un'analisi interna: la sincronizzazione dell'originale metteva il totale dell'analisi su ogni riga;
+        # le righe con nome venivano poi corrette, quelle vuote restavano con il totale (costo contato due volte, 22/12/2026)
+        sost("const it=byId('listino',r.lk); if(!it||Computi.pn(it.costo)==null) continue; if(String(r.c||'')!==String(it.costo)){ r.c=it.costo; n++; } } return n; }",
+             "const it=byId('listino',r.lk); if(!it||Computi.pn(it.costo)==null) continue; if(lsTipo(it)==='opera'&&Array.isArray(it.comp)&&it.comp.length) continue; if(String(r.c||'')!==String(it.costo)){ r.c=it.costo; n++; } } return n; }")
+        sost("comp:[...x.comp.map(r=>({id:Computi.nid(),cod:r.cod||''", "comp:[...x.comp.filter(r=>String(r.cod||'').trim()||String(r.d||'').trim()||String(r.c||'').trim()).map(r=>({id:Computi.nid(),cod:r.cod||''", 2)
+        # Duplicati del listino: gestione in strumenti/unisci_listino.js (sostituisce ricerca, riquadro e unione dell'originale)
+        i = html.index("const dupPanel=(!ro&&L.dupOn)?`"); j = html.index("  const tools=ro?'':`<div class=\"row\" style=\"gap:6px;flex-wrap:wrap", i)
+        html = html[:i] + "const dupPanel=(!ro&&L.dupOn)?lsDupHtml(dupG):'';\n" + html[j:]
+        sost("Duplicati${dupG.length?' ('+dupG.length+')':''}</button>", "Duplicati${lsDupVeri(dupG).length?' ('+lsDupVeri(dupG).length+')':''}</button>")
+        sost("${ro||L.dupOn||!lsDupDue()||!lsDupGroups(S.data.listino).length?''", "${ro||L.dupOn||!lsDupDue()||!lsDupVeri(lsDupGroups(S.data.listino)).length?''")
+        sost("nel listino ci sono ${lsDupGroups(S.data.listino).length} gruppi di articoli doppi o con lo stesso codice.", "nel listino ci sono ${lsDupVeri(lsDupGroups(S.data.listino)).length} articoli presenti più volte.")
+        i = html.index("  if(d.lsmerge){ const {byF}=lsScope();"); j = html.index("\n", i)
+        html = html[:i] + "  if(d.lsmerge){ lsDupUnisci(d.lsmerge); return; }" + html[j:]
+        o = "function lsDupGroups(items){ items=items.filter(lsCtl);"
+        if html.count(o) != 1: sys.exit('commesse: lsDupGroups non trovata')
+        i = html.index(o); j = html.index("  return out; }", i) + len("  return out; }")
+        html = html[:i] + (pathlib.Path(__file__).resolve().parent / 'unisci_listino.js').read_text(encoding='utf-8') + html[j:]
+        fatti.append('unione dei duplicati del listino più sicura, righe vuote delle analisi')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

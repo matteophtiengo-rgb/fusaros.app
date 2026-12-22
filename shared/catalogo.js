@@ -454,7 +454,7 @@ export const CATALOGO = [
   "app": "commesse",
   "gruppo": "Archivi",
   "gruppo_ordine": 60,
-  "nome": "Materiali per computi",
+  "nome": "Listino materiale",
   "descrizione": "Listino: prezzi e analisi per i computi",
   "icona": "tag",
   "ordine": 20,
