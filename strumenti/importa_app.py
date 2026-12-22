@@ -314,6 +314,33 @@ def ritocchi(codice, html):
         i = html.index(o); j = html.index("  return out; }", i) + len("  return out; }")
         html = html[:i] + (pathlib.Path(__file__).resolve().parent / 'unisci_listino.js').read_text(encoding='utf-8') + html[j:]
         fatti.append('unione dei duplicati del listino più sicura, righe vuote delle analisi')
+        # Dichiarazioni già emesse: importazione dal modello Word (codice in strumenti/importa_dico.js)
+        o = '/* ================= salvataggio DiCo ================= */'
+        if html.count(o) != 1: sys.exit('commesse: salvataggio DiCo non trovato')
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'importa_dico.js').read_text(encoding='utf-8') + o)
+        sost("<div class=\"row\"><button class=\"btn primary\" data-act=\"newdico\">+ Nuova dichiarazione</button></div></div>",
+             "<div class=\"row\"><label class=\"btn dropbtn\" title=\"Scegli una o più DiCo in Word (.docx), oppure trascinale sul pulsante\">${svgI('FileDown',14)} Importa da Word… <input type=\"file\" id=\"dicofile\" accept=\".docx,.doc\" multiple hidden></label><button class=\"btn primary\" data-act=\"newdico\">+ Nuova dichiarazione</button></div></div>")
+        sost("<button class=\"btn sm\" data-exportpdf=\"${d.id}\">PDF</button>", "<button class=\"btn sm\" data-exportpdf=\"${d.id}\">PDF</button>${d.orig?`<button class=\"btn sm\" data-dworig=\"${d.id}\" title=\"Scarica il file Word importato, così com’era\">Originale</button>`:''}")
+        sost("<button class=\"btn primary\" data-exportpdf=\"${d.id}\">PDF</button>", "<button class=\"btn primary\" data-exportpdf=\"${d.id}\">PDF</button>${d.orig?`<button class=\"btn\" data-dworig=\"${d.id}\">Originale</button>`:''}")
+        sost("<button class=\"btn\" data-act=\"toggleopts\" aria-expanded=\"${!!S.optsOpen}\">${ICON.gear} Opzioni</button></div></div>\n  ${S.optsOpen?`<div class=\"card optpanel\"><div class=\"optgrid\">\n    ${SW('opt','autoNorme'",
+             "${d.orig&&d.id?`<button class=\"btn\" data-dworig=\"${d.id}\" title=\"${h(d.orig.nome)}\">Word originale</button>`:''}<button class=\"btn\" data-act=\"toggleopts\" aria-expanded=\"${!!S.optsOpen}\">${ICON.gear} Opzioni</button></div></div>\n  ${S.optsOpen?`<div class=\"card optpanel\"><div class=\"optgrid\">\n    ${SW('opt','autoNorme'")
+        sost("d.id=null; delete d.hist; delete d.createdBy; d.author=S.me?.id||''; d.stato='bozza'; const n=today(); Object.assign(d.values,{dico_data:n",
+             "d.id=null; delete d.hist; delete d.createdBy; delete d.orig; delete d.importata; d.author=S.me?.id||''; d.stato='bozza'; const n=today(); Object.assign(d.values,{dico_data:n")
+        sost(".dicocards{display:none}", """.dicocards{display:none}
+body.viewer [data-dworig]{display:none!important}
+.dwi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px;overflow-wrap:anywhere}
+.dwi.off>*:not(.dwt){opacity:.72}
+.dwi .dwt{display:flex;gap:10px;align-items:flex-start;flex-wrap:nowrap}
+.dwi .dwt input{margin-top:3px;flex:none}
+.dwi>.pill{margin-top:6px}
+.dwa{margin:8px 0 0;padding:8px 12px 8px 28px;border-radius:8px;border:1px solid var(--line);font-size:13px}
+.dwi select,.dwi input[type=text]{width:100%;min-width:0}
+.dwl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:8px 0 0;font-size:13px}
+.dwl dt{font-weight:600}.dwl dd{margin:0;white-space:pre-line}
+#dw-stato{min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:inherit}
+@media (max-width:900px){.dwi .grid>.fld{grid-column:1/-1}}
+@media (max-width:640px){.dwl{grid-template-columns:minmax(0,1fr);gap:2px}.dwl dd{margin-bottom:8px}}""")
+        fatti.append('importazione delle DiCo già emesse da Word')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
