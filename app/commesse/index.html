@@ -149,6 +149,11 @@ table.ver td{vertical-align:middle}
 body.busy [data-export],body.busy [data-exportpdf],body.busy [data-act=savexport],body.busy [data-act=savepdf]{opacity:.55;pointer-events:none}
 .dicocards{display:none}
 body.viewer [data-dworig]{display:none!important}
+.imqb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;font-size:13.5px}
+.imqb ul{list-style:none;margin:6px 0 0;padding:0}.imqb ul+b{display:block;margin-top:12px}
+.imqb li{display:flex;gap:8px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.imqb li>span:first-child{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.imqb .btn{min-height:40px}
 .dwi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px;overflow-wrap:anywhere}
 .dwi.off>*:not(.dwt){opacity:.72}
 .dwi .dwt{display:flex;gap:10px;align-items:flex-start;flex-wrap:nowrap}
@@ -7104,6 +7109,7 @@ function viewEditor(){
    <div class="tablewrap" ${d.values.mat_mode==='semplificata'?'hidden':''}><table class="mat matt"><thead><tr><th style="width:52px"></th><th>Componente</th><th>Modello / sigla</th><th>Costruttore</th><th class="c">CE</th><th class="c">IMQ/UE</th><th>Altra doc.</th><th></th></tr></thead><tbody>
    ${d.materials.map((m,i)=>`<tr class="mrow" data-mi="${i}"><td class="mhandle"><span class="grip" draggable="true" data-mdrag="${i}" title="Trascina per spostare" aria-hidden="true">⠿</span><span class="marr"><button type="button" class="btn sm ghost" data-mup="${i}" aria-label="Sposta su" ${i===0?'disabled':''}>▲</button><button type="button" class="btn sm ghost" data-mdown="${i}" aria-label="Sposta giù" ${i===d.materials.length-1?'disabled':''}>▼</button></span></td><td><input type="text" data-m="${i}:den" value="${h(m.den)}" aria-label="Componente"></td><td><input type="text" data-m="${i}:mod" value="${h(m.mod)}" aria-label="Modello"></td><td><input type="text" data-m="${i}:cost" value="${h(m.cost)}" aria-label="Costruttore"></td><td class="c"><input type="checkbox" data-m="${i}:ce" ${m.ce?'checked':''} aria-label="CE"></td><td class="c"><input type="checkbox" data-m="${i}:imq" ${m.imq?'checked':''} aria-label="IMQ"></td><td><input type="text" data-m="${i}:doc" value="${h(m.doc)}" aria-label="Documentazione"></td><td><button class="btn sm ghost danger" data-delrow="${i}" aria-label="Rimuovi riga">✕</button></td></tr><tr class="mhint" id="mh-${i}" ${matHint(d,i)?'':'hidden'}><td></td><td colspan="7">${matHint(d,i)}</td></tr>`).join('')}
    ${!d.materials.length?'<tr><td colspan="8" class="muted" style="padding:12px 6px">Nessun materiale. Cerca nell’archivio o aggiungi una riga: al salvataggio i materiali nuovi entrano in archivio, senza doppioni.</td></tr>':''}</tbody></table></div>
+   <div id="imqbox">${imqHtml(d)}</div>
    <div class="subh">Dichiarazioni della relazione</div>
    ${CKD('rel_compat','L’impianto è compatibile con gli impianti preesistenti',d.checks.int_nuovo?'non previsto per un nuovo impianto':'')}${CK('rel_idonei','I componenti sono idonei rispetto all’ambiente di installazione')}${CK('rel_info','Informazioni su numero e caratteristiche degli apparecchi utilizzatori')}
    <div class="grid" style="margin-top:4px">${T('rel_info_txt','Apparecchi utilizzatori (numero, caratteristiche, potenze)','s12',{area:1})}${T('mat_info_txt','Informazioni ulteriori (compaiono nella relazione se compilate)','s12',{area:1})}</div>
@@ -7169,6 +7175,7 @@ function missingFields(d){
   if(livApplies(d)&&(c.int_nuovo||c.int_trasf)&&!v.liv) add('Livello prestazionale CEI 64-8 Cap. 37','s-imp2');
   if(c.d_norme&&!has(v.norme_txt)) add('Normativa tecnica applicata','s-dich');
   if(c.ao_rel&&v.mat_mode!=='semplificata'&&!(d.materials||[]).some((x)=>has(x.den))) add('Relazione materiali senza materiali','s-mat');
+  { const q=imqDubbi(d).length; if(q) add(`Marchio IMQ da controllare su ${q} ${q===1?'materiale':'materiali'}`,'s-mat'); }
   if(c.d_contr&&!(d.verifiche||[]).some((r)=>r.es||r.ok||has(r.val))) add('Nessuna verifica segnata come eseguita','s-ver');
   if(c.af_altro&&!has(v.af_altro_txt)) add('Allegato «altro»: da specificare','s-all');
   if(d.cover?.on){ const au=coverAuto(d); const g=(k)=>d.cover[k]!==undefined?d.cover[k]:au[k]; if(!has(g('t1'))) add('Frontespizio: titolo','s-cov'); if(!has(g('comm'))) add('Frontespizio: committente','s-cov'); }
@@ -7203,7 +7210,7 @@ function onEditorInput(e){
   else if(t.dataset.c!==undefined){ d.checks[t.dataset.c]=t.checked; markDirty(); if(t.dataset.c==='rif_none') rerenderEditor(); if(['alim_mt','amb_spec','coes_prog'].includes(t.dataset.c)) applyAuto(d); }
   else if(t.dataset.opt!==undefined){ if(e.type==='change'&&t.type==='checkbox') return; const k=t.dataset.opt; if(t.type==='range'){ d.opts[k]=+t.value; const sv=document.getElementById('stampv'); if(sv) sv.textContent=Math.round(+t.value*0.3528)+' mm'; markDirty(); return; }
     d.opts[k]=t.checked; markDirty(); applyAuto(d,{dom:false}); if(k==='scad'&&t.checked) syncScad(d); rerenderEditor(); }
-  else if(t.dataset.m){ const [i,k]=t.dataset.m.split(':'); d.materials[+i][k]=t.type==='checkbox'?t.checked:t.value; if(['den','mod','cost'].includes(k)) delete d.materials[+i].dupOk; markDirty(); if(e.type==='input') refreshMatHints(); }
+  else if(t.dataset.m){ const [i,k]=t.dataset.m.split(':'); d.materials[+i][k]=t.type==='checkbox'?t.checked:t.value; if(['den','mod','cost'].includes(k)) delete d.materials[+i].dupOk; if(k!=='doc'&&k!=='ce') delete d.materials[+i].imqV; markDirty(); imqAggiorna(); if(e.type==='input') refreshMatHints(); }
   else if(t.dataset.ver){ const [i,k]=t.dataset.ver.split(':'); d.verifiche[+i][k]=t.type==='checkbox'?t.checked:t.value; markDirty(); }
   else if(t.id==='stato'){ d.stato=t.value; markDirty(); }
   else if(t.dataset.party!==undefined){ if(e.type==='change') return; d.party=d.party||{propSame:true,locMode:'com'}; d.party.propSame=t.checked; if(t.checked&&d.party.locMode==='prop') d.party.locMode='com'; syncParties(d); markDirty(); rerenderEditor(); }
@@ -7466,6 +7473,7 @@ const DicoWord=(()=>{
     metti('rel_info_txt',senzaPunti((/Eventuali informazioni sul numero[^\n]*\n([\s\S]*)$/i.exec(N)||[])[1]));
     if(c.ao_rel&&!mat.length) avvisi.push('tabella dei materiali non trovata'); if(c.ao_rif) avvisi.push('cita dichiarazioni precedenti: aggiungile a mano');
     if(c.int_nuovo&&c.rel_compat) avvisi.push('“compatibile con gli impianti preesistenti” è spuntato su un nuovo impianto: nel modulo del portale non compare');
+    { const q=mat.filter(m=>['togli','verifica'].includes(imqCheck(m).st)); if(q.length) avvisi.push('marchio IMQ da controllare: '+q.map(m=>[m.den,m.mod].filter(Boolean).join(' ')).join(', ')); }
     if(N.includes('[?]')) avvisi.push('alcune caselle non si leggono: controlla le spunte');
     const tp=Rules.detectTypes(v.imp_descr+' '+(v.descr_full||'')), t1=Rules.detectTypes(v.imp_descr); const A=(t1.length?t1:tp).filter(isA);
     const tipo=A.find(x=>x!=='el')||(A.length?'el':t1.filter(isB)[0]||'el');
@@ -7534,6 +7542,46 @@ async function importaDico(files){
 async function dicoOriginale(id){ if(isViewer()){ toast(VIEWER_MSG); return; } const o=byId('dico',id)?.orig; if(!o) return; try{ const r=await fetch(AS.url(o.id)); if(!r.ok) throw new Error('file non trovato'); const u=URL.createObjectURL(await r.blob()); const a=document.createElement('a'); a.href=u; a.download=o.nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000); }catch(e){ toast('Non riesco ad aprire il Word originale: '+(e&&e.message||e)); } }
 document.addEventListener('click',e=>{ const b=e.target.closest?.('[data-dworig]'); if(b){ e.stopPropagation(); dicoOriginale(b.dataset.dworig); } },true);
 document.addEventListener('change',e=>{ if(e.target.id!=='dicofile') return; const F=[...e.target.files]; e.target.value=''; if(F.length) importaDico(F); });
+/* Marchio IMQ nella relazione dei materiali: controlla che sia dichiarato solo se risulta davvero.
+   La marcatura CE la mette il costruttore, l'IMQ è volontario e vale per costruttore e modello precisi.
+   Elenco verificato sulle pagine dei costruttori il 22/12/2026: es = si | no | parte (solo alcuni articoli). */
+const IMQ_NOTI=[
+  {c:/vimar/i,m:/03310|qdsa|distribuzione (dati|segnali)/i,es:'no',t:'la scheda Vimar del quadro segnali riporta solo il CE',u:'https://www.vimar.com/it/it/catalog/product/index/code/03310.1'},
+  {c:/vimar/i,m:/centralin|\bv53/i,es:'si',t:'centralini da incasso V53: marchio IMQ nella scheda Vimar',u:'https://faidate.vimar.com/it/it/catalog/product/index/code/0TV53124.B'},
+  {c:/vimar/i,m:/view|wireless|domotic|conness|smart/i,es:'parte',t:'il deviatore connesso 30802 ha l’IMQ, il comando tapparelle 30804 nella scheda Vimar riporta il CE: va visto codice per codice',u:'https://www.vimar.com/it/it/catalog/product/index/code/30804'},
+  {c:/vimar/i,m:/\b(14203|20203|30203|14209|17039)\b/i,es:'si',t:'marchio IMQ nella scheda Vimar',u:'https://www.vimar.com/it/it/catalog/product/index/code/14203'},
+  {c:/vimar/i,m:/linea|plana|eikon|ark|civile/i,es:'parte',t:'le prese della serie hanno l’IMQ, ma non ogni articolo: indica i codici oppure guarda la scheda',u:'https://www.vimar.com/it/it/catalog/product/index/code/30203.B'},
+  {c:/bocchiotti|hager|inset/i,m:/\bfmp\w*/i,es:'si',t:'certificato IMQ pubblicato nella scheda Hager Bocchiotti',u:'https://hager.com/it/catalogo/prodotti/b10300-fmp20-tubo-corr-pieg-autoest-nero-3321'},
+  {c:/berica/i,m:/h1z2z2/i,es:'si',t:'versione “IMQ” a catalogo Berica: controlla di avere quella',u:'https://bericacavi.com/cavi/solar-cable-h1z2z2-k-cei-en-50618-imq/'},
+  {c:/berica/i,m:/fror|b8\d{6}/i,es:'no',t:'la scheda Berica del FROR blu per esterno non riporta l’IMQ',u:'https://bericacavi.com/images/pdf/st_fror_blu.pdf'},
+  {c:/qubix/i,m:/./,es:'no',t:'la scheda Qubix riporta l’approvazione Force Technology, non l’IMQ',u:'https://www.qubix.it/wp-content/qb-docs/Documentazione_it/Schede_tecniche/M0502701-dts-ita-04.pdf'},
+  {c:/baldassari/i,m:/fg16o?r16|fs17/i,es:'si',t:'certificato IMQ-EFP nel catalogo Baldassari',u:'https://www.baldassaricavi.it/wp-content/themes/baldassaricavi/images/catalog_it.pdf'},
+  {c:/triveneta/i,m:/fg16o?r16/i,es:'si',t:'certificato IMQ-EFP CA01.00728',u:'https://www.latrivenetacavi.com/en/filehandler.axd?id=4705'},
+  {c:/general ?cavi/i,m:/fg16o?r16|fs17|fs18or18/i,es:'si',t:'IMQ EFP nell’elenco prodotti General Cavi',u:'https://www.generalcavi.com/index.php?action=prodotti'},
+  {c:/\bicc\b|italian cable/i,m:/fg16o?r16/i,es:'si',t:'certificato IMQ-EFP CA01.00742',u:'https://icc.it/wp-content/uploads/2021/06/IMQ-EFP_CA01_00742_FG16R16_FG16OH2R16.pdf'},
+  {c:/artibeni/i,m:/dispers|dc5/i,es:'no',t:'il catalogo L’Artibeni non riporta l’IMQ per il dispersore',u:'https://www.artibeni.it/wp-content/uploads/2024/11/CatMatElettrico13Edizione.pdf'},
+];
+const imqGenerico=(c)=>/^\W*$|\bvar[ie]\w*\b|^divers/i.test(String(c||'').trim());
+const imqNoto=(m)=>IMQ_NOTI.find(r=>r.c.test(m.cost||'')&&r.m.test(`${m.den||''} ${m.mod||''}`));
+// st: ok = va bene; togli = dichiarato ma non risulta; verifica = dichiarato senza prova; metti = risulta ma non è spuntato
+function imqCheck(m){ if(!m||!String(m.den||m.mod||'').trim()) return {st:'ok'};
+  const ar=m.refId&&byId('materiali',m.refId); const visto=m.imqV||(ar&&ar.imqV&&matExact(m,ar)?ar.imqV:''); const r=imqNoto(m);
+  if(!m.imq) return r&&r.es==='si'?{st:'metti',t:r.t,u:r.u}:{st:'ok'};
+  if(visto) return {st:'ok'};
+  if(imqGenerico(m.cost)) return {st:'verifica',gen:true,t:/cav|cordin|\bf[sg]1[678]/i.test(`${m.den} ${m.mod}`)?'costruttore non indicato: l’IMQ dipende dalla marca. Cerca “IEMMEQU” stampato sulla guaina e scrivi il costruttore':'costruttore non indicato: l’IMQ dipende dalla marca. Scrivi il costruttore'};
+  if(!r&&Core.normName(m.cost)===Core.normName(IMP().rag)) return {st:'togli',t:'è un quadro costruito da voi: ha la vostra dichiarazione CE, non il marchio IMQ'};
+  if(!r) return {st:'verifica',t:'marchio non ancora verificato: guarda la scheda del costruttore o il prodotto'};
+  return r.es==='si'?{st:'ok'}:{st:r.es==='no'?'togli':'verifica',t:r.t,u:r.u}; }
+const imqDubbi=(d)=>d.values?.mat_mode==='semplificata'?[]:(d.materials||[]).filter(m=>['togli','verifica'].includes(imqCheck(m).st));
+function imqHtml(d){ if(d.values?.mat_mode==='semplificata') return ''; const L=(d.materials||[]).map((m,i)=>({m,i,k:imqCheck(m)})).filter(x=>x.k.st!=='ok'); if(!L.length) return '';
+  const riga=({m,i,k})=>`<li><span><b>${h([m.den,m.mod].filter(Boolean).join(' · '))}</b> – ${h(k.t)}${k.u?` (<a href="${h(k.u)}" target="_blank" rel="noopener">fonte</a>)`:''}</span>${isViewer()?'':`<span class="row">${k.st==='metti'?`<button type="button" class="btn sm" data-imqa="metti:${i}">Spunta IMQ</button>`:`<button type="button" class="btn sm" data-imqa="togli:${i}">Togli IMQ</button>${k.st==='verifica'&&!k.gen?`<button type="button" class="btn sm ghost" data-imqa="visto:${i}">Ho visto il marchio</button>`:''}`}</span>`}</li>`;
+  const A=L.filter(x=>x.k.st!=='metti'), B=L.filter(x=>x.k.st==='metti');
+  return `<div class="imqb" role="status">${A.length?`<b class="warnline">Marchio IMQ da controllare (${A.length})</b><ul>${A.map(riga).join('')}</ul>`:''}${B.length?`<b>IMQ risulta ma non è spuntato (${B.length})</b><ul>${B.map(riga).join('')}</ul>`:''}</div>`; }
+function imqAggiorna(){ const b=document.getElementById('imqbox'); if(b&&E()) b.innerHTML=imqHtml(E()); }
+document.addEventListener('click',async e=>{ const b=e.target.closest?.('[data-imqa]'); if(!b||S.view!=='edit'||isViewer()) return; const [a,i]=b.dataset.imqa.split(':'); const m=E()?.materials[+i]; if(!m) return;
+  if(a==='togli'){ m.imq=false; delete m.imqV; } else if(a==='metti') m.imq=true;
+  else { m.imqV=today(); const o=m.refId&&byId('materiali',m.refId); if(o&&matExact(m,o)) await putDoc('materiali',{...o,imq:true,imqV:m.imqV}); }
+  markDirty(); rerenderEditor(); });
 /* ================= salvataggio DiCo ================= */
 async function saveDico(){
   const d=E();

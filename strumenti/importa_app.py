@@ -341,6 +341,21 @@ body.viewer [data-dworig]{display:none!important}
 @media (max-width:900px){.dwi .grid>.fld{grid-column:1/-1}}
 @media (max-width:640px){.dwl{grid-template-columns:minmax(0,1fr);gap:2px}.dwl dd{margin-bottom:8px}}""")
         fatti.append('importazione delle DiCo già emesse da Word')
+        # Marchio IMQ: dichiarato solo se risulta (codice ed elenco verificato in strumenti/controllo_imq.js)
+        o = '/* ================= salvataggio DiCo ================= */'
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'controllo_imq.js').read_text(encoding='utf-8') + o)
+        sost("   <div class=\"subh\">Dichiarazioni della relazione</div>", "   <div id=\"imqbox\">${imqHtml(d)}</div>\n   <div class=\"subh\">Dichiarazioni della relazione</div>")
+        sost("d.materials[+i][k]=t.type==='checkbox'?t.checked:t.value; if(['den','mod','cost'].includes(k)) delete d.materials[+i].dupOk; markDirty();",
+             "d.materials[+i][k]=t.type==='checkbox'?t.checked:t.value; if(['den','mod','cost'].includes(k)) delete d.materials[+i].dupOk; if(k!=='doc'&&k!=='ce') delete d.materials[+i].imqV; markDirty(); imqAggiorna();")
+        sost("  if(c.d_contr&&!(d.verifiche||[]).some((r)=>r.es||r.ok||has(r.val))) add(", "  { const q=imqDubbi(d).length; if(q) add(`Marchio IMQ da controllare su ${q} ${q===1?'materiale':'materiali'}`,'s-mat'); }\n  if(c.d_contr&&!(d.verifiche||[]).some((r)=>r.es||r.ok||has(r.val))) add(")
+        sost("if(N.includes('[?]')) avvisi.push(", "{ const q=mat.filter(m=>['togli','verifica'].includes(imqCheck(m).st)); if(q.length) avvisi.push('marchio IMQ da controllare: '+q.map(m=>[m.den,m.mod].filter(Boolean).join(' ')).join(', ')); }\n    if(N.includes('[?]')) avvisi.push(")
+        sost("body.viewer [data-dworig]{display:none!important}", """body.viewer [data-dworig]{display:none!important}
+.imqb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;font-size:13.5px}
+.imqb ul{list-style:none;margin:6px 0 0;padding:0}.imqb ul+b{display:block;margin-top:12px}
+.imqb li{display:flex;gap:8px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.imqb li>span:first-child{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.imqb .btn{min-height:40px}""")
+        fatti.append('controllo del marchio IMQ nella relazione materiali')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
