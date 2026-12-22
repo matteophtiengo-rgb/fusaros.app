@@ -3136,8 +3136,8 @@ function DataTable({ id, icon, title, fields, rows, onRows, readOnly, singular, 
     rows.length === 0
       ? h("section", { className: "panel p-8 grid gap-2 justify-items-center text-center hatch" },
           h(Icon, { n: icon || "Package", size: 28, className: "mute" }),
-          h("div", { className: "font-semibold" }, `Nessuna ${singular}`),
-          h("div", { className: "text-[14px] mute max-w-[64ch]" }, readOnly ? "Archivio in sola lettura." : `Aggiungi la prima ${singular} con il pulsante in alto, oppure incolla più righe da Excel.`))
+          h("div", { className: "font-semibold" }, `${singular === "punto luce" ? "Nessun" : "Nessuna"} ${singular}`),
+          h("div", { className: "text-[14px] mute max-w-[64ch]" }, readOnly ? "Archivio in sola lettura." : `Aggiungi ${singular === "punto luce" ? "il primo" : "la prima"} ${singular} con il pulsante in alto, oppure incolla più righe da Excel.`))
       : h("section", { className: "panel overflow-hidden" },
           h("div", { className: "scroll" },
             h("table", { className: "tbl" },
@@ -3156,7 +3156,7 @@ function DataTable({ id, icon, title, fields, rows, onRows, readOnly, singular, 
                       : h("span", { className: "flex gap-1" },
                           F.duplicateRows && h("button", { className: "btn btn-sm !px-1.5", "aria-label": `Duplica ${singular}`, title: "Duplica", onClick: () => dup(r) }, h(Icon, { n: "CopyPlus", size: 13 })),
                           h("button", { className: "btn btn-sm btn-bad !px-1.5", "aria-label": `Elimina ${singular}`, title: "Elimina", onClick: () => setAsk(r.id) }, h(Icon, { n: "Trash2", size: 13 }))))))),
-                !shown.length && h("tr", null, h("td", { colSpan: cols.length + 1, className: "mute" }, `Nessuna ${singular} corrisponde ai filtri.`))),
+                !shown.length && h("tr", null, h("td", { colSpan: cols.length + 1, className: "mute" }, `${singular === "punto luce" ? "Nessun" : "Nessuna"} ${singular} corrisponde ai filtri.`))),
               hasTotals && h("tfoot", null, h("tr", null,
                 cols.map((f, i) => h("td", { key: f.key, className: `mono ${f.type === "number" ? "text-right" : ""}` }, f.total ? computeTotal(f, shown) : i === 0 ? h("span", { className: "lbl" }, "Totali") : "")),
                 h("td", { key: "act" })))))));

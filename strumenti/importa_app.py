@@ -269,6 +269,33 @@ def ritocchi(codice, html):
         # intestazione "Costo mat." prima del prezzo (la cella è in voce_listino.js)
         sost('<span class="p">Prezzo €</span>', '<span class="m" title="Costo del materiale per unità, senza ricarichi">Costo mat.</span><span class="mo" title="Costo della manodopera per unità, senza ricarichi">Costo manod.</span><span class="p">Prezzo €</span>')
         fatti.append('costo del materiale prima del prezzo')
+        # Controllo interfacce del 22/12/2026: contrasti, avvisi compatti, spiegazioni sotto la (i), finestra Analisi
+        sost('.chip .lt{font-family:var(--f-mono);font-size:11px;opacity:.7;', '.chip .lt{font-family:var(--f-mono);font-size:11.5px;opacity:.95;')
+        sost('.pill.ex{background:var(--accent-soft);color:var(--accent)}', '.pill.ex{background:var(--accent-soft);color:color-mix(in srgb,var(--accent) 80%,var(--ink))}')
+        sost('.skcode{background:var(--accent-soft);color:var(--accent);', '.skcode{background:var(--accent-soft);color:color-mix(in srgb,var(--accent) 80%,var(--ink));')
+        sost('<span style="font-size:11px;opacity:.75">${nm(t)}</span>', '<span style="font-size:12px">${nm(t)}</span>')
+        html = html.replace("'opacity:.6'", "'opacity:.88'")
+        sost('<summary class="btn">Esporta ▾</summary>', '<summary class="btn">Esporta</summary>')
+        sost("return `<div class=\"banner\"><span><b>App aggiornata</b> – ${h(c.t)}: ${h(c.items[0])}</span><span class=\"row\"><button class=\"btn sm\" data-act=\"newsread\">Leggi le novità</button>",
+             "return `<div class=\"banner riga\"><span class=\"bt\" title=\"${h(c.t)}\"><b>App aggiornata</b> – ${h(c.t)}</span><span class=\"row\"><button class=\"btn sm\" data-act=\"newsread\">Novità</button>")
+        sost("return `<div class=\"banner\"><span><b>Copia di sicurezza sul PC</b> – ${last?'l’ultima è del '+fmtWhen(last):'non ne hai ancora scaricata una'}. Salvala in una cartella sincronizzata (OneDrive, Google Drive) per averla anche fuori dall’app.</span>",
+             "return `<div class=\"banner riga\"><span class=\"bt\" title=\"Salvala in una cartella sincronizzata (OneDrive, Google Drive) per averla anche fuori dall’app\"><b>Copia sul PC</b> – ${last?'ultima '+fmtWhen(last):'mai scaricata'}</span>")
+        sost('data-act="bkpc">Scarica ora</button>', 'data-act="bkpc">Scarica</button>')
+        i = html.index('<details class="cohow" ${S.coHowOpen'); j = html.index('</details>', i) + len('</details>')
+        come = re.search(r'<ol>.*</ol><p.*</p>', html[i:j], re.S).group(0)
+        html = html[:i] + html[j:]
+        sost("coedit:['Computo','Il computo è fatto di capitoli e voci. Clic destro per le azioni rapide; «Annulla» riporta indietro l’ultima modifica.']",
+             "coedit:['Computo','Il computo è fatto di capitoli e voci. Clic destro per le azioni rapide; «Annulla» riporta indietro l’ultima modifica.','<div class=\"gd-x\">" + come.replace("'", "\\'") + "<p>Misure: parti uguali × lunghezza × larghezza × altezza; i valori negativi sono detrazioni. Numeri con la virgola.</p><p>Le varianti sono copie del computo: le modifichi senza toccare l’offerta base.</p></div>']")
+        sost("p.innerHTML=`<b>${h(g[0])}</b>${h(g[1])}`;", "p.innerHTML=`<b>${h(g[0])}</b>${h(g[1])}${g[2]||''}`;")
+        sost("p.style.top=(r.bottom+6)+'px'; }", "p.style.top=(r.bottom+6)+'px'; if(g[2]){ p.style.width=Math.min(460,vw-24)+'px'; p.style.left=Math.max(12,Math.min(r.left-8,vw-Math.min(460,vw-24)-12))+'px'; p.style.bottom='auto'; p.style.top=(r.bottom+6)+'px'; p.style.maxHeight=Math.max(160,vh-r.bottom-90)+'px'; p.style.overflow='auto'; } }")
+        sost(":'Organizza il computo in capitoli e voci. Per ogni voce scrivi quantità e prezzo oppure usa “Misure” (parti uguali × lunghezza × larghezza × altezza; i valori negativi sono detrazioni). Numeri con la virgola.'}", ":''}")
+        sost(":'Le varianti sono copie del computo da modificare senza toccare l’offerta base.'}", ":''}")
+        # campi delle righe di analisi con la loro etichetta sopra
+        sost("""const I=(i,k,val,ph,w,al)=>`<input type="text" inputmode="${k==='d'||k==='cod'||k==='um'?'text':'text'}" data-an="${v.id}:comp:""", """const I=(i,k,val,ph,w,al)=>`<label class="ani ani-${k}"><span>${ph}</span><input type="text" inputmode="${k==='d'||k==='cod'||k==='um'?'text':'text'}" data-an="${v.id}:comp:""")
+        sost("""${al?'text-align:right':''}" >`;
+  const rows=(a.comp||[])""", """${al?'text-align:right':''}" ></label>`;
+  const rows=(a.comp||[])""")
+        fatti.append('contrasti, avvisi compatti, spiegazioni sotto la (i), etichette nelle analisi')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):
@@ -309,6 +336,22 @@ def ritocchi(codice, html):
         html = html[:m.start()] + ',PMAX=6' + html[m.end():]
         html = html[:k] + 'const[allP,setAllP]=useState(' + m.group(1) + ');' + html[k:]
         fatti.append('correzione Home con più progetti (pagina bianca)')
+    if codice in ('cavi', 'pulsantiere'):
+        # Errore dell'originale: scegliendo "Elenco tasti", "Foglio di cantiere" o "Materiali" con una casa in archivio
+        # si apriva la casa ma non la scheda scelta (il comando della tessera non veniva eseguito)
+        for o, n, q in (('?openOrder(orders[0].id,t.mode):t.go()', '?(t.go(),openOrder(orders[0].id,t.mode)):t.go()', 1),
+                        ('openOrder(ol[0].id,pick.mode)', '(pick.go&&pick.go(),openOrder(ol[0].id,pick.mode))', 1),
+                        ('onClick:()=>openOrder(o.id,pick.mode)', 'onClick:()=>{pick.go&&pick.go();openOrder(o.id,pick.mode)}', 1)):
+            if html.count(o) != q: sys.exit(f'{codice}: apertura della scheda scelta non trovata: ' + o)
+            html = html.replace(o, n)
+        fatti.append('apertura diretta della scheda scelta')
+    if codice == 'luci':
+        for o, n in (('Nessuna ${singular}`', '${singular === "punto luce" ? "Nessun" : "Nessuna"} ${singular}`'),
+                     ('Aggiungi la prima ${singular}', 'Aggiungi ${singular === "punto luce" ? "il primo" : "la prima"} ${singular}'),
+                     ('Nessuna ${singular} corrisponde', '${singular === "punto luce" ? "Nessun" : "Nessuna"} ${singular} corrisponde')):
+            if html.count(o) != 1: sys.exit('luci: testo non trovato: ' + o)
+            html = html.replace(o, n)
+        fatti.append('testi dei punti luce')
     return html, fatti
 
 INIZIO, FINE = '<!-- FUSARO-PONTE (inizio) -->', '<!-- FUSARO-PONTE (fine) -->'

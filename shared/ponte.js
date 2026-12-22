@@ -172,7 +172,7 @@
       if (fatto) return stop();
       if (!homeFatta && home()) return;
       if (!menuFatto && ident) {
-        const m = document.querySelector('[data-mn], #btn-menu') ||
+        const m = document.querySelector('[data-mn], #btn-menu, .mn > button') ||
           [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && !b.closest('#fz-testa') && norm(b.innerText).split(' ')[0] === norm(ident.id));
         if (m) { menuFatto = true; m.click(); setTimeout(prova, 300); }
       }
@@ -229,7 +229,41 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
 #fz-menu [aria-current="true"]{background:color-mix(in srgb,var(--fz-acc) 16%,transparent);font-weight:600}
 #fz-menu [aria-current="true"] .ti{color:var(--fz-acc)}
 #fz-menu hr{border:0;border-top:1px solid color-mix(in srgb,var(--fz-ink) 12%,transparent);margin:6px 4px}
-@media (max-width:520px){#fz-testa .fz-sez{display:none}}`;
+@media (max-width:520px){#fz-testa .fz-sez{display:none}}
+#fz-testa .fz-breve{display:none}
+/* menu con archivi e account: sempre sotto il suo pulsante e dentro lo schermo (vedi sistemaMenu) */
+html[data-fz-unico] .mn-p{overflow:auto;overscroll-behavior:contain}
+/* Impostazioni in un posto solo: il menu con il proprio nome. Resta visibile se trovato con la ricerca */
+html[data-fz-unico] .hm-more:not([open]){display:none!important}
+/* contrasti */
+html[data-fz-unico] .mono.opacity-70{opacity:.95!important}
+html[data-fz-unico] button.sel :is(.muted,.n){color:inherit!important;opacity:.9}
+html[data-fz-unico] .chip.c-st{color:var(--accent-ink)!important}
+/* telefono: testata su una riga sola */
+@media (max-width:640px){
+#fz-testa .fz-lungo,#fz-testa .fz-aiuto{display:none}#fz-testa .fz-breve{display:inline}html[data-fz-unico] [data-fz-riga] button:disabled:is([title="Niente da ripetere"],[data-hist="r"]){display:none!important}
+html[data-fz-unico] [data-fz-riga]{flex-wrap:nowrap!important;gap:6px!important}
+#fz-testa{gap:6px;flex:1 1 0;min-width:0}#fz-testa .fz-b{padding:0 9px;gap:6px;font-size:14.5px;min-width:0}#fz-testa .fz-sel>.ti:first-child{display:none}
+#fz-testa .fz-logo-a{width:40px;padding:0 5px;justify-content:flex-start;overflow:hidden}#fz-testa .fz-logo-a img{height:28px;width:28px;object-fit:cover;object-position:left center;max-width:none}
+html[data-fz-unico] [data-fz-riga]>:not(#fz-testa):not([data-fz-via]){flex:0 0 auto!important;flex-wrap:nowrap!important;margin:0!important;width:auto!important}}
+/* dita: comandi alti almeno 40 punti su telefono e tablet */
+@media (pointer:coarse){
+html[data-fz-unico] :is(.btn,.btn-sm,.ibtn,.ghost,.cotab,.tab,select,summary,.filters button,.tabs button,[data-fz-riga] button,button.tree){min-height:40px}
+html[data-fz-unico] :is(.gd-b,.ibtn){min-width:40px;min-height:40px}
+html[data-fz-unico] :is(.btn-sm,.btn.sm):not(.marr *){min-width:40px;justify-content:center}
+html[data-fz-unico] summary:not(.btn){min-height:0;padding-top:10px;padding-bottom:10px}
+html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=password],:not([type])){min-height:40px}}`;
+  // Il menu dell'app si apre allineato al suo pulsante; se uscirebbe dallo schermo lo sposto dentro
+  function sistemaMenu() {
+    document.querySelectorAll('.mn-p').forEach(p => {
+      const b = document.querySelector('[data-mn]') || (p.parentElement && p.parentElement.querySelector('button')); if (!b) return;
+      p.style.translate = 'none';
+      const r = p.getBoundingClientRect(), q = b.getBoundingClientRect(), W = document.documentElement.clientWidth;
+      const x = Math.max(12, Math.min(q.right - r.width, W - r.width - 12)), y = q.bottom + 6;
+      p.style.translate = `${Math.round(x - r.left)}px ${Math.round(y - r.top)}px`;
+      p.style.maxHeight = Math.max(200, innerHeight - y - 12) + 'px';
+    });
+  }
 
   function coloreSolido(el) {   // primo sfondo non trasparente salendo dall'elemento
     for (let e = el; e; e = e.parentElement) {
@@ -249,8 +283,7 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     const sez = mieSezioni();
     menu.innerHTML = `<div class="fz-tit">${escH(NOMI[APP] ? NOMI[APP][0] : APP)}</div>` +
       sez.map(z => `<button type="button" role="menuitem" data-fz-apri="${escH(z.apri)}" aria-current="${norm(z.apri) === norm(corrente)}"><i class="ti ti-${escH(z.icona || 'point')}" aria-hidden="true"></i>${escH(z.nome)}</button>`).join('') +
-      `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-apri="Impostazioni" aria-current="${norm(corrente) === 'impostazioni'}"><i class="ti ti-settings" aria-hidden="true"></i>Impostazioni</button>` +
-      `<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
+      `${sez.length ? '<hr>' : ''}<button type="button" role="menuitem" data-fz-home><i class="ti ti-layout-grid" aria-hidden="true"></i>Tutte le voci dell'app</button>` +
       (inScheda ? `<button type="button" role="menuitem" data-fz-duplica><i class="ti ti-copy" aria-hidden="true"></i>Apri una copia in un'altra scheda</button>` : '') +
       (configurato ? `<hr><button type="button" role="menuitem" data-fz-aiuto><i class="ti ti-lifebuoy" aria-hidden="true"></i>Richiedi assistenza</button>` : '');
     const row = b.getBoundingClientRect(), ink = getComputedStyle(b).color;
@@ -289,10 +322,10 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     if (testa && testa.parentElement === riga) return;
     if (!testa) {
       testa = document.createElement('div'); testa.id = 'fz-testa';
-      const [nome, ico] = NOMI[APP] || [APP, 'apps'];
+      const [nome, ico] = NOMI[APP] || [APP, 'apps'], breve = { commesse: 'Commesse', fv: 'Fotovoltaico', cavi: 'Cavi', pulsantiere: 'Pulsantiere', luci: 'Luci' }[APP] || nome;
       // logo Fusaro Impianti al posto del tasto casa: porta alla pagina iniziale
       testa.innerHTML = `<a class="fz-logo-a" href="${BASE}" aria-label="Pagina iniziale" title="Pagina iniziale"><img src="${BASE}shared/logo-fusaro.png" width="438" height="97" alt="Fusaro Impianti"></a>` +
-        `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t">${escH(nome)} <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
+        `<button type="button" class="fz-b fz-sel" aria-haspopup="menu" aria-expanded="false" title="Sezioni di ${escH(nome)}"><i class="ti ti-${ico}" aria-hidden="true"></i><span class="fz-t"><span class="fz-lungo">${escH(nome)}</span><span class="fz-breve">${escH(breve)}</span> <span class="fz-sez"></span></span><i class="ti ti-chevron-down fz-v" aria-hidden="true"></i></button>` +
         (configurato ? `<button type="button" class="fz-b fz-aiuto" aria-label="Richiedi assistenza" title="Richiedi assistenza"><i class="ti ti-lifebuoy" aria-hidden="true"></i></button>`
           : '<span class="fz-ante">Anteprima: dati solo su questo dispositivo</span>');
       testa.querySelector('.fz-logo-a').addEventListener('click', e => {
@@ -353,6 +386,8 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
     addEventListener('resize', () => apriMenu(false));
     addEventListener('scroll', e => { if (!(e.target && e.target.closest && e.target.closest('#fz-menu'))) apriMenu(false); }, true);   // non quando scorre il menu stesso
     montaTesta(); setInterval(montaTesta, 400);
+    new MutationObserver(m => { if (m.some(x => [...x.addedNodes].some(n => n.nodeType === 1 && (n.matches('.mn-p') || n.querySelector('.mn-p'))))) { montaTesta(); sistemaMenu(); requestAnimationFrame(sistemaMenu); } }).observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', sistemaMenu);
     // se l'app ridisegna la barra, la nostra intestazione torna subito (senza attendere il controllo periodico)
     // L'osservatore gira subito dopo la modifica e prima che la pagina venga disegnata: così la barra non resta
     // mai un fotogramma senza la nostra intestazione (prima lampeggiava quando l'app ridisegnava la sua barra)
@@ -1035,7 +1070,7 @@ html[data-fz-unico] :is(input,textarea)::placeholder{color:color-mix(in srgb,cur
   const indTesto = a => [[pulito(a.via), pulito(a.civ)].filter(Boolean).join(' '), [pulito(a.comune), a.prov ? '(' + pulito(a.prov) + ')' : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   function etichettaCampo(inp) {
     const l = inp.closest('label'); let s = l ? (l.innerText || '') : '';
-    if (!s && inp.id) { const f = document.querySelector('label[for="' + CSS.escape(inp.id) + '"]'); if (f) s = f.innerText; }
+    if (!s && inp.id) { const f = [...document.querySelectorAll('label[for]')].find(x => x.htmlFor === inp.id); if (f) s = f.innerText; }
     if (!s) { const p = inp.previousElementSibling; if (p && !/^(INPUT|SELECT|TEXTAREA)$/.test(p.tagName)) s = p.innerText || ''; }
     return pulito((s || inp.getAttribute('aria-label') || inp.placeholder || '').split('\n')[0]);
   }
