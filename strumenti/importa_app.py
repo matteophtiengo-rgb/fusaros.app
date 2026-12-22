@@ -356,6 +356,32 @@ body.viewer [data-dworig]{display:none!important}
 .imqb li>span:first-child{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
 .imqb .btn{min-height:40px}""")
         fatti.append('controllo del marchio IMQ nella relazione materiali')
+        # Archivio materiali: spunte CE e IMQ dall'elenco con Salva (codice in strumenti/spunte_materiali.js)
+        o = '/* ================= salvataggio DiCo ================= */'
+        html = html.replace(o, (pathlib.Path(__file__).resolve().parent / 'spunte_materiali.js').read_text(encoding='utf-8') + o)
+        sost(":'<th>Componente</th><th>Modello · costruttore</th><th>Marchi</th>'}<th></th></tr>", ":`<th>Componente</th><th>Modello · costruttore</th><th class=\"mqc\"><label class=\"mqck\" title=\"Spunta o togli il CE a tutti i materiali mostrati\"><input type=\"checkbox\" id=\"mqtutti\" ${list.length&&list.every(o=>mqVal(o,'ce'))?'checked':''} ${isViewer()?'disabled':''} aria-label=\"CE a tutti i materiali mostrati\"><span>CE</span></label></th><th class=\"mqc\">IMQ</th>`}<th></th></tr>")
+        sost('<div class="card tablewrap"><table class="list"><thead><tr>${col===\'clienti\'', '<div class="card tablewrap"><table class="list${isM?\' mqt\':\'\'}"><thead><tr>${col===\'clienti\'')
+        sost('return `<tr class="click" data-edit="${col}:${o.id}"><td>${h(s[0])}', 'return `<tr class="click" data-edit="${col}:${o.id}"${isM?` data-mqr="${o.id}"`:\'\'}><td>${h(s[0])}')
+        sost("""e altri ${g.length-3}</span>`:''}</div>`:''}</td><td>${h(s[1])}</td><td class="${col==='clienti'?'mono':''}">${h(s[2])}</td>""", """e altri ${g.length-3}</span>`:''}</div>`:''}${isM?`<div class="mqnb">${mqNota(o)}</div>`:''}</td><td>${h(s[1])}</td>${isM?mqCella(o,'ce')+mqCella(o,'imq'):`<td class="${col==='clienti'?'mono':''}">${h(s[2])}</td>`}""")
+        sost("""${!list.length?`<tr><td colspan="4" class="muted">Nessun risultato.</td></tr>`:''}
+    </tbody></table></div>`""", """${!list.length?`<tr><td colspan="${isM?5:4}" class="muted">Nessun risultato.</td></tr>`:''}
+    </tbody></table></div>${isM?mqBarra():''}`""")
+        sost("window.addEventListener('beforeunload',e=>{ if(S.dirty){", "window.addEventListener('beforeunload',e=>{ if(S.dirty||mqNum()){")
+        sost("function go(v){ S.view=v; render();", "function go(v){ const mq=S.view==='materiali'&&v!=='materiali'?mqNum():0; S.view=v; render(); if(mq) toast(`Hai ${mq===1?'1 spunta non salvata':mq+' spunte non salvate'} nell’archivio materiali: torna lì per salvarle`,5000);")
+        sost("body.viewer [data-dworig]{display:none!important}", """body.viewer [data-dworig]{display:none!important}
+.mqck{display:inline-flex;align-items:center;gap:8px;min-height:40px;min-width:44px;padding:0 8px;border-radius:8px;border:1px solid transparent;cursor:pointer;text-transform:none;letter-spacing:0}
+.mqck input{width:20px;height:20px;margin:0;flex:none}.mqck.mod{border-color:var(--warn)}
+td.mqc,table.list th.mqc{text-align:center;width:76px;padding-left:4px;padding-right:4px}td .mqck span{display:none}
+table.list.mqt td{vertical-align:middle}
+.mqn{font-size:12.5px;margin-top:4px;color:var(--muted)}.mqn.warnline{color:var(--warn)}
+.mqbar[hidden]{display:none!important}.view:has(#mqbar:not([hidden])){padding-bottom:90px}
+.mqbar .btn{min-height:40px}
+.actionbar.mqbar{display:flex;flex-wrap:nowrap}.actionbar.mqbar .grow{flex:1 1 auto;text-align:left}
+@media (max-width:760px){.mqt thead tr{display:flex;align-items:center;gap:6px;padding:4px 12px}.mqt thead th{border:0!important;padding:0!important;width:auto!important}.mqt thead th:not(:nth-child(3)){display:none}.mqt thead .mqck span::after{content:" a tutti i materiali mostrati"}
+.mqt,.mqt tbody{display:block}.mqt tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:12px;border-bottom:1px solid var(--line)}
+.mqt tbody td{border:0!important;padding:0!important;overflow-wrap:anywhere}.mqt tbody td:nth-child(1),.mqt tbody td:nth-child(2),.mqt tbody td[colspan]{flex:1 0 100%}
+.mqt tbody td.mqc{width:auto}.mqt td .mqck{padding-left:0}.mqt td .mqck span{display:inline}.mqt tbody td:last-child:not([colspan]){margin-left:auto}}""")
+        fatti.append('spunte CE e IMQ dall’elenco dei materiali')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

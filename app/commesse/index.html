@@ -149,6 +149,18 @@ table.ver td{vertical-align:middle}
 body.busy [data-export],body.busy [data-exportpdf],body.busy [data-act=savexport],body.busy [data-act=savepdf]{opacity:.55;pointer-events:none}
 .dicocards{display:none}
 body.viewer [data-dworig]{display:none!important}
+.mqck{display:inline-flex;align-items:center;gap:8px;min-height:40px;min-width:44px;padding:0 8px;border-radius:8px;border:1px solid transparent;cursor:pointer;text-transform:none;letter-spacing:0}
+.mqck input{width:20px;height:20px;margin:0;flex:none}.mqck.mod{border-color:var(--warn)}
+td.mqc,table.list th.mqc{text-align:center;width:76px;padding-left:4px;padding-right:4px}td .mqck span{display:none}
+table.list.mqt td{vertical-align:middle}
+.mqn{font-size:12.5px;margin-top:4px;color:var(--muted)}.mqn.warnline{color:var(--warn)}
+.mqbar[hidden]{display:none!important}.view:has(#mqbar:not([hidden])){padding-bottom:90px}
+.mqbar .btn{min-height:40px}
+.actionbar.mqbar{display:flex;flex-wrap:nowrap}.actionbar.mqbar .grow{flex:1 1 auto;text-align:left}
+@media (max-width:760px){.mqt thead tr{display:flex;align-items:center;gap:6px;padding:4px 12px}.mqt thead th{border:0!important;padding:0!important;width:auto!important}.mqt thead th:not(:nth-child(3)){display:none}.mqt thead .mqck span::after{content:" a tutti i materiali mostrati"}
+.mqt,.mqt tbody{display:block}.mqt tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:12px;border-bottom:1px solid var(--line)}
+.mqt tbody td{border:0!important;padding:0!important;overflow-wrap:anywhere}.mqt tbody td:nth-child(1),.mqt tbody td:nth-child(2),.mqt tbody td[colspan]{flex:1 0 100%}
+.mqt tbody td.mqc{width:auto}.mqt td .mqck{padding-left:0}.mqt td .mqck span{display:inline}.mqt tbody td:last-child:not([colspan]){margin-left:auto}}
 .imqb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;font-size:13.5px}
 .imqb ul{list-style:none;margin:6px 0 0;padding:0}.imqb ul+b{display:block;margin-top:12px}
 .imqb li{display:flex;gap:8px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
@@ -4199,7 +4211,7 @@ document.addEventListener('click',e=>{
   if(S.view==='qedit'&&S.qdirty){ confirmBox('Hai modifiche non salvate nel quadro. Uscire senza salvare?','Esci senza salvare',()=>{S.qdirty=false;go(b.dataset.nav)}); return; }
   go(b.dataset.nav);
 });
-function go(v){ S.view=v; render(); window.scrollTo(0,0); }
+function go(v){ const mq=S.view==='materiali'&&v!=='materiali'?mqNum():0; S.view=v; render(); if(mq) toast(`Hai ${mq===1?'1 spunta non salvata':mq+' spunte non salvate'} nell’archivio materiali: torna lì per salvarle`,5000); window.scrollTo(0,0); }
 
 function render(){
   applyTheme(); document.body.classList.toggle('viewer',isViewer());
@@ -6348,10 +6360,10 @@ function viewList(col){
         <label class="btn dropbtn" title="Scegli il file oppure trascinalo sul pulsante">${svgI('FileDown',14)} Importa da file… <input type="file" id="matfile" accept=".xlsx,.xlsm,.csv,.txt,.docx" hidden></label>`:''}<button class="btn primary" data-new="${col}">+ Nuovo ${sc.one}</button></div></div>
     ${lotsBar}
     ${S.data[col].length?`<div class="row"><input class="search" id="q-${col}" placeholder="${isM?'Cerca in tutte le cartelle…':'Cerca…'}" value="${h(S.q[col]||'')}">${col==='materiali'?`<label class="row" style="gap:6px"><span class="muted">Ordina per</span><select data-matsort="1">${[['den','componente (A→Z)'],['cost','marca'],['cat','tipologia']].map(([k,l])=>`<option value="${k}" ${(S.matSort||'den')===k?'selected':''}>${l}</option>`).join('')}</select></label>`:''}</div>
-    <div class="card tablewrap"><table class="list"><thead><tr>${col==='clienti'?'<th>Nome</th><th>Indirizzi</th><th>CF / P.IVA</th>':col==='indirizzi'?'<th>Indirizzo</th><th>Proprietario</th><th>Uso</th>':col==='progettisti'?'<th>Nome</th><th>Qualifica</th><th>Albo</th>':'<th>Componente</th><th>Modello · costruttore</th><th>Marchi</th>'}<th></th></tr></thead><tbody>
-    ${list.map(o=>{const s=[...SUMMARY[col](o)]; if(col==='clienti'){ const na=addrsOf(o.id).length; if(na) s[1]=[s[1],`+ ${na} ${na===1?'altro indirizzo':'altri indirizzi'}`].filter(Boolean).join(' · '); } const g=groups.get(o.id);return `<tr class="click" data-edit="${col}:${o.id}"><td>${h(s[0])}${o.esempio?' <span class="pill ex">esempio</span>':''}${isM&&(q||!lotSel)&&lotOf(o)!=='_manual'?` <span class="pill neutral lotpill">${h(lotShort(lotOf(o)))}</span>`:''}${isM?` <span class="catpill">${h(matCat(o))}${o.cat&&MAT_CATS.includes(o.cat)?'':' (riconosciuta)'}</span>`:''}${g?`<div class="duprow">${g.slice(0,3).map(id=>{ const x=byId(col,id)||{}; const lab=col==='materiali'?(matExact(o,x)?'uguale a':'simile a'):'simile a'; return `<span class="dupitem"><span class="pill warn">${lab}: ${h(SUMMARY[col](x).filter(Boolean).slice(0,2).join(' · ').slice(0,70))}${col==='materiali'&&lotOf(x)!==lotOf(o)?` · in “${h(lotShort(lotOf(x)))}”`:''}</span> <button class="btn sm ghost" data-merge="${col}:${o.id}:${id}">Unisci…</button>${col==='materiali'?`<button class="btn sm ghost" data-notdup="${o.id}:${id}">Non è un doppione</button>`:''}</span>`; }).join('')}${g.length>3?`<span class="muted"> e altri ${g.length-3}</span>`:''}</div>`:''}</td><td>${h(s[1])}</td><td class="${col==='clienti'?'mono':''}">${h(s[2])}</td><td><button class="btn sm ghost danger" data-del="${col}:${o.id}">Elimina</button></td></tr>`}).join('')}
-    ${!list.length?`<tr><td colspan="4" class="muted">Nessun risultato.</td></tr>`:''}
-    </tbody></table></div>`:`<div class="card empty"><h3>Nessun ${sc.one} in archivio</h3><p>Puoi aggiungerli qui oppure direttamente mentre compili una dichiarazione.</p><div class="row"><button class="btn primary" data-new="${col}">+ Nuovo ${sc.one}</button></div></div>`}
+    <div class="card tablewrap"><table class="list${isM?' mqt':''}"><thead><tr>${col==='clienti'?'<th>Nome</th><th>Indirizzi</th><th>CF / P.IVA</th>':col==='indirizzi'?'<th>Indirizzo</th><th>Proprietario</th><th>Uso</th>':col==='progettisti'?'<th>Nome</th><th>Qualifica</th><th>Albo</th>':`<th>Componente</th><th>Modello · costruttore</th><th class="mqc"><label class="mqck" title="Spunta o togli il CE a tutti i materiali mostrati"><input type="checkbox" id="mqtutti" ${list.length&&list.every(o=>mqVal(o,'ce'))?'checked':''} ${isViewer()?'disabled':''} aria-label="CE a tutti i materiali mostrati"><span>CE</span></label></th><th class="mqc">IMQ</th>`}<th></th></tr></thead><tbody>
+    ${list.map(o=>{const s=[...SUMMARY[col](o)]; if(col==='clienti'){ const na=addrsOf(o.id).length; if(na) s[1]=[s[1],`+ ${na} ${na===1?'altro indirizzo':'altri indirizzi'}`].filter(Boolean).join(' · '); } const g=groups.get(o.id);return `<tr class="click" data-edit="${col}:${o.id}"${isM?` data-mqr="${o.id}"`:''}><td>${h(s[0])}${o.esempio?' <span class="pill ex">esempio</span>':''}${isM&&(q||!lotSel)&&lotOf(o)!=='_manual'?` <span class="pill neutral lotpill">${h(lotShort(lotOf(o)))}</span>`:''}${isM?` <span class="catpill">${h(matCat(o))}${o.cat&&MAT_CATS.includes(o.cat)?'':' (riconosciuta)'}</span>`:''}${g?`<div class="duprow">${g.slice(0,3).map(id=>{ const x=byId(col,id)||{}; const lab=col==='materiali'?(matExact(o,x)?'uguale a':'simile a'):'simile a'; return `<span class="dupitem"><span class="pill warn">${lab}: ${h(SUMMARY[col](x).filter(Boolean).slice(0,2).join(' · ').slice(0,70))}${col==='materiali'&&lotOf(x)!==lotOf(o)?` · in “${h(lotShort(lotOf(x)))}”`:''}</span> <button class="btn sm ghost" data-merge="${col}:${o.id}:${id}">Unisci…</button>${col==='materiali'?`<button class="btn sm ghost" data-notdup="${o.id}:${id}">Non è un doppione</button>`:''}</span>`; }).join('')}${g.length>3?`<span class="muted"> e altri ${g.length-3}</span>`:''}</div>`:''}${isM?`<div class="mqnb">${mqNota(o)}</div>`:''}</td><td>${h(s[1])}</td>${isM?mqCella(o,'ce')+mqCella(o,'imq'):`<td class="${col==='clienti'?'mono':''}">${h(s[2])}</td>`}<td><button class="btn sm ghost danger" data-del="${col}:${o.id}">Elimina</button></td></tr>`}).join('')}
+    ${!list.length?`<tr><td colspan="${isM?5:4}" class="muted">Nessun risultato.</td></tr>`:''}
+    </tbody></table></div>${isM?mqBarra():''}`:`<div class="card empty"><h3>Nessun ${sc.one} in archivio</h3><p>Puoi aggiungerli qui oppure direttamente mentre compili una dichiarazione.</p><div class="row"><button class="btn primary" data-new="${col}">+ Nuovo ${sc.one}</button></div></div>`}
   </div>`;
 }
 
@@ -7582,6 +7594,28 @@ document.addEventListener('click',async e=>{ const b=e.target.closest?.('[data-i
   if(a==='togli'){ m.imq=false; delete m.imqV; } else if(a==='metti') m.imq=true;
   else { m.imqV=today(); const o=m.refId&&byId('materiali',m.refId); if(o&&matExact(m,o)) await putDoc('materiali',{...o,imq:true,imqV:m.imqV}); }
   markDirty(); rerenderEditor(); });
+/* Archivio materiali: CE e IMQ si spuntano dall'elenco. Le modifiche restano in sospeso (S.matEd) fino a "Salva". */
+S.matEd=S.matEd||{};
+function mqVal(o,k){ const p=S.matEd[o.id]; return p&&p[k]!==undefined?p[k]:!!o[k]; }
+function mqLista(){ const out=[]; for(const id of Object.keys(S.matEd)){ const o=byId('materiali',id); const p=S.matEd[id]; if(o) for(const k of ['ce','imq']) if(p[k]!==undefined&&p[k]===!!o[k]) delete p[k]; if(!o||!Object.keys(p).length){ delete S.matEd[id]; continue; } out.push([o,p]); } return out; }
+const mqNum=()=>mqLista().reduce((n,[,p])=>n+Object.keys(p).length,0);
+function mqNota(o){ const k=imqCheck({...o,refId:o.id,imq:mqVal(o,'imq'),imqV:mqVal(o,'imq')?o.imqV:''}); if(k.st==='ok') return ''; return `<div class="mqn${k.st==='metti'?'':' warnline'}">${k.st==='metti'?'IMQ risulta':k.st==='togli'?'IMQ non risulta':'IMQ da controllare'}: ${h(k.t)}${k.u?` (<a href="${h(k.u)}" target="_blank" rel="noopener">fonte</a>)`:''}</div>`; }
+function mqCella(o,k){ const l=k==='ce'?'CE':'IMQ'; const v=mqVal(o,k); return `<td class="mqc"><label class="mqck${v!==!!o[k]?' mod':''}"><input type="checkbox" data-mq="${k}:${o.id}" ${v?'checked':''} ${isViewer()?'disabled':''} aria-label="${l} – ${h(o.den)}"><span>${l}</span></label></td>`; }
+function mqBarra(){ const n=mqNum(); return `<div class="actionbar mqbar" id="mqbar" ${n?'':'hidden'}><span class="grow">${n===1?'1 spunta da salvare':`${n} spunte da salvare`}</span><button type="button" class="btn" data-mqa="annulla">Annulla</button><button type="button" class="btn primary" data-mqa="salva">Salva</button></div>`; }
+function mqAggiorna(){ const b=document.getElementById('mqbar'); if(b) b.outerHTML=mqBarra(); const t=document.getElementById('mqtutti'); if(t) mqTutti(t); }
+function mqTutti(t){ const L=S.matExportList||[]; const n=L.filter(o=>mqVal(o,'ce')).length; t.checked=!!L.length&&n===L.length; t.indeterminate=n>0&&n<L.length; }
+function mqRiga(id){ const o=byId('materiali',id); const tr=document.querySelector(`[data-mqr="${CSS.escape(id)}"]`); if(!o||!tr) return; ['ce','imq'].forEach(k=>{ const i=tr.querySelector(`[data-mq^="${k}:"]`); i.checked=mqVal(o,k); i.closest('.mqck').classList.toggle('mod',i.checked!==!!o[k]); }); tr.querySelector('.mqnb').innerHTML=mqNota(o); }
+// il clic sulla casella (o sulla fonte) non deve aprire la scheda del materiale
+document.addEventListener('click',e=>{ if(e.target.closest?.('.mqck,.mqc,.mqn a')) e.stopPropagation(); },true);
+document.addEventListener('change',e=>{ const t=e.target; if(isViewer()) return;
+  if(t.id==='mqtutti'){ (S.matExportList||[]).forEach(o=>{ (S.matEd[o.id]=S.matEd[o.id]||{}).ce=t.checked; }); mqLista(); (S.matExportList||[]).forEach(o=>mqRiga(o.id)); mqAggiorna(); return; }
+  if(!t.dataset?.mq) return; const [k,id]=t.dataset.mq.split(':'); (S.matEd[id]=S.matEd[id]||{})[k]=t.checked; mqLista(); mqRiga(id); mqAggiorna(); });
+document.addEventListener('click',async e=>{ const b=e.target.closest?.('[data-mqa]'); if(!b||isViewer()) return;
+  if(b.dataset.mqa==='annulla'){ S.matEd={}; render(); return; }
+  const L=mqLista(), n=mqNum(); if(!n) return; b.disabled=true; b.textContent='Salvo…'; const prima=[]; let err=null;
+  for(const [o,p] of L){ const d={...o,...p}; if(!d.imq) delete d.imqV; try{ await putDoc('materiali',d); prima.push([o,Object.keys(p)]); delete S.matEd[o.id]; }catch(x){ err=x; break; } }
+  render(); if(err){ toast(`Salvataggio interrotto: ${err.message||err}. Le spunte non salvate sono ancora in sospeso.`,6000); return; }
+  toastUndo(n===1?'1 spunta salvata':`${n} spunte salvate`,async()=>{ for(const [o,ks] of prima){ const a=byId('materiali',o.id); if(!a) continue; const d={...a}; ks.forEach(k=>d[k]=!!o[k]); if(o.imqV&&d.imq) d.imqV=o.imqV; await putDoc('materiali',d); } render(); toast('Spunte ripristinate'); },10000); });
 /* ================= salvataggio DiCo ================= */
 async function saveDico(){
   const d=E();
@@ -8037,7 +8071,7 @@ document.addEventListener('change',async e=>{
   e.target.value='';
 });
 document.addEventListener('click',e=>{ const b=e.target.closest?.('[data-pweye]'); if(!b) return; e.preventDefault(); e.stopPropagation(); const i=b.previousElementSibling; const show=i.type==='password'; i.type=show?'text':'password'; b.textContent=show?'Nascondi':'Mostra'; b.setAttribute('aria-pressed',show); b.setAttribute('aria-label',show?'Nascondi password':'Mostra password'); i.focus(); },true);
-window.addEventListener('beforeunload',e=>{ if(S.dirty){ e.preventDefault(); } });
+window.addEventListener('beforeunload',e=>{ if(S.dirty||mqNum()){ e.preventDefault(); } });
 
 // comune -> provincia e CAP, CAP -> comune
 function geoDatalists(){ if(document.getElementById('dl-comuni')) return; const a=document.createElement('datalist'); a.id='dl-comuni'; const b=document.createElement('datalist'); b.id='dl-cap'; document.body.append(a,b); }
