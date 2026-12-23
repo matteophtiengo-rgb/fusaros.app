@@ -1,6 +1,6 @@
 // Calcolo impianto TV: componenti trascinabili, collegamenti con metri di cavo, livelli calcolati.
 // La bozza resta su questo dispositivo; con Salva va nell'archivio centrale.
-import { DERIVATORI, PARTITORI, opzioni, dati } from './calcolo_tv_componenti.js';
+import { DERIVATORI, PARTITORI, opzioni, dati, SERIE, blocchi } from './calcolo_tv_componenti.js';
 import { archivio } from './calcolo_tv_archivio.js';
 
 // condominio di esempio (o gli ultimi dati della vecchia vista a piani)
@@ -80,7 +80,9 @@ export function calcolaDisegno(s) {
   }).filter(Boolean);
   // uscita della centrale che porta tutte le prese nei limiti
   if (collegate.some(p => p.v < d.min - 1e-6 || p.v > d.max + 1e-6)) centrali.unshift(uMin <= uMax ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(uMin)} e ${fmt(uMax)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
-  return { d, liv, fili, ingressi, centrali, uscitaMin: uMin, prese: prese.length, scollegate: prese.length - collegate.length,
+  const ing = ingressi[s.nodi.find(n => n.m === 'centrale')?.id];
+  const livelli = collegate.map(p => p.v);
+  return { d, liv, fili, ingressi, centrali, ingresso: ing, guadagno: d.uscita - ing, presaMin: Math.min(...livelli), presaMax: Math.max(...livelli), uscitaMin: uMin, prese: prese.length, scollegate: prese.length - collegate.length,
     basse: collegate.filter(p => p.v < d.min - 1e-6).length, alte: collegate.filter(p => p.v > d.max + 1e-6).length, collegate: collegate.length };
 }
 
@@ -114,7 +116,7 @@ export function datiReport(s) {
     ['Cavo coassiale 75 ohm (senza sfridi)', '', Math.round(cavi.reduce((t, c) => t + (c[2] || 0), 0) * 10) / 10, 'm']].filter(Boolean);
   const err = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
   return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
-    dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')])] };
+    dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')]), ...(Number.isFinite(r.guadagno) ? [['Guadagno centrale (dB)', fmt(r.guadagno)]] : [])] };
 }
 
 // Regole di collegamento: antenna solo nella centrale, niente anelli, un cavo per porta.
@@ -180,11 +182,90 @@ export function daSchema(q) {
   return valoriCei(s);
 }
 
+// ---- Aggancio e ordine: posizioni pulite rispetto alla porta che alimenta ----
+const PASSO = 56, DIST = 50;
+export function posto(n, p, m) {
+  const q = porta(n, p), u = uscite(n);
+  if (m === 'presa') return q.lato ? { x: q.x + q.lato * DIST, y: q.y - R } : { x: q.x, y: q.y + 44 };
+  if (q.lato) return { x: q.x + q.lato * 130, y: q.y + 70 };
+  return { x: PARTITORI[n.m] ? n.x + (p - (u - 1) / 2) * 290 : q.x, y: q.y + PASSO };
+}
+const compatibile = (n, m) => n.m === 'antenna' ? m === 'centrale' : m !== 'antenna' && m !== 'centrale';
+const libera = (s, n, p) => !s.fili.some(f => f.a === n.id && f.p === p);
+const ingombro = n => ({ x0: n.x - larghezza(n) / 2 - 6, x1: n.x + larghezza(n) / 2 + 6, y0: n.y - 6, y1: n.y + altezza(n) + 6 });
+const tocca = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+// se il gruppo finisce sopra altri componenti, scende finché trova posto
+function sgombra(s, gruppo) {
+  const altri = s.nodi.filter(n => !gruppo.includes(n)).map(ingombro);
+  for (let i = 0; i < 200 && gruppo.some(g => altri.some(a => tocca(ingombro(g), a))); i++) gruppo.forEach(g => { g.y += 10; });
+}
+// Riordina tutto l'impianto ad albero: cavi dritti, niente sovrapposizioni
+export function riordina(s) {
+  const figli = n => s.fili.filter(f => f.a === n.id).sort((a, b) => a.p - b.p).map(f => [f.p, s.nodi.find(x => x.id === f.b)]).filter(x => x[1]);
+  const visti = new Set();
+  // restituisce i componenti del ramo con posizione relativa al nodo e il suo ingombro (l = a sinistra, r = a destra, b = in basso)
+  const ramo = n => {
+    visti.add(n.id);
+    const z = { ...n, x: 0, y: 0 }, w = larghezza(n) / 2, h = altezza(n), out = [[n, 0, 0]], box = { l: w + 12, r: w + 12, b: h + 14 };
+    const metti = (x, dx, dy) => { x.out.forEach(([m, a, b]) => out.push([m, a + dx, b + dy])); box.l = Math.max(box.l, x.box.l - dx); box.r = Math.max(box.r, x.box.r + dx); box.b = Math.max(box.b, x.box.b + dy); };
+    const lista = figli(n).filter(([, m]) => !visti.has(m.id));
+    if (n.m === 'presa') return { out, box: { l: 50, r: 50, b: 46 } };
+    if (DERIVATORI[n.m]) {
+      const u = uscite(n), giu = lista.find(([p]) => p === u);
+      for (const lato of [-1, 1]) {
+        const qui = lista.filter(([p]) => p < u && (p % 2 ? 1 : -1) === lato), blocchi = qui.filter(([, m]) => m.m !== 'presa').reverse();
+        qui.filter(([, m]) => m.m === 'presa').forEach(([p, m]) => { const q = posto(z, p, 'presa'); visti.add(m.id); metti({ out: [[m, 0, 0]], box: { l: 50, r: 50, b: 34 } }, q.x, q.y); });
+        let x = w + (qui.length > blocchi.length ? 130 : 24);
+        blocchi.forEach(([, m]) => { const g = ramo(m), dentro = lato > 0 ? g.box.l : g.box.r, fuori = lato > 0 ? g.box.r : g.box.l; x += dentro; metti(g, lato * x, h + PASSO); x += fuori + 16; });
+      }
+      if (giu) { const g = ramo(giu[1]), sotto = lista.some(([p, m]) => p < u && m.m !== 'presa'); metti(g, 0, sotto ? box.b + PASSO : h + PASSO); }
+    } else if (PARTITORI[n.m] && lista.length > 1) {
+      const g = lista.map(([, m]) => ramo(m)), tot = g.reduce((t, x) => t + x.box.l + x.box.r, 0) + 16 * (g.length - 1);
+      let x = -tot / 2; g.forEach(k => { x += k.box.l; metti(k, Math.round(x * 2) / 2, h + PASSO + 8 * Math.ceil(g.length / 2)); x += k.box.r + 16; });
+    } else lista.forEach(([p, m]) => metti(ramo(m), porta(z, p).x, h + PASSO));
+    return { out, box };
+  };
+  const radici = s.nodi.filter(n => !s.fili.some(f => f.b === n.id)).sort((a, b) => (b.m === 'antenna') - (a.m === 'antenna') || (b.m === 'centrale') - (a.m === 'centrale') || a.x - b.x);
+  let x = 0; radici.forEach(n => { const g = ramo(n); x += g.box.l; g.out.forEach(([m, dx, dy]) => { m.x = Math.round((x + dx) * 2) / 2; m.y = Math.round(dy * 2) / 2; }); x += Math.ceil(g.box.r) + 40; });
+  return s;
+}
+// Simboli dei blocchi
+function simbolo(m) {
+  const tr = d => `<path d="${d}"/>`;
+  if (m === 'antenna') return tr('M8 8v18M8 11h28M14 6v10M20 7v8M26 8v6M32 9v4');
+  if (m === 'centrale') return tr('M6 5h32v18H6zM16 9l12 5-12 5z');
+  if (m === 'presa') return '<circle cx="22" cy="14" r="9"/>' + tr('M13 14h18');
+  const u = uscite({ m });
+  if (PARTITORI[m]) return tr('M8 7h28v9H8zM22 2v5' + Array.from({ length: u }, (_, i) => `M${10 + 24 * (u > 1 ? i / (u - 1) : .5)} 16v8`).join(''));
+  const f = Math.ceil(u / 2); return tr('M15 5h14v18H15zM22 1v4M22 23v4' + Array.from({ length: u }, (_, i) => { const y = 5 + 18 * (Math.floor(i / 2) + .5) / f; return i % 2 ? `M29 ${y}h8` : `M15 ${y}h-8`; }).join(''));
+}
+
 const CSS = `
 .cad{display:flex;flex-direction:column;gap:var(--gap)}
 .cad-barra{display:flex;flex-wrap:wrap;gap:8px}
-.cad-barra .btn,.cad-barra select{min-height:var(--tap);flex:1 1 130px;justify-content:center;border-radius:var(--radius-s)}
+.cad-barra .btn,.cad-barra select{min-height:var(--tap);flex:1 1 90px;padding:0 8px;justify-content:center;border-radius:var(--radius-s)}
 .cad select,.cad input{min-height:var(--tap);min-width:0;width:100%;padding:0 12px;border-radius:var(--radius-s);border:1px solid var(--line-2);background:var(--card);color:var(--text)}
+.cad-piano{display:grid;grid-template-columns:212px minmax(0,1fr);gap:12px;align-items:stretch}
+@media (min-width:1200px){.cad-piano{margin-inline:calc(50% - min(720px,50vw - 40px))}}
+.cad-blocchi{display:flex;flex-direction:column;min-width:0;height:min(68vh,640px);min-height:380px;border:1px solid var(--line-2);border-radius:var(--radius-s);background:var(--card);overflow:hidden}
+.cad-blocchi select{padding:0 8px;font-size:14px} .cad-blocchi>div:first-child{padding:8px;border-bottom:1px solid var(--line)}
+#cad-lista{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 8px;flex:1}
+.cad-blocchi summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600;font-size:14px;list-style-position:inside}
+.cad-blocchi summary::-webkit-details-marker{display:none} .cad-blocchi summary{justify-content:space-between;list-style:none}
+.cad-blocchi summary::after{content:"";width:8px;height:8px;margin-right:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)} .cad-blocchi details[open] summary::after{transform:rotate(-135deg)}
+.cad-gruppo{display:grid;gap:6px;padding-bottom:6px}
+.cad-blocco{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tap);padding:4px 8px;border:1px solid var(--line-2);border-radius:var(--radius-s);background:var(--card);color:var(--text);text-align:left;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cad-blocco:hover{border-color:var(--text-2)} .cad-blocco:active{cursor:grabbing}
+.cad-blocco svg,.cad-fantasma svg{flex:none;width:44px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;pointer-events:none}
+.cad-blocco b,.cad-blocco small{display:block;pointer-events:none} .cad-blocco b{font-size:14px} .cad-blocco small{font-size:11.5px;color:var(--text-2)}
+.cad-fantasma{position:fixed;z-index:200;pointer-events:none;display:flex;align-items:center;gap:6px;padding:6px 10px;border:2px solid var(--accent,#a0521b);border-radius:var(--radius-s);background:var(--card);color:var(--text);font-weight:600;transform:translate(-50%,-120%)}
+.cad .guida{stroke:var(--accent,#a0521b);stroke-width:1;stroke-dasharray:5 4;fill:none}
+.cad .ombra{fill:none;stroke:var(--accent,#a0521b);stroke-width:2.5;stroke-dasharray:6 4}
+.cad .calamita{fill:var(--accent,#a0521b);opacity:.35}
+#cad-mostra{display:none}
+@media (max-width:699px){.cad-piano{display:block;position:relative} #cad-mostra{display:inline-flex}
+.cad-blocchi{position:absolute;left:0;top:0;bottom:0;height:auto;width:172px;z-index:4;box-shadow:8px 0 24px rgba(0,0,0,.25)} .cad-blocchi.chiuso{display:none} .cad-blocchi.trascina{opacity:0}
+.cad-blocco{gap:4px;padding:4px 6px}.cad-blocco svg{width:36px}}
 .cad-tela{position:relative;height:min(68vh,640px);min-height:380px;border:1px solid var(--line-2);border-radius:var(--radius-s);overflow:hidden;background:var(--card)}
 .cad-tela svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 .cad-zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
@@ -220,6 +301,11 @@ const CSS = `
 .cad .azioni .btn,.cad .azioni select{flex:1 1 130px;width:auto;min-height:var(--tap);justify-content:center}
 .cad .stato{margin-top:8px;font-size:14px;color:var(--text-2)}
 .cad-voce{display:flex;gap:6px} .cad-voce .riga{flex:1;min-width:0} .cad-voce>.btn{flex:none;min-height:56px}
+.cad .reg-testa{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px} .cad .reg-testa span{font-weight:600}
+.cad .reg-riga{display:flex;align-items:center;gap:12px;margin-top:8px} .cad .reg-riga .btn{flex:none;width:var(--tap);min-height:var(--tap);padding:0;justify-content:center;font-size:20px}
+.cad .reg-riga input{flex:1;min-width:0;width:auto;height:var(--tap);padding:0;border:0;background:none;accent-color:var(--accent,#a0521b);cursor:pointer}
+.cad .reg-scala{display:flex;justify-content:space-between;font-size:13px;color:var(--text-2);margin:0 calc(var(--tap) + 12px)}
+.cad #reg-prese{margin-top:8px} .cad #reg-prese .ok{color:var(--ok);font-weight:600} .cad #reg-prese .no{color:var(--err);font-weight:600}
 .cad .avviso{margin:0} .cad .avviso+.avviso{margin-top:8px} .cad p{margin:0}`;
 
 const nuovoDoc = () => ({ id: 'tv_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nome: '', lavoro: null });
@@ -246,14 +332,20 @@ export async function monta(el, ctx) {
         <select id="cad-esporta" aria-label="Esporta"><option value="">Esporta…</option><option value="a4">Schema da stampare, A4</option><option value="a3">Schema da stampare, A3</option><option value="pdf">PDF con dati e distinta</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
       </div>
       <p class="stato" id="cad-stato" aria-live="polite"></p><div id="cad-elenco" hidden></div></section>
-    <p class="sotto">Trascina i componenti. Tocca i metri per cambiarli. Per collegare: tocca un pallino di uscita, poi il componente da alimentare.</p>
+    <p class="sotto">Trascina i blocchi sul disegno: vicino a un pallino libero si agganciano e il cavo si crea da solo. Per un cavo a mano, trascina dal pallino al componente. Tocca i metri per cambiarli.</p>
     <div class="cad-barra">
-      <select id="cad-nuovo" aria-label="Aggiungi componente"><option value="">+ Aggiungi…</option><option value="presa">Presa TV</option>${opzioni('', 'tutti', true)}<option value="antenna">Antenna</option><option value="centrale">Centrale</option></select>
+      <button type="button" class="btn" id="cad-mostra" aria-expanded="false">Blocchi</button>
+      <button type="button" class="btn" id="cad-riordina">Riordina</button>
       <button type="button" class="btn" id="cad-annulla">Annulla</button>
     </div>
+    <div class="cad-piano"><div class="cad-blocchi chiuso" id="cad-blocchi"><div><select id="cad-serie" aria-label="Serie dei componenti">${SERIE.map((x, i) => `<option value="${x}">${['PA-DE connettore F', 'PAM-DEM morsetto', 'CAD-S morsetto'][i]}</option>`).join('')}</select></div><div id="cad-lista"></div></div>
     <div class="cad-tela"><svg id="cad-svg" role="application" aria-label="Disegno dell’impianto"></svg>
       <div class="cad-metri" id="cad-pop" hidden><button type="button" class="btn" data-m="-1" aria-label="Un metro in meno">−</button><input id="cad-metri" type="text" inputmode="decimal" aria-label="Metri di cavo"><span>m</span><button type="button" class="btn" data-m="1" aria-label="Un metro in più">+</button></div>
-      <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div>
+      <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div></div>
+    <section class="card" id="cad-reg"><div class="reg-testa"><b>Regolazione centrale</b><span id="reg-val" aria-live="off"></span></div>
+      <div class="reg-riga"><button type="button" class="btn" data-g="-1" aria-label="Un dB in meno">−</button><input type="range" id="cad-guadagno" min="${CENTRALE.guadagnoMin}" max="${CENTRALE.guadagnoMax}" step="0.5" aria-label="Guadagno della centrale in dB"><button type="button" class="btn" data-g="1" aria-label="Un dB in più">+</button></div>
+      <div class="reg-scala"><span>${CENTRALE.guadagnoMin} dB</span><span>${CENTRALE.guadagnoMax} dB</span></div>
+      <p id="reg-prese"></p><button type="button" class="btn" id="cad-ottimo" style="margin-top:12px">Imposta il minimo che basta</button></section>
     <section class="card" id="cad-scheda"></section>
     <div id="cad-ris" aria-live="polite"></div>
     <section class="card"><p class="sotto" style="margin-bottom:8px">Guida CEI 100-7: alla presa 45–74 dBµV in DVB-T e 46–74 in DVB-T2. Campo minimo all’antenna 54 dBµV/m (48 in banda V, più 6 dB per impianto centralizzato). Segnale calcolato con ELIKA 700 C, 17 dBi, ben puntata, a 694 MHz.</p><button type="button" class="btn" id="cad-cei" style="margin-bottom:12px">Applica i valori CEI 100-7</button><div class="campi"><div class="campo"><label for="cad-campo">Campo TV in zona (dBµV/m)</label><input id="cad-campo" type="text" inputmode="decimal" placeholder="facoltativo"></div>${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
@@ -336,10 +428,89 @@ export async function monta(el, ctx) {
     pop.style.left = Math.max(6, Math.min(W - w - 6, x - w / 2)) + 'px';
     pop.style.top = Math.max(6, Math.min(H - h - 6, y - h - 14 < 6 ? y + 16 : y - h - 14)) + 'px';
   }
+  // cursore della centrale: guadagno 15-35 dB, uscita = ingresso + guadagno
+  function regolazione(r) {
+    const g = r.guadagno, ok = Number.isFinite(g), c = $('#cad-guadagno');
+    $('#cad-reg').querySelectorAll('button,input').forEach(x => { x.disabled = !ok; });
+    if (ok && document.activeElement !== c) c.value = g;
+    const fuori = ok && (g > CENTRALE.guadagnoMax + 1e-6 || g < CENTRALE.guadagnoMin - 1e-6);
+    $('#reg-val').textContent = ok ? `${fmt(g)} dB${fuori ? ' (fuori regolazione)' : ''} · uscita ${fmt(r.d.uscita)} dBµV` : '';
+    const n = r.collegate - r.basse - r.alte;
+    $('#reg-prese').innerHTML = !ok ? 'Collega l’antenna alla centrale per usare la regolazione.' : !r.collegate ? 'Nessuna presa collegata.'
+      : `Prese da ${fmt(r.presaMin)} a ${fmt(r.presaMax)} dBµV · <span class="${n === r.collegate ? 'ok' : 'no'}">${n} su ${r.collegate} nei limiti</span>`
+        + (g > CENTRALE.guadagnoMax + 1e-6 ? `<br><span class="no">Solo sulla carta: la centrale arriva a ${fmt(r.ingresso + CENTRALE.guadagnoMax)} dBµV. Muovi il cursore per vedere i livelli reali.</span>` : '');
+  }
+  function impostaGuadagno(g) {
+    const r = calcolaDisegno(s); if (!Number.isFinite(r.ingresso)) return;
+    s.uscita = String(Math.round((r.ingresso + Math.min(CENTRALE.guadagnoMax, Math.max(CENTRALE.guadagnoMin, g))) * 10) / 10).replace('.', ',');
+    $('#cad-uscita').value = s.uscita;
+  }
+  // ---- Aggancio ai pallini liberi e allineamento ----
+  function calamita(m, x, y, esclusi = []) {   // x,y = centro del blocco
+    let meglio = null;
+    for (const n of s.nodi) {
+      if (esclusi.includes(n.id) || !compatibile(n, m)) continue;
+      for (const p of porte(n)) {
+        if (!libera(s, n, p)) continue;
+        const q = porta(n, p), t = posto(n, p, m), h = altezza({ m }) / 2, d = Math.min(Math.hypot(q.x - x, q.y - y), Math.hypot(t.x - x, t.y + h - y)) * v.k;
+        if (d < 54 && (!meglio || d < meglio.d)) meglio = { d, a: n.id, p, ...t };
+      }
+    }
+    return meglio;
+  }
+  function allinea(m, x, y, esclusi = [], cavo = null) {   // x = centro, y = bordo alto
+    const h = altezza({ m }), tol = Math.max(6, 9 / v.k), g = { x: Math.round(x / 10) * 10, y: Math.round(y / 10) * 10, guide: [] };
+    const cx = [], cy = [];
+    s.nodi.forEach(n => { if (esclusi.includes(n.id)) return; cx.push(n.x); cy.push(n.y + altezza(n) / 2); });
+    if (cavo) { const A = perId(cavo.a), q = A && porta(A, cavo.p); if (q) { if (!q.lato) cx.unshift(q.x); else if (m === 'presa') cy.unshift(q.y); } }
+    const vicino = (l, w) => l.map(c => [c, Math.abs(c - w)]).sort((a, b) => a[1] - b[1])[0];
+    const a = vicino(cx, x), b = vicino(cy, y + h / 2);
+    if (a && a[1] < tol) { g.x = a[0]; g.guide.push(['v', a[0]]); }
+    if (b && b[1] < tol) { g.y = b[0] - h / 2; g.guide.push(['h', b[0]]); }
+    return g;
+  }
+  // anteprima di dove finirà il blocco
+  function ombra() {
+    const g = gesto; if (!g?.pos) return '';
+    const m = g.m, b = { m, x: g.pos.x, y: g.pos.y }, w = larghezza(b), h = altezza(b), o = [];
+    (g.pos.guide || []).forEach(([t, c]) => o.push(t === 'v' ? `<path class="guida" d="M${c} -5000V5000"/>` : `<path class="guida" d="M-5000 ${c}H5000"/>`));
+    if (g.pos.a) { const q = porta(perId(g.pos.a), g.pos.p); o.push(`<circle class="calamita" cx="${q.x}" cy="${q.y}" r="${Math.max(14, 14 / v.k)}"/><path class="ombra" d="${percorso(q, arrivo(q, b))}"/>`); }
+    o.push(m === 'presa' ? `<circle class="ombra" cx="${b.x}" cy="${b.y + R}" r="${R}"/>` : `<rect class="ombra" x="${b.x - w / 2}" y="${b.y}" width="${w}" height="${h}" rx="6"/>${g.tipo === 'nuovo' ? `<text class="alone" x="${b.x}" y="${b.y + h / 2 + 4}" text-anchor="middle">${m === 'antenna' ? ANTENNA.nome : m === 'centrale' ? 'Centrale' : m}</text>` : ''}`);
+    return o.join('');
+  }
+  function inserisci(m, pos) {
+    ricorda(); const n = nodo(s, m, pos.x, pos.y);
+    if (pos.a) avviso = collega(s, pos.a, pos.p, n.id);
+    sgombra(s, [n]); sel = { n: n.id }; uscita = null; inVista(n); tutto();
+  }
+  // tocco semplice su un blocco: va sulla prima uscita libera del componente scelto, altrimenti al centro
+  function aggiungi(m) {
+    avviso = '';
+    let n = sel?.n && perId(sel.n); if (n?.m === 'presa') n = perId(s.fili.find(f => f.b === n.id)?.a);
+    if (n && compatibile(n, m)) {
+      const u = uscite(n), ord = DERIVATORI[n.m] && m !== 'presa' ? [u] : porte(n).filter(p => !DERIVATORI[n.m] || p < u);
+      const p = ord.find(x => libera(s, n, x));
+      if (p !== undefined) return inserisci(m, { ...posto(n, p, m), a: n.id, p });
+    }
+    const c = mondo({ x: svg.clientWidth / 2, y: svg.clientHeight / 2 });
+    inserisci(m, { x: Math.round(c.x / 10) * 10, y: Math.round(c.y / 10) * 10 });
+  }
+  function inVista(n) {
+    const x = v.x + n.x * v.k, y = v.y + n.y * v.k, h = altezza(n) * v.k;
+    if (x < 30 || y < 10 || x > svg.clientWidth - 30 || y + h > svg.clientHeight - 60) adatta();
+  }
+  function pannello() {
+    const largo = matchMedia('(min-width:700px)').matches, aperti = new Set([...$('#cad-lista').querySelectorAll('details[open]')].map(d => d.dataset.g)), prima = !$('#cad-lista').children.length;
+    $('#cad-lista').innerHTML = blocchi($('#cad-serie').value).map(([g, l], i) => `<details data-g="${g}"${(prima ? largo || i < 2 : aperti.has(g)) ? ' open' : ''}><summary>${g}</summary><div class="cad-gruppo">${l.map(m => {
+      const d = DERIVATORI[m], p = PARTITORI[m], q = x => x.toLocaleString('it-IT');
+      const [t, sotto] = m === 'antenna' ? ['Antenna', ANTENNA.nome] : m === 'centrale' ? ['Centrale', 'MBJ3r345U T2'] : m === 'presa' ? ['Presa TV', ''] : [m, d ? `pass ${q(d[0])} · der ${q(d[1])}` : `perdita ${q(p[0])} dB`];
+      return `<button type="button" class="cad-blocco" data-b="${m}"><svg viewBox="0 0 44 28" aria-hidden="true">${simbolo(m)}</svg><span><b>${t}</b>${sotto ? `<small>${sotto}</small>` : ''}</span></button>`;
+    }).join('')}</div></details>`).join('');
+  }
   function disegna() {
     const r = calcolaDisegno(s), passo = 20 * v.k;
-    svg.innerHTML = `<defs><pattern id="cad-griglia" width="${passo}" height="${passo}" x="${v.x}" y="${v.y}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" style="fill:var(--line-2)"/></pattern></defs><rect data-fondo width="100%" height="100%" fill="url(#cad-griglia)"/><g transform="translate(${v.x} ${v.y}) scale(${v.k})">${contenuto(r)}</g>`;
-    popMetri();
+    svg.innerHTML = `<defs><pattern id="cad-griglia" width="${passo}" height="${passo}" x="${v.x}" y="${v.y}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" style="fill:var(--line-2)"/></pattern></defs><rect data-fondo width="100%" height="100%" fill="url(#cad-griglia)"/><g transform="translate(${v.x} ${v.y}) scale(${v.k})">${contenuto(r)}${ombra()}</g>`;
+    popMetri(); regolazione(r);
     const errori = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
     const t = avviso ? ['warn', avviso] : !r.prese ? ['warn', 'Aggiungi almeno una presa.'] : errori.length ? ['err', `Prese: ${r.prese}. ${errori.join(', ')}.`] : ['ok', `Tutte le ${r.prese} prese sono nei limiti.`];
     const aZero = s.fili.filter(f => perId(f.b)?.m === 'presa' && !num(f.m)).length;
@@ -387,6 +558,41 @@ export async function monta(el, ctx) {
     uscita = null;
   }
 
+  // il cavo tirato a mano si attacca al componente più vicino (entro 26 pixel)
+  const nodoVicino = (p, da) => s.nodi.filter(n => n.id !== da && compatibile(perId(da), n.m)).map(n => { const i = ingombro(n); return [n.id, Math.hypot(Math.max(i.x0 - p.x, 0, p.x - i.x1), Math.max(i.y0 - p.y, 0, p.y - i.y1)) * v.k]; }).sort((a, b) => a[1] - b[1]).find(x => x[1] < 26)?.[0];
+
+  // ---- Blocchi trascinati dal pannello ----
+  let preso = null, saltaClick = false;
+  const lista = $('#cad-lista'), fantasma = document.createElement('div'); fantasma.className = 'cad-fantasma';
+  const posa = () => { fantasma.remove(); $('#cad-blocchi').classList.remove('trascina'); preso = null; gesto = null; };
+  lista.addEventListener('contextmenu', e => e.preventDefault());
+  lista.addEventListener('pointerdown', e => { const b = e.target.closest('[data-b]'); if (!b || e.button) return; preso = { m: b.dataset.b, id: e.pointerId, x: e.clientX, y: e.clientY, b }; });
+  lista.addEventListener('pointermove', e => {
+    if (!preso || e.pointerId !== preso.id) return;
+    if (!preso.via) {
+      if (Math.hypot(e.clientX - preso.x, e.clientY - preso.y) < 7) return;
+      preso.via = true; try { preso.b.setPointerCapture(e.pointerId); } catch {}
+      fantasma.innerHTML = preso.b.innerHTML; document.body.appendChild(fantasma); $('#cad-blocchi').classList.add('trascina'); sel = null; scheda();
+    }
+    const q = svg.getBoundingClientRect(), pan = $('#cad-blocchi').getBoundingClientRect(), dentro = e.clientX > q.left && e.clientX < q.right && e.clientY > q.top && e.clientY < q.bottom && !(pan.right > q.left + 5 && e.clientX < pan.right && Math.abs(e.clientX - preso.x) < 60);
+    fantasma.style.left = e.clientX + 'px'; fantasma.style.top = e.clientY + 'px'; fantasma.style.opacity = dentro ? 0 : 1;
+    if (dentro) { const p = mondo(locale(e)); gesto = { tipo: 'nuovo', m: preso.m, pos: calamita(preso.m, p.x, p.y) || allinea(preso.m, p.x, p.y - altezza({ m: preso.m }) / 2) }; } else gesto = null;
+    disegna();
+  });
+  const lascia = e => {
+    if (!preso || e.pointerId !== preso.id) return;
+    const { m, via } = preso, pos = gesto?.pos; posa();
+    if (!via) return;
+    saltaClick = true; setTimeout(() => { saltaClick = false; }, 50); avviso = '';
+    if (e.type === 'pointerup' && pos) {
+      if (!matchMedia('(min-width:700px)').matches) { $('#cad-blocchi').classList.add('chiuso'); $('#cad-mostra').setAttribute('aria-expanded', 'false'); }
+      inserisci(m, pos);
+    } else disegna();
+  };
+  lista.addEventListener('pointerup', lascia); lista.addEventListener('pointercancel', lascia);
+  lista.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b && !saltaClick) { e.stopPropagation(); aggiungi(b.dataset.b); } });
+  $('#cad-serie').addEventListener('change', e => { e.stopPropagation(); pannello(); });
+
   svg.addEventListener('contextmenu', e => e.preventDefault());
   svg.addEventListener('pointerdown', e => {
     e.preventDefault(); try { svg.setPointerCapture(e.pointerId); } catch {}
@@ -394,7 +600,7 @@ export async function monta(el, ctx) {
     if (dita.size === 2) { const [a, b] = [...dita.values()]; gesto = { tipo: 'pizzico', dist: Math.hypot(a.x - b.x, a.y - b.y) }; return; }
     const h = bersaglio(e);
     if (h.porta) gesto = { tipo: 'cavo', n: Number(h.porta.dataset.di), p: Number(h.porta.dataset.porta), da: p };
-    else if (h.nodo) { const n = perId(Number(h.nodo.dataset.n)); gesto = { tipo: 'nodo', n: n.id, da: p, x: n.x, y: n.y, copia: JSON.stringify(s) }; }
+    else if (h.nodo) { const n = perId(Number(h.nodo.dataset.n)); const prese = s.fili.filter(f => f.a === n.id).map(f => perId(f.b)).filter(x => x?.m === 'presa'); gesto = { tipo: 'nodo', n: n.id, m: n.m, da: p, x: n.x, y: n.y, prese: prese.map(x => [x, x.x - n.x, x.y - n.y]), cavo: s.fili.find(f => f.b === n.id), copia: JSON.stringify(s) }; }
     else gesto = { tipo: 'vista', da: p, x: v.x, y: v.y, f: h.filo ? Number(h.filo.dataset.f) : null };
   });
   svg.addEventListener('pointermove', e => {
@@ -408,7 +614,11 @@ export async function monta(el, ctx) {
     const dx = p.x - gesto.da.x, dy = p.y - gesto.da.y;
     if (!gesto.mosso && Math.hypot(dx, dy) < 6) return;
     gesto.mosso = true; avviso = '';
-    if (gesto.tipo === 'nodo') { const n = perId(gesto.n); n.x = Math.round((gesto.x + dx / v.k) / 10) * 10; n.y = Math.round((gesto.y + dy / v.k) / 10) * 10; }
+    if (gesto.tipo === 'nodo') {   // il componente si porta dietro le sue prese
+      const n = perId(gesto.n), via = [n.id, ...gesto.prese.map(q => q[0].id)], x = gesto.x + dx / v.k, y = gesto.y + dy / v.k;
+      gesto.pos = (!gesto.cavo && calamita(n.m, x, y + altezza(n) / 2, via)) || allinea(n.m, x, y, via, gesto.cavo);
+      n.x = gesto.pos.x; n.y = gesto.pos.y; gesto.prese.forEach(([q, a, b]) => { q.x = n.x + a; q.y = n.y + b; });
+    }
     else if (gesto.tipo === 'vista') { v.x = gesto.x + dx; v.y = gesto.y + dy; }
     else gesto.punto = mondo(p);
     disegna();
@@ -421,10 +631,14 @@ export async function monta(el, ctx) {
     if (e.type === 'pointercancel') return tutto();
     avviso = '';
     if (g.tipo === 'cavo') {
-      if (g.mosso) { const h = bersaglio(e); if (h.nodo) prova(g.n, g.p, Number(h.nodo.dataset.n)); else uscita = null; }
+      if (g.mosso) { const h = bersaglio(e), b = h.nodo ? Number(h.nodo.dataset.n) : nodoVicino(mondo(locale(e)), g.n); if (b) prova(g.n, g.p, b); else uscita = null; }
       else { uscita = uscita?.n === g.n && uscita.p === g.p ? null : { n: g.n, p: g.p }; sel = null; }
     } else if (g.tipo === 'nodo') {
-      if (g.mosso) { ricorda(g.copia); sel = { n: g.n }; }
+      if (g.mosso) {
+        ricorda(g.copia); sel = { n: g.n };
+        if (g.pos?.a) avviso = collega(s, g.pos.a, g.pos.p, g.n);
+        sgombra(s, [perId(g.n), ...g.prese.map(q => q[0])]);
+      }
       else if (uscita && uscita.n !== g.n) prova(uscita.n, uscita.p, g.n);
       else sel = { n: g.n };
     } else if (!g.mosso) {
@@ -462,6 +676,13 @@ export async function monta(el, ctx) {
     if (b.dataset.lav !== undefined) { ricorda(); s.doc.lavoro = trovati[Number(b.dataset.lav)]; campi(); return salva(); }
     if (b.id === 'cad-lav-via') { ricorda(); s.doc.lavoro = null; campi(); salva(); return $('#cad-lavoro')?.focus(); }
     if (b.dataset.m) { const f = s.fili.find(x => x.id === sel?.f); if (!f) return; ricorda(); f.m = String(Math.max(0, Math.round(((num(f.m) || 0) + Number(b.dataset.m)) * 10) / 10)).replace('.', ','); $('#cad-metri').value = f.m; disegna(); return salva(); }
+    if (b.id === 'cad-mostra') { const p = $('#cad-blocchi'); p.classList.toggle('chiuso'); b.setAttribute('aria-expanded', !p.classList.contains('chiuso')); return; }
+    if (b.id === 'cad-riordina') { ricorda(); riordina(s); adatta(); return tutto(); }
+    if (b.dataset.g || b.id === 'cad-ottimo') {
+      const r = calcolaDisegno(s); ricorda();
+      impostaGuadagno(b.dataset.g ? Math.min(CENTRALE.guadagnoMax, Math.max(CENTRALE.guadagnoMin, r.guadagno)) + Number(b.dataset.g) : r.uscitaMin - r.ingresso);
+      return tutto();
+    }
     if (b.id === 'cad-cei') { ricorda(); valoriCei(s); campi(); return tutto(); }
     if (b.id === 'cad-quindici') { ricorda(); s.fili.forEach(f => { if (perId(f.b)?.m === 'presa' && !num(f.m)) f.m = 15; }); return tutto(); }
     if (!['cad-uguali', 'cad-tutte', 'cad-elimina', 'cad-stacca', 'cad-copia'].includes(b.id)) return;
@@ -478,6 +699,7 @@ export async function monta(el, ctx) {
   });
   el.firstElementChild.addEventListener('change', e => {
     const t = e.target;
+    if (t.id === 'cad-guadagno') { prima = JSON.stringify(s); return; }
     if (t.id === 'cad-crea' && t.value) {
       let q = PREDEFINITI();
       try { const x = JSON.parse(localStorage.getItem('fusaro-calcolo-tv2-' + (profilo?.id || 'anteprima')) || 'null'); if (x?.piani) q = { ...q, ...x }; } catch {}
@@ -485,13 +707,7 @@ export async function monta(el, ctx) {
       s = tipo === 'montante' ? esempio() : tipo === 'piani' ? daSchema(q) : base(); s.doc = nuovoDoc();
       sel = uscita = null; pulita = ''; avviso = ''; messaggio = 'Nuovo disegno. Con Annulla torni a quello di prima.'; campi(); adatta(); tutto(); messaggio = '';
     } else if (t.id === 'cad-esporta' && t.value) { const f = t.value; t.value = ''; esportaDisegno(f); }
-    else if (t.id === 'cad-nuovo' && t.value) {
-      ricorda();
-      const r = svg.getBoundingClientRect(), c = mondo({ x: r.width / 2, y: r.height / 2 });
-      let x = Math.round(c.x / 10) * 10, y = Math.round(c.y / 10) * 10;
-      while (s.nodi.some(n => Math.abs(n.x - x) < 50 && Math.abs(n.y - y) < 50)) x += 60;
-      sel = { n: nodo(s, t.value, x, y).id }; t.value = ''; avviso = ''; tutto();
-    } else if (t.id === 'cad-modello') {
+    else if (t.id === 'cad-modello') {
       ricorda(); const n = perId(sel.n), vecchio = { ...n }; n.m = t.value;
       // il passante resta passante; i cavi su porte che non esistono più vengono tolti
       s.fili = s.fili.filter(f => {
@@ -509,12 +725,21 @@ export async function monta(el, ctx) {
     if (t.id === 'cad-lavoro') return cercaLavori(t.value);
     if (t.id === 'cad-cerca') return mostraElenco(t.value);
     if (t.id === 'cad-nome') s.doc.nome = t.value;
+    else if (t.id === 'cad-guadagno') impostaGuadagno(Number(t.value));
     else if (t.id === 'cad-campo') { s.campo = t.value; if (Number.isFinite(num(t.value))) $('#cad-segnale').value = s.segnale = String(daCampo(num(t.value))).replace('.', ','); }
     else if (t.dataset.k) { s[t.dataset.k] = t.value; if (t.dataset.k === 'segnale') $('#cad-campo').value = s.campo = ''; }
     else if (t.id === 'cad-metri' && s.fili.some(f => f.id === sel?.f)) s.fili.find(f => f.id === sel.f).m = t.value.trim() || '0';
     else return;
     if (prima) { ricorda(prima); prima = null; }
     disegna(); salva();
+  });
+  el.firstElementChild.tabIndex = -1; el.firstElementChild.style.outline = 'none';
+  svg.addEventListener('pointerdown', () => el.firstElementChild.focus({ preventScroll: true }));
+  el.firstElementChild.addEventListener('keydown', e => {
+    if (e.target.matches('input,select,textarea')) return;
+    if (['Delete', 'Backspace'].includes(e.key) && sel) { e.preventDefault(); $('#cad-elimina')?.click(); }
+    else if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#cad-annulla').click(); }
+    else if (e.key === 'Escape') { sel = uscita = null; tutto(); }
   });
   el.firstElementChild.addEventListener('keydown', e => {
     if (e.target.id === 'cad-metri' && ['Enter', 'Escape'].includes(e.key)) { e.preventDefault(); e.target.blur(); sel = null; tutto(); }
@@ -595,6 +820,6 @@ export async function monta(el, ctx) {
     } catch (err) { $('#cad-stato').textContent = 'Esportazione non riuscita: ' + (err?.message || 'libreria non caricata, controlla la connessione') + '.'; }
     finally { disegna(); }
   }
-  campi(); adatta(); tutto();
+  pannello(); campi(); adatta(); tutto();
   new ResizeObserver(() => { if (svg.isConnected && svg.clientWidth) disegna(); }).observe(svg);
 }

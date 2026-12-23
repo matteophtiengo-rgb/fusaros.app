@@ -18,6 +18,14 @@ export const DERIVATORI = Object.fromEntries(COMPONENTI.filter(c => c[5] !== und
 // nome: [perdita, uscite]
 export const PARTITORI = Object.fromEntries(COMPONENTI.filter(c => c[5] === undefined).map(c => [c[1], [c[4], c[3]]]));
 
+export const SERIE = [F, M, C];
+// Blocchi del pannello laterale, divisi per tipologia, per la serie scelta
+export function blocchi(serie) {
+  const di = f => COMPONENTI.filter(c => c[0] === serie && f(c)).map(c => c[1]), g = [['Testa', ['antenna', 'centrale']], ['Prese', ['presa']]];
+  const part = di(c => c[5] === undefined); if (part.length) g.push(['Partitori', part]);
+  for (const v of [1, 2, 4, 6, 8]) { const d = di(c => c[5] !== undefined && c[3] === v); if (d.length) g.push([`Derivatori ${v} ${v === 1 ? 'via' : 'vie'}`, d]); }
+  return g;
+}
 const it = v => v.toLocaleString('it-IT');
 export const dati = n => DERIVATORI[n] ? `${DERIVATORI[n][2]} ${DERIVATORI[n][2] === 1 ? 'via' : 'vie'}, passaggio ${it(DERIVATORI[n][0])} dB, derivazione ${it(DERIVATORI[n][1])} dB`
   : PARTITORI[n] ? `${PARTITORI[n][1]} vie, perdita ${it(PARTITORI[n][0])} dB` : '';
