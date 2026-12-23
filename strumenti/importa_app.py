@@ -382,6 +382,21 @@ table.list.mqt td{vertical-align:middle}
 .mqt tbody td{border:0!important;padding:0!important;overflow-wrap:anywhere}.mqt tbody td:nth-child(1),.mqt tbody td:nth-child(2),.mqt tbody td[colspan]{flex:1 0 100%}
 .mqt tbody td.mqc{width:auto}.mqt td .mqck{padding-left:0}.mqt td .mqck span{display:inline}.mqt tbody td:last-child:not([colspan]){margin-left:auto}}""")
         fatti.append('spunte CE e IMQ dall’elenco dei materiali')
+        # --- esportazione Excel: ricarichi R/S e costo orario M collegati a R9/S9/M9 anche nelle analisi classiche ---
+        o = "  function toXlsxOrig(EJ, co, opts) {"
+        sost(o, (pathlib.Path(__file__).resolve().parent / 'excel_ricarichi.js').read_text(encoding='utf-8') + o)
+        LK = "const lk = cl ? legaRS(cl, v, cs, M, Mv, Kc, gR, gS, m, a) : null, vM = an && v.an && pn(v.an.M) != null && String(v.an.M).trim() !== '' ? pn(v.an.M) : null; "
+        sost("if (Mv != null) P('M', m, Mv, { z: '#,##0.000000' }); else F('M', m, '$M$9', M);", LK + "if (vM != null) P('M', m, vM); else if (Mv != null && !lk.M) P('M', m, Mv, { z: '#,##0.000000' }); else F('M', m, '$M$9', M);")
+        sost("if (Mv != null) { val(ws, 'M' + m, Mv);", LK + "if (vM != null) val(ws, 'M' + m, vM); else if (Mv != null && !lk.M) { val(ws, 'M' + m, Mv);")
+        sost("if (cl) { P('R', m, cR, { z: '0.00####%' });", "if (lk && lk.R) { F('R', m, lk.R, lk.vR, lk.zR); F('S', m, lk.S, lk.vS, lk.zS); } else if (cl) { P('R', m, cR, { z: '0.00####%' });")
+        sost("if (cl) { val(ws, 'R' + m, cR);", "if (lk && lk.R) { fx(ws, 'R' + m, lk.R, lk.vR); fx(ws, 'S' + m, lk.S, lk.vS); if (lk.zR) ws.getCell('R' + m).numFmt = lk.zR.z; if (lk.zS) ws.getCell('S' + m).numFmt = lk.zS.z; } else if (cl) { val(ws, 'R' + m, cR);")
+        # pranzo: la formula sulle giornate solo se nel portale la riga è attiva, altrimenti Excel ricalcola R9/S9 diversi
+        sost("isP ? `${colq}6*${RC.sq}` : isA", "isP && rw.q ? `${colq}6*${RC.sq}` : isP ? 0 : isA", 2)
+        # riepilogo raggruppamenti: titoli maiuscoli lunghi interi, incidenza totale 100% (le righe sono arrotondate)
+        sost("[6, 62, 9, 17, 13].forEach((w, i) =>", "[6, 82, 10, 17, 14].forEach((w, i) =>")
+        sost("Math.ceil(c.t.length / 58) * 15.75)", "Math.ceil(c.t.length / 56) * 15.75)")
+        sost("fx(ws, 'E' + tr, `SUM(E${f0}:E${tr - 1})`, tot ? 1 : 0);", "fx(ws, 'E' + tr, `IF(D${tr}=0,0,D${tr}/D${tr})`, tot ? 1 : 0);")
+        fatti.append('colonne M, R e S dell’Excel collegate a M9, R9 e S9')
         return html, fatti
     fatti = []
     for o, n in zip(PAL_OLD, PAL_NEW):

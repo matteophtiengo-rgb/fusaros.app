@@ -2951,6 +2951,17 @@ const Computi = (() => {
   }
   const clone = (x) => JSON.parse(JSON.stringify(x));
   /* ===== Esportazione "Excel originale": fogli CME A Costi / vendita / Costi E Ricariche nel formato del file di Fusaro, con formule e colonne/righe nascoste ===== */
+  /* Voci con analisi classica (materiali, noli, manodopera): nell'Excel M, R e S puntano a $M$9, $R$9 e $S$9 come tutte le altre.
+     Se il collegamento non ridà lo stesso prezzo del portale (es. qualifiche con costo orario diverso) il chiamante lascia il valore. */
+  function legaRS(cl, v, cs, M, Mv, Km, gR, gS, m, a) {
+    const z6 = (x) => Math.round(x * 1e6) / 1e6, H = cl.cm + cl.cn, rn = (pn(cs.rnol) || 0) / 100; const g = z6((1 + (pn(cs.sg) || 0) / 100) * (1 + (pn(cs.ut) || 0) / 100));
+    const nm = (v.an.mat || []).length, nn = (v.an.nol || []).length; let R = '$R$9', vR = gR, S = '$S$9', vS = gS;
+    if (cl.cn && Math.abs(rn - gR) > 1e-9) { R = nm ? `IF(H${m}=0,$R$9,(SUM(H${a}:H${a + nm - 1})*$R$9+SUM(H${a + nm}:H${a + nm + nn - 1})*${z6(rn)})/H${m})` : String(z6(rn)); vR = (cl.cm * gR + cl.cn * rn) / H; }
+    if (Math.abs(g - 1) > 1e-9) { R = `(1+${R})*${g}-1`; S = `(1+$S$9)*${g}-1`; vR = (1 + vR) * g - 1; vS = (1 + vS) * g - 1; }
+    const N9 = r2(Km * M / 60), lM = Math.abs(N9 - cl.cmo) < 0.005, N = lM ? N9 : r2(Km * Mv / 60); const Z = { z: '0.00####%' };
+    const ok = Math.abs(r2(H * (1 + (R === '$R$9' ? vR : z6(vR))) + N * (1 + (S === '$S$9' ? vS : z6(vS)))) - cl.prezzo) < 0.005;
+    return { M: lM, R: ok ? R : null, S, vR, vS, zR: R === '$R$9' ? undefined : Z, zS: S === '$S$9' ? undefined : Z };
+  }
   function toXlsxOrig(EJ, co, opts) {
     const FN = 'Times New Roman'; const ZR = '#,##0.00;-#,##0.00;'; const Z0 = '#,##0;-#,##0;'; const ZP = '0.00%;-0.00%;'; const ZL = '#,##0.0;-#,##0.0;';
     const cs = co.costi || COSTI0(); const K = calc(co); const RC = ricCalc(co, K); const M = pn(cs.M) == null ? 28 : pn(cs.M);
@@ -3049,10 +3060,10 @@ const Computi = (() => {
           const m = r; rowSt(m); P('D', m, 'MISURA'); P('E', m, v.um || ''); const q = res.q || 0;
           if (mis.length) F('F', m, `SUM(F${m0}:F${m1})`, q); else P('F', m, q);
           const H = an ? an.cm : r2(Hs), Kc = an ? an.min : Ks, N = an ? an.cmo : r2(Kc * (Mv != null ? Mv : M) / 60);
-          F('H', m, `SUM(H${a}:H${b})`, H); F('I', m, `F${m}*H${m}`, r2(q * H)); F('K', m, `SUM(K${a}:K${b})`, Kc); F('L', m, `F${m}*K${m}`, r2(q * Kc)); if (Mv != null) P('M', m, Mv, { z: '#,##0.000000' }); else F('M', m, '$M$9', M);
+          F('H', m, `SUM(H${a}:H${b})`, H); F('I', m, `F${m}*H${m}`, r2(q * H)); F('K', m, `SUM(K${a}:K${b})`, Kc); F('L', m, `F${m}*K${m}`, r2(q * Kc)); const lk = cl ? legaRS(cl, v, cs, M, Mv, Kc, gR, gS, m, a) : null, vM = an && v.an && pn(v.an.M) != null && String(v.an.M).trim() !== '' ? pn(v.an.M) : null; if (vM != null) P('M', m, vM); else if (Mv != null && !lk.M) P('M', m, Mv, { z: '#,##0.000000' }); else F('M', m, '$M$9', M);
           F('N', m, `ROUND(K${m}*M${m}/60,2)`, N); F('O', m, `F${m}*N${m}`, r2(q * N)); F('P', m, `H${m}+N${m}`, H + N); F('Q', m, `F${m}*P${m}`, r2(q * (H + N)));
           const ovr = (x) => (x != null && String(x).trim() !== '' && pn(x) != null); const va = v.an || {};
-          if (cl) { P('R', m, cR, { z: '0.00####%' }); P('S', m, cS, { z: '0.00####%' }); } else { if (an && ovr(va.rm)) P('R', m, Math.round(pn(va.rm) * 1e6) / 1e8, { z: '0.00####%' }); else F('R', m, '$R$9', gR); if (an && ovr(va.ro)) P('S', m, Math.round(pn(va.ro) * 1e6) / 1e8, { z: '0.00####%' }); else F('S', m, '$S$9', gS); }
+          if (lk && lk.R) { F('R', m, lk.R, lk.vR, lk.zR); F('S', m, lk.S, lk.vS, lk.zS); } else if (cl) { P('R', m, cR, { z: '0.00####%' }); P('S', m, cS, { z: '0.00####%' }); } else { if (an && ovr(va.rm)) P('R', m, Math.round(pn(va.rm) * 1e6) / 1e8, { z: '0.00####%' }); else F('R', m, '$R$9', gR); if (an && ovr(va.ro)) P('S', m, Math.round(pn(va.ro) * 1e6) / 1e8, { z: '0.00####%' }); else F('S', m, '$S$9', gS); }
           const RO = `ROUND((H${m}+H${m}*R${m})+(N${m}+N${m}*S${m}),2)`; let T;
           if (v.pb) { T = res.p || 0; P('T', m, T); } else if (an || cl) { T = (an || cl).prezzo; F('T', m, RO, T); }
           else if (fixV) { T = res.p || 0; P('T', m, T); const xc = ws.getCell('X' + m); xc.value = 'PREZIARIO' + (v.fonte ? ': ' + v.fonte : ''); /* colonna nascosta: segna il prezzo non ricaricabile */ }
@@ -3094,7 +3105,7 @@ const Computi = (() => {
     const j17c = r2(RC.mat.g + r2(RC.mat.i) + RC.mo.g + r2(RC.mo.i)); sumRow(17, 14, 16, 15, 16, RC.mat.g + RC.mo.g, r2(RC.mat.i) + r2(RC.mo.i), j17c); let jTot = j17c;
     const labs = { tr: 'TRASFERTE', uf: 'UFFICIO', va: 'VARIE' }; const jRef = [];
     for (const k of keys) { const P = secPos[k]; put(cr, 'B' + P.h, labs[k], { b: 1, h: 'left' }); const ls = ov[k] || []; const rows = RC.sec[k].rows; for (let i = 0; i < P.n; i++) { const rr = P.a + i, l = ls[i], rw = rows[i];
-        if (l) { const isP = l.auto === 'pranzo'; const isA = !isP && rw && rw.auto; const colq = String.fromCharCode(70 + RC.sq - 2); line(rr, l.d, l.um || '', isP ? `${colq}6*${RC.sq}` : isA ? rw.q : (pn(l.q) != null ? pn(l.q) : ''), rw.q, pn(l.c) || 0, pn(l.c) || 0, pn(l.r) != null && String(l.r).trim() !== '' ? pn(l.r) / 100 : null); }
+        if (l) { const isP = l.auto === 'pranzo'; const isA = !isP && rw && rw.auto; const colq = String.fromCharCode(70 + RC.sq - 2); line(rr, l.d, l.um || '', isP && rw.q ? `${colq}6*${RC.sq}` : isP ? 0 : isA ? rw.q : (pn(l.q) != null ? pn(l.q) : ''), rw.q, pn(l.c) || 0, pn(l.c) || 0, pn(l.r) != null && String(l.r).trim() !== '' ? pn(l.r) / 100 : null); }
         else line(rr, '', '', '', 0, null, 0, null); }
       const gs = RC.sec[k]; sumRow(P.s, P.h, P.b, P.a, P.b, gs.g, gs.i, gs.j); jTot += gs.j; jRef.push('J' + P.s); }
     mer(cr, `B${Trow}:H${Trow}`); put(cr, 'B' + Trow, 'TOTALE IMPORTO LAVORO', { b: 1, fill: 'C0C0C0', h: 'left', v: 'center', bd: B4 }); for (const L of 'IJ') st(cr.getCell(L + Trow), { b: 1, fill: 'C0C0C0', h: 'right', v: 'center', bd: B4, z: ZR });
@@ -3237,10 +3248,10 @@ const Computi = (() => {
           if (mis.length) fx(ws, 'F' + m, `SUM(F${m0}:F${m1})`, q); else val(ws, 'F' + m, q);
           const H = an ? an.cm : r2(Hs), Kc = an ? an.min : Ks, N = an ? an.cmo : r2(Kc * (Mv != null ? Mv : M) / 60);
           fx(ws, 'H' + m, `SUM(H${a}:H${b})`, H); fx(ws, 'I' + m, `F${m}*H${m}`, r2(q * H)); fx(ws, 'K' + m, `SUM(K${a}:K${b})`, Kc); fx(ws, 'L' + m, `F${m}*K${m}`, r2(q * Kc));
-          if (Mv != null) { val(ws, 'M' + m, Mv); ws.getCell('M' + m).numFmt = '#,##0.000000'; } else fx(ws, 'M' + m, '$M$9', M);
+          const lk = cl ? legaRS(cl, v, cs, M, Mv, Kc, gR, gS, m, a) : null, vM = an && v.an && pn(v.an.M) != null && String(v.an.M).trim() !== '' ? pn(v.an.M) : null; if (vM != null) val(ws, 'M' + m, vM); else if (Mv != null && !lk.M) { val(ws, 'M' + m, Mv); ws.getCell('M' + m).numFmt = '#,##0.000000'; } else fx(ws, 'M' + m, '$M$9', M);
           fx(ws, 'N' + m, `ROUND(K${m}*M${m}/60,2)`, N); fx(ws, 'O' + m, `F${m}*N${m}`, r2(q * N)); fx(ws, 'P' + m, `H${m}+N${m}`, H + N); fx(ws, 'Q' + m, `F${m}*P${m}`, r2(q * (H + N)));
           const ovr = (x) => (x != null && String(x).trim() !== '' && pn(x) != null); const va = v.an || {};
-          if (cl) { val(ws, 'R' + m, cR); val(ws, 'S' + m, cS); ws.getCell('R' + m).numFmt = '0.00####%'; ws.getCell('S' + m).numFmt = '0.00####%'; }
+          if (lk && lk.R) { fx(ws, 'R' + m, lk.R, lk.vR); fx(ws, 'S' + m, lk.S, lk.vS); if (lk.zR) ws.getCell('R' + m).numFmt = lk.zR.z; if (lk.zS) ws.getCell('S' + m).numFmt = lk.zS.z; } else if (cl) { val(ws, 'R' + m, cR); val(ws, 'S' + m, cS); ws.getCell('R' + m).numFmt = '0.00####%'; ws.getCell('S' + m).numFmt = '0.00####%'; }
           else { if (an && ovr(va.rm)) { val(ws, 'R' + m, Math.round(pn(va.rm) * 1e6) / 1e8); ws.getCell('R' + m).numFmt = '0.00####%'; } else fx(ws, 'R' + m, '$R$9', gR);
             if (an && ovr(va.ro)) { val(ws, 'S' + m, Math.round(pn(va.ro) * 1e6) / 1e8); ws.getCell('S' + m).numFmt = '0.00####%'; } else fx(ws, 'S' + m, '$S$9', gS); }
           const RO = `ROUND((H${m}+H${m}*R${m})+(N${m}+N${m}*S${m}),2)`; let Tv;
@@ -3258,19 +3269,19 @@ const Computi = (() => {
     /* ---------- riepilogo dei raggruppamenti (capitoli): foglio in più dopo il computo di vendita ---------- */
     const riepCap = (o, ver) => { try { const ci = o.capInfo || []; if (ci.length < 2) return; const sn = "'" + String(o.ws.name).replace(/'/g, "''") + "'";
       const ws = newSheet(cname(vers.length > 1 ? 'Riepilogo ' + (ver.nome || 'Vendita') : 'Riepilogo capitoli'), tSale || tCost, 5); ws.views = [{ state: 'normal' }]; ws.pageSetup.printArea = null; delete ws.pageSetup.printArea;
-      [6, 62, 9, 17, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      [6, 82, 10, 17, 14].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
       const fnt = (b, col) => ({ name: 'Times New Roman', size: 12, bold: !!b, color: { argb: col || 'FF000000' } }); const bd = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
       const dark = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF333333' } };
       ws.mergeCells('A1:E1'); const t1 = ws.getCell('A1'); t1.value = 'RIEPILOGO PER RAGGRUPPAMENTI'; t1.font = fnt(1, 'FFFFFFFF'); t1.fill = dark; t1.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 21;
       ['N.', 'RAGGRUPPAMENTO', 'N. VOCI', 'IMPORTO €', 'INCIDENZA'].forEach((x, i) => { const c = ws.getCell(3, i + 1); c.value = x; c.font = fnt(1, 'FFFFFFFF'); c.fill = dark; c.border = bd; c.alignment = { horizontal: 'center', vertical: 'middle' }; }); ws.getRow(3).height = 21;
       const f0 = 4, tr = f0 + ci.length; let tot = 0; ci.forEach((c, i) => { tot += r2(c.v); });
-      ci.forEach((c, i) => { const r = f0 + i, imp = r2(c.v); const row = ws.getRow(r); row.height = Math.max(15.75, Math.ceil(c.t.length / 58) * 15.75);
+      ci.forEach((c, i) => { const r = f0 + i, imp = r2(c.v); const row = ws.getRow(r); row.height = Math.max(15.75, Math.ceil(c.t.length / 56) * 15.75);
         const put = (col, v, nf, al) => { const x = ws.getCell(r, col); x.value = v; x.font = fnt(0); x.border = bd; x.alignment = { horizontal: al, vertical: 'center', wrapText: col === 2 }; if (nf) x.numFmt = nf; return x; };
         put(1, c.k ? (isNaN(+c.k) ? c.k : +c.k) : i + 1, '0', 'center'); put(2, c.t, null, 'left'); put(3, c.n, '0', 'center');
         const f = c.m.map((x) => sn + '!U' + x).join('+'); if (f.length < 7000) { const x = put(4, null, '#,##0.00', 'right'); fx(ws, 'D' + r, f, imp); } else put(4, imp, '#,##0.00', 'right');
         put(5, null, '0.00%', 'right'); fx(ws, 'E' + r, `IF($D$${tr}=0,0,D${r}/$D$${tr})`, tot ? imp / tot : 0); });
       const tb = (col, v, nf, al) => { const x = ws.getCell(tr, col); if (v != null) x.value = v; x.font = fnt(1); x.border = bd; x.alignment = { horizontal: al, vertical: 'center' }; if (nf) x.numFmt = nf; };
-      tb(1, null, null, 'center'); tb(2, 'Totale lavori', null, 'left'); tb(3, null, '0', 'center'); fx(ws, 'C' + tr, `SUM(C${f0}:C${tr - 1})`, ci.reduce((a, c) => a + c.n, 0)); tb(4, null, '#,##0.00', 'right'); fx(ws, 'D' + tr, `SUM(D${f0}:D${tr - 1})`, tot); tb(5, null, '0.00%', 'right'); fx(ws, 'E' + tr, `SUM(E${f0}:E${tr - 1})`, tot ? 1 : 0);
+      tb(1, null, null, 'center'); tb(2, 'Totale lavori', null, 'left'); tb(3, null, '0', 'center'); fx(ws, 'C' + tr, `SUM(C${f0}:C${tr - 1})`, ci.reduce((a, c) => a + c.n, 0)); tb(4, null, '#,##0.00', 'right'); fx(ws, 'D' + tr, `SUM(D${f0}:D${tr - 1})`, tot); tb(5, null, '0.00%', 'right'); fx(ws, 'E' + tr, `IF(D${tr}=0,0,D${tr}/D${tr})`, tot ? 1 : 0);
       { /* dal totale lavori all'IVA da calcolare: ribasso, oneri, imponibile, IVA, totale IVA inclusa */
         const RP = co.riep || {}; const pr = pn(RP.rib) || 0, ps = pn(RP.sic) || 0, pi = pn(RP.iva) == null ? 22 : pn(RP.iva); let rr = tr + 1; const dr = [`D${tr}`]; let acc = tot;
         const ln = (lab, f, res, bold) => { for (let c = 1; c <= 5; c++) { const x = ws.getCell(rr, c); x.font = fnt(bold); x.border = bd; x.alignment = { horizontal: c === 4 ? 'right' : 'left', vertical: 'center' }; } ws.getCell(rr, 2).value = lab; ws.getCell(rr, 4).numFmt = '#,##0.00'; if (typeof f === 'string') fx(ws, 'D' + rr, f, res); else ws.getCell(rr, 4).value = f; rr++; return rr - 1; };
@@ -3295,7 +3306,7 @@ const Computi = (() => {
     const labs = { tr: 'TRASFERTE', uf: 'UFFICIO', va: 'VARIE' }; const jRef = [];
     for (const k of keys) { const Ps = secPos[k]; cpRow(tCR, 20, cr, Ps.h, { ncol: 10 }); val(cr, 'B' + Ps.h, labs[k]); const ls = ov[k] || []; const rows = RC.sec[k].rows;
       for (let i = 0; i < Ps.n; i++) { const rr = Ps.a + i, l = ls[i], rw = rows[i]; cpRow(tCR, 21, cr, rr, { ncol: 10 });
-        if (l) { const isP = l.auto === 'pranzo'; const isA = !isP && rw && rw.auto; const colq = String.fromCharCode(70 + RC.sq - 2); lineV(rr, l.d, l.um || '', isP ? `${colq}6*${RC.sq}` : isA ? rw.q : (pn(l.q) != null ? pn(l.q) : ''), rw.q, pn(l.c) == null ? null : pn(l.c), pn(l.r) != null && String(l.r).trim() !== '' ? pn(l.r) / 100 : null); }
+        if (l) { const isP = l.auto === 'pranzo'; const isA = !isP && rw && rw.auto; const colq = String.fromCharCode(70 + RC.sq - 2); lineV(rr, l.d, l.um || '', isP && rw.q ? `${colq}6*${RC.sq}` : isP ? 0 : isA ? rw.q : (pn(l.q) != null ? pn(l.q) : ''), rw.q, pn(l.c) == null ? null : pn(l.c), pn(l.r) != null && String(l.r).trim() !== '' ? pn(l.r) / 100 : null); }
         else lineV(rr, '', '', '', 0, null, null); }
       const gs = RC.sec[k]; cpRow(tCR, 25, cr, Ps.s, { values: true, ncol: 10 }); fx(cr, 'G' + Ps.s, `SUM(G${Ps.h}:G${Ps.b})`, gs.g); fx(cr, 'I' + Ps.s, `SUM(I${Ps.h}:I${Ps.b})`, gs.i); fx(cr, 'J' + Ps.s, `SUM(J${Ps.a}:J${Ps.b})`, gs.j);
       cpRow(tCR, 26, cr, Ps.s + 1, { ncol: 10 }); cpRow(tCR, 27, cr, Ps.s + 2, { ncol: 10 }); jRef.push('J' + Ps.s); jTot += gs.j; }
