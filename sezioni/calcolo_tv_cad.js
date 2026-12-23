@@ -22,6 +22,10 @@ const DATI = [['segnale', 'Segnale antenna (dBµV)'], ['uscita', 'Uscita central
 const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15 }; // MBJ3r345U T2
 // ELIKA 700 C (213229): 17 dBi, 470-694 MHz. Livello su 75 ohm = campo + guadagno - 20 log10(MHz) + 31,5; uso 694 MHz, il caso peggiore.
 const ANTENNA = { nome: 'ELIKA 700 C', guadagno: 17, mhz: 694 };
+// Guida CEI 100-7 (valori dal progetto CEI C.1313, 2022, base dell'edizione 2023):
+// presa d'utente 45-74 dBµV in DVB-T (64QAM 2/3) e 46-74 in DVB-T2 (256QAM 3/4): uso 46-74, che vale per entrambi.
+// Campo minimo all'antenna in banda V 48 dBµV/m, più 6 dB per gli impianti centralizzati con amplificatore.
+const CEI = { min: '46', max: '74', campo: '54' };
 const daCampo = e => Math.round((e + ANTENNA.guadagno - 20 * Math.log10(ANTENNA.mhz) + 31.5) * 10) / 10;
 const R = 14; // raggio della presa
 
@@ -59,20 +63,25 @@ export function calcolaDisegno(s) {
   s.fili.forEach(f => { if (nodi.get(f.a)?.m === 'antenna') ingressi[f.b] = d.segnale - perdCavo(f); });
   const prese = s.nodi.filter(n => n.m === 'presa').map(n => ({ id: n.id, v: liv[n.id] }));
   const collegate = prese.filter(p => Number.isFinite(p.v));
+  const segnaleBasso = ing => {
+    const u = uMin <= uMax ? Math.min(d.uscita, uMin) : d.uscita, serve = Math.ceil((u - CENTRALE.guadagnoMax) * 10 - 1e-6) / 10;   // all'ingresso della centrale
+    if (serve <= ing + 1e-6) return `Uscita più alta di quanto la centrale può dare (${fmt(ing + CENTRALE.guadagnoMax)} dBµV): abbassala, bastano ${fmt(u)} dBµV.`;
+    const campo = Math.ceil((serve + d.segnale - ing - daCampo(0)) * 10 - 1e-6) / 10;
+    return `Segnale d’antenna insufficiente: con ${fmt(ing)} dBµV in ingresso la centrale (${CENTRALE.guadagnoMax} dB) arriva a ${fmt(ing + CENTRALE.guadagnoMax)}, ma per le prese servono ${fmt(u)}. Occorrono almeno ${fmt(serve)} dBµV in ingresso, cioè circa ${fmt(campo)} dBµV/m di campo.`;
+  };
+  const uMin = collegate.length ? Math.ceil((d.uscita + Math.max(...collegate.map(p => d.min - p.v))) * 10 - 1e-6) / 10 : NaN;
+  const uMax = collegate.length ? Math.floor((d.uscita + Math.min(...collegate.map(p => d.max - p.v))) * 10 + 1e-6) / 10 : NaN;
   const centrali = s.nodi.filter(n => n.m === 'centrale').map(n => {
     const guadagno = d.uscita - ingressi[n.id];
     return !Number.isFinite(ingressi[n.id]) ? 'Collega l’antenna alla centrale.'
       : d.uscita > CENTRALE.uscitaMax - (d.mux > 2 ? 7.5 * Math.log10(d.mux - 1) : 0) ? 'Uscita troppo alta per la centrale.'
-      : guadagno > CENTRALE.guadagnoMax ? `Segnale d’antenna troppo basso: con ${fmt(ingressi[n.id])} dBµV in ingresso la centrale (${CENTRALE.guadagnoMax} dB) arriva a ${fmt(ingressi[n.id] + CENTRALE.guadagnoMax)}. Per uscire a ${fmt(d.uscita)} servono almeno ${fmt(d.uscita - CENTRALE.guadagnoMax)} dBµV in ingresso.`
+      : guadagno > CENTRALE.guadagnoMax ? segnaleBasso(ingressi[n.id])
       : guadagno < CENTRALE.guadagnoMin ? `Segnale forte: serve un attenuatore da ${fmt(CENTRALE.guadagnoMin - guadagno)} dB.` : '';
   }).filter(Boolean);
   // uscita della centrale che porta tutte le prese nei limiti
-  if (collegate.some(p => p.v < d.min || p.v > d.max)) {
-    const da = Math.ceil((d.uscita + Math.max(...collegate.map(p => d.min - p.v))) * 10 - 1e-6) / 10, a = Math.floor((d.uscita + Math.min(...collegate.map(p => d.max - p.v))) * 10 + 1e-6) / 10;
-    centrali.unshift(da <= a ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(da)} e ${fmt(a)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
-  }
-  return { d, liv, fili, ingressi, centrali, prese: prese.length, scollegate: prese.length - collegate.length,
-    basse: collegate.filter(p => p.v < d.min).length, alte: collegate.filter(p => p.v > d.max).length, collegate: collegate.length };
+  if (collegate.some(p => p.v < d.min - 1e-6 || p.v > d.max + 1e-6)) centrali.unshift(uMin <= uMax ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(uMin)} e ${fmt(uMax)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
+  return { d, liv, fili, ingressi, centrali, uscitaMin: uMin, prese: prese.length, scollegate: prese.length - collegate.length,
+    basse: collegate.filter(p => p.v < d.min - 1e-6).length, alte: collegate.filter(p => p.v > d.max + 1e-6).length, collegate: collegate.length };
 }
 
 // Numeri: prese 1, 2, 3… e sigle D1/S1 di derivatori e partitori, seguendo i cavi dalla centrale
@@ -92,7 +101,7 @@ export function datiReport(s) {
   const metriDa = id => { let m = 0; for (let x = id, i = 0; i < 999; i++) { const f = s.fili.find(y => y.b === x), a = f && perId(f.a); if (!a) return m; m += num(f.m); if (a.m === 'centrale') return m; x = f.a; } };
   const prese = s.nodi.filter(n => n.m === 'presa').sort((a, b) => nomi[a.id] - nomi[b.id]).map(n => {
     const f = s.fili.find(x => x.b === n.id), l = r.liv[n.id];
-    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), d.uscita - l, l, l < d.min ? 'BASSO' : l > d.max ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
+    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), d.uscita - l, l, l < d.min - 1e-6 ? 'BASSO' : l > d.max + 1e-6 ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
   });
   const come = n => n.m === 'presa' ? 'Presa ' + nomi[n.id] : nomi[n.id];
   const cavi = s.fili.filter(f => perId(f.a) && perId(f.b)).map(f => [come(perId(f.a)), come(perId(f.b)), num(f.m), num(f.m) * d.cavo / 100]);
@@ -121,7 +130,7 @@ export function collega(s, a, p, b) {
   return '';
 }
 
-const vuoto = () => ({ segnale: 60, uscita: '95,5', cavo: 19, presa: 1, min: 55, max: 74, mux: 8, prossimo: 1, nodi: [], fili: [] });
+const vuoto = () => ({ campo: CEI.campo, segnale: String(daCampo(num(CEI.campo))).replace('.', ','), uscita: '88,8', cavo: 19, presa: 1, min: CEI.min, max: CEI.max, mux: 8, prossimo: 1, nodi: [], fili: [] });
 const nodo = (s, m, x, y) => { const n = { id: s.prossimo++, m, x, y }; s.nodi.push(n); return n; };
 const unisci = (s, a, p, b, m) => { if (!collega(s, a.id, p, b.id)) s.fili.at(-1).m = m; };
 const presaA = (s, n, p, metri, dist = 50) => { const q = porta(n, p); const pr = nodo(s, 'presa', q.x + q.lato * dist, q.y - R); unisci(s, n, p, pr, metri); };
@@ -137,10 +146,17 @@ export function esempio() {
   });
   return s;
 }
+// Limiti e segnale della guida; uscita della centrale = la più bassa che tiene tutte le prese sopra il minimo
+function valoriCei(s) {
+  s.min = CEI.min; s.max = CEI.max; s.campo = CEI.campo; s.segnale = String(daCampo(num(CEI.campo))).replace('.', ',');
+  const u = calcolaDisegno(s).uscitaMin;
+  if (Number.isFinite(u)) s.uscita = String(u).replace('.', ',');
+  return s;
+}
 const base = () => { const s = vuoto(), a = nodo(s, 'antenna', 200, 0), c = nodo(s, 'centrale', 200, 80); unisci(s, a, 0, c, 5); return s; };
 // Ridisegna l'impianto a piani come componenti liberi
 export function daSchema(q) {
-  const s = vuoto(); ['segnale', 'uscita', 'cavo', 'presa', 'min', 'max', 'mux'].forEach(k => s[k] = q[k]);
+  const s = vuoto(); ['cavo', 'presa', 'mux'].forEach(k => s[k] = q[k]);
   const SLOT = 310, a = nodo(s, 'antenna', 0, 0), c = nodo(s, 'centrale', 0, 80);
   unisci(s, a, 0, c, q.antenna);
   let prima = c, p0 = 0, y = 180;
@@ -161,7 +177,7 @@ export function daSchema(q) {
     }
     prima = piano; p0 = der ? uscite(piano) : -1; y = basso + 80;
   });
-  return s;
+  return valoriCei(s);
 }
 
 const CSS = `
@@ -240,7 +256,7 @@ export async function monta(el, ctx) {
       <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div>
     <section class="card" id="cad-scheda"></section>
     <div id="cad-ris" aria-live="polite"></div>
-    <section class="card"><p class="sotto" style="margin-bottom:12px">Antenna ELIKA 700 C, guadagno 17 dBi. Il segnale va misurato in uscita dall’antenna; se conosci il campo TV della zona, si calcola da solo.</p><div class="campi"><div class="campo"><label for="cad-campo">Campo TV in zona (dBµV/m)</label><input id="cad-campo" type="text" inputmode="decimal" placeholder="facoltativo"></div>${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
+    <section class="card"><p class="sotto" style="margin-bottom:8px">Guida CEI 100-7: alla presa 45–74 dBµV in DVB-T e 46–74 in DVB-T2. Campo minimo all’antenna 54 dBµV/m (48 in banda V, più 6 dB per impianto centralizzato). Segnale calcolato con ELIKA 700 C, 17 dBi, ben puntata, a 694 MHz.</p><button type="button" class="btn" id="cad-cei" style="margin-bottom:12px">Applica i valori CEI 100-7</button><div class="campi"><div class="campo"><label for="cad-campo">Campo TV in zona (dBµV/m)</label><input id="cad-campo" type="text" inputmode="decimal" placeholder="facoltativo"></div>${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
   </div>`;
   const $ = q => el.querySelector(q), svg = $('#cad-svg');
   let v = { x: 0, y: 0, k: 1 }, sel = null, uscita = null, gesto = null, avviso = '';
@@ -285,7 +301,7 @@ export async function monta(el, ctx) {
       if (n.m === 'presa') {
         const cavo = s.fili.find(f => f.b === n.id), lato = cavo && perId(cavo.a) ? porta(perId(cavo.a), cavo.p).lato : 0;
         o.push(`<circle class="corpo" cx="${n.x}" cy="${n.y + R}" r="${R}"/><text x="${n.x}" y="${n.y + R + 4}" text-anchor="middle">${nomi[n.id]}</text>`);
-        o.push(`<text class="alone ${!Number.isFinite(l) ? 'lieve' : l < r.d.min || l > r.d.max ? 'no' : 'ok'}" x="${n.x + (lato || 0) * (R + 5)}" y="${n.y + (lato ? R + 4 : 2 * R + 13)}" text-anchor="${lato ? lato > 0 ? 'start' : 'end' : 'middle'}">${fmt(l)}</text>`);
+        o.push(`<text class="alone ${!Number.isFinite(l) ? 'lieve' : l < r.d.min - 1e-6 || l > r.d.max + 1e-6 ? 'no' : 'ok'}" x="${n.x + (lato || 0) * (R + 5)}" y="${n.y + (lato ? R + 4 : 2 * R + 13)}" text-anchor="${lato ? lato > 0 ? 'start' : 'end' : 'middle'}">${fmt(l)}</text>`);
       } else {
         o.push(`<rect x="${x}" y="${n.y}" width="${w}" height="${altezza(n)}" rx="6"/>`);
         const sotto = n.m === 'antenna' ? `${ANTENNA.guadagno} dBi · ${fmt(r.d.segnale)} dBµV` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : Number.isFinite(l) ? `${fmt(l)} dBµV` : 'scollegato';
@@ -446,6 +462,7 @@ export async function monta(el, ctx) {
     if (b.dataset.lav !== undefined) { ricorda(); s.doc.lavoro = trovati[Number(b.dataset.lav)]; campi(); return salva(); }
     if (b.id === 'cad-lav-via') { ricorda(); s.doc.lavoro = null; campi(); salva(); return $('#cad-lavoro')?.focus(); }
     if (b.dataset.m) { const f = s.fili.find(x => x.id === sel?.f); if (!f) return; ricorda(); f.m = String(Math.max(0, Math.round(((num(f.m) || 0) + Number(b.dataset.m)) * 10) / 10)).replace('.', ','); $('#cad-metri').value = f.m; disegna(); return salva(); }
+    if (b.id === 'cad-cei') { ricorda(); valoriCei(s); campi(); return tutto(); }
     if (b.id === 'cad-quindici') { ricorda(); s.fili.forEach(f => { if (perId(f.b)?.m === 'presa' && !num(f.m)) f.m = 15; }); return tutto(); }
     if (!['cad-uguali', 'cad-tutte', 'cad-elimina', 'cad-stacca', 'cad-copia'].includes(b.id)) return;
     ricorda();

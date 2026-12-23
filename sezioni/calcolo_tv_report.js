@@ -39,6 +39,8 @@ export async function esporta(formato, d) {
     rows: d.distinta.map(([desc, mod, q, um]) => [desc, mod, cod(mod)?.[2] || ({ 'MBJ3r345U T2': '223615', 'ELIKA 700 C': '213229' }[mod] || ''), q, um]) };
   const NOTE = ['Livelli calcolati in banda TV con le perdite dichiarate nelle schede tecniche Fracarro. I livelli reali vanno verificati con il misuratore di campo.',
     'Schema di massima: non sostituisce il progetto. Chiudere con 75 ohm le uscite libere e la fine di ogni montante.'];
+  const v = k => d.dati.find(x => x[0].startsWith(k))?.[1];
+  if (v('Minimo') === '46' && v('Massimo') === '74') NOTE.unshift('Limiti alla presa secondo la guida CEI 100-7: 45-74 dBµV in DVB-T (64QAM 2/3), 46-74 dBµV in DVB-T2 (256QAM 3/4).');
   const nome = ['Calcolo impianto TV', l.job, d.nome, new Date().toISOString().slice(0, 10)].filter(Boolean).join('_').replace(/[^\p{L}\p{N}\-.]+/gu, '_').replace(/_+/g, '_').slice(0, 120);
   const piede = [TITOLO, l.job && 'Lavoro ' + l.job, d.nome, data].filter(Boolean).join(' · ');
   if (formato === 'xlsx') {
