@@ -78,7 +78,29 @@ const CSS = `
 .tv details ul{margin:0;padding-left:20px}
 .tv details li{margin:6px 0}`;
 
+// Due viste: schema per piani e calcolo presa per presa (dati salvati separati).
 export async function monta(el, ctx) {
+  const K = 'fusaro-calcolo-tv-vista';
+  let vista = 'schema';
+  try { vista = localStorage.getItem(K) || vista; } catch {}
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:var(--gap)" role="group" aria-label="Tipo di calcolo">${[['schema', 'Schema a piani'], ['prese', 'Presa per presa']].map(([v, l]) =>
+    `<button type="button" class="btn" data-vista="${v}" style="flex:1 1 140px;justify-content:center;min-height:var(--tap)">${l}</button>`).join('')}</div><div id="tv-vista"></div>`;
+  const barra = el.firstElementChild;
+  const mostra = async () => {
+    barra.querySelectorAll('button').forEach(b => { const si = b.dataset.vista === vista; b.setAttribute('aria-pressed', si); b.style.boxShadow = si ? 'inset 0 0 0 2px currentColor' : ''; b.style.fontWeight = si ? '700' : ''; });
+    const q = el.querySelector('#tv-vista');
+    if (vista === 'prese') await montaPrese(q, ctx);
+    else await (await import('./calcolo_tv_schema.js')).monta(q, ctx);
+  };
+  barra.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    vista = b.dataset.vista; try { localStorage.setItem(K, vista); } catch {}
+    mostra();
+  });
+  await mostra();
+}
+
+async function montaPrese(el, ctx) {
   const { esc, profilo } = ctx;
   const K = 'fusaro-calcolo-tv-' + (profilo?.id || 'anteprima');
   let s = PREDEFINITI();
@@ -130,7 +152,7 @@ export async function monta(el, ctx) {
     const r = calcola(s);
     el.querySelectorAll('.tv-riga small').forEach(x => x.textContent = '');
     if (r.mancanti) { $('#tv-ris').innerHTML = riquadro(['warn', 'Compila: ' + r.mancanti.join(', ') + '.']); return; }
-    r.piani.forEach((p, i) => { $('#tv-p' + i).textContent = `${p.collegate} prese collegate su ${DERIVATORI[s.piani[i]][2]} uscite${p.troppe ? ' · TROPPE' : ''}`; });
+    r.piani.forEach((p, i) => { $('#tv-p' + i).textContent = `${p.collegate} ${p.collegate === 1 ? 'presa collegata' : 'prese collegate'} su ${DERIVATORI[s.piani[i]][2]} ${DERIVATORI[s.piani[i]][2] === 1 ? 'uscita' : 'uscite'}${p.troppe ? ' · TROPPE' : ''}`; });
     r.prese.forEach((p, i) => {
       const x = $('#tv-e' + i);
       x.innerHTML = p.esito === 'DATI' ? '<span class="tag tag-warn">Dati mancanti</span>'
