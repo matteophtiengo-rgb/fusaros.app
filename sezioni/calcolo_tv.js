@@ -16,6 +16,7 @@ export async function monta(el, ctx) {
       <li>Livello dopo un derivatore = ingresso − passaggio (uscita sotto) oppure − derivazione (uscite ai lati)</li>
       <li>Livello dopo un partitore = ingresso − perdita del partitore</li>
       <li>Livello alla presa = uscita centrale − tutte le perdite fino alla presa − perdita presa</li>
+      <li>Segnale antenna = campo in zona (dBµV/m) + guadagno antenna − 20 × log10(MHz) + 31,5 (calcolato a 694 MHz)</li>
       <li>Guadagno = uscita centrale − (segnale antenna − perdita cavo antenna)</li>
       <li>Uscita utile = uscita di targa − 7,5 × log10(mux − 1)</li>
       <li><b>mux</b>: canale digitale che trasporta più programmi TV</li>

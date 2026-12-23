@@ -20,10 +20,13 @@ const fmt = v => Number.isFinite(v) ? v.toLocaleString('it-IT', { minimumFractio
 const DATI = [['segnale', 'Segnale antenna (dBµV)'], ['uscita', 'Uscita centrale (dBµV)'], ['cavo', 'Cavo: dB ogni 100 m'],
   ['presa', 'Perdita presa (dB)'], ['min', 'Minimo alla presa (dBµV)'], ['max', 'Massimo alla presa (dBµV)'], ['mux', 'Numero di mux']];
 const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15 }; // MBJ3r345U T2
+// ELIKA 700 C (213229): 17 dBi, 470-694 MHz. Livello su 75 ohm = campo + guadagno - 20 log10(MHz) + 31,5; uso 694 MHz, il caso peggiore.
+const ANTENNA = { nome: 'ELIKA 700 C', guadagno: 17, mhz: 694 };
+const daCampo = e => Math.round((e + ANTENNA.guadagno - 20 * Math.log10(ANTENNA.mhz) + 31.5) * 10) / 10;
 const R = 14; // raggio della presa
 
 const uscite = n => n.m === 'antenna' || n.m === 'centrale' ? 1 : n.m === 'presa' ? 0 : DERIVATORI[n.m] ? DERIVATORI[n.m][2] : PARTITORI[n.m][1];
-const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 64 : n.m === 'centrale' ? 130 : DERIVATORI[n.m] ? 90 : Math.max(90, uscite(n) * 34);
+const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 120 : n.m === 'centrale' ? 130 : DERIVATORI[n.m] ? 90 : Math.max(90, uscite(n) * 34);
 const file = n => Math.ceil(uscite(n) / 2);
 const altezza = n => n.m === 'presa' ? 2 * R : DERIVATORI[n.m] ? Math.max(44, file(n) * 36) : 44;
 // porte di uscita 0..u-1. Derivatore: derivate ai lati (pari a sinistra, dispari a destra), porta u = passante, sotto. Gli altri: tutte sotto.
@@ -77,7 +80,7 @@ export function numera(s) {
   const nomi = {}, visti = new Set(); let p = 0, d = 0, k = 0;
   const vai = n => {
     if (!n || visti.has(n.id)) return; visti.add(n.id);
-    nomi[n.id] = n.m === 'presa' ? String(++p) : n.m === 'antenna' ? 'Antenna' : n.m === 'centrale' ? 'Centrale' : (DERIVATORI[n.m] ? 'D' + ++d : 'S' + ++k) + ' · ' + n.m;
+    nomi[n.id] = n.m === 'presa' ? String(++p) : n.m === 'antenna' ? ANTENNA.nome : n.m === 'centrale' ? 'Centrale' : (DERIVATORI[n.m] ? 'D' + ++d : 'S' + ++k) + ' · ' + n.m;
     s.fili.filter(f => f.a === n.id).sort((a, b) => a.p - b.p).forEach(f => vai(s.nodi.find(x => x.id === f.b)));
   };
   ['antenna', 'centrale'].forEach(m => s.nodi.filter(n => n.m === m).forEach(vai));
@@ -96,13 +99,13 @@ export function datiReport(s) {
   const conta = {}; s.nodi.forEach(n => conta[n.m] = (conta[n.m] || 0) + 1);
   const ordine = [...Object.keys(PARTITORI), ...Object.keys(DERIVATORI)].filter(m => conta[m]);
   const libere = s.nodi.filter(n => DERIVATORI[n.m] || PARTITORI[n.m]).reduce((t, n) => t + porte(n).filter(p => !s.fili.some(f => f.a === n.id && f.p === p)).length, 0);
-  const distinta = [conta.antenna && ['Antenna TV', '', conta.antenna, 'n.'], conta.centrale && ['Centrale di testa Fracarro', 'MBJ3r345U T2', conta.centrale, 'n.'],
+  const distinta = [conta.antenna && ['Antenna UHF Fracarro', 'ELIKA 700 C', conta.antenna, 'n.'], conta.centrale && ['Centrale di testa Fracarro', 'MBJ3r345U T2', conta.centrale, 'n.'],
     ...ordine.map(m => [PARTITORI[m] ? `Partitore Fracarro ${PARTITORI[m][1]} vie` : `Derivatore Fracarro ${DERIVATORI[m][2]} ${DERIVATORI[m][2] === 1 ? 'via' : 'vie'}`, m, conta[m], 'n.']),
     conta.presa && ['Presa TV', '', conta.presa, 'n.'], libere && ['Chiusura 75 ohm', '', libere, 'n.'],
     ['Cavo coassiale 75 ohm (senza sfridi)', '', Math.round(cavi.reduce((t, c) => t + (c[2] || 0), 0) * 10) / 10, 'm']].filter(Boolean);
   const err = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
   return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
-    dati: DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')]) };
+    dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')])] };
 }
 
 // Regole di collegamento: antenna solo nella centrale, niente anelli, un cavo per porta.
@@ -224,7 +227,7 @@ export async function monta(el, ctx) {
         <button type="button" class="btn btn-pri" id="cad-salva"${spento}>Salva</button>
         <button type="button" class="btn" id="cad-apri" aria-expanded="false">Apri…</button>
         <select id="cad-crea" aria-label="Nuovo disegno"><option value="">Nuovo…</option><option value="vuoto">Vuoto (antenna e centrale)</option><option value="montante">Esempio: due montanti con PA2</option><option value="piani">Esempio: condominio a piani</option></select>
-        <select id="cad-esporta" aria-label="Esporta"><option value="">Esporta…</option><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
+        <select id="cad-esporta" aria-label="Esporta"><option value="">Esporta…</option><option value="a4">Schema da stampare, A4</option><option value="a3">Schema da stampare, A3</option><option value="pdf">PDF con dati e distinta</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
       </div>
       <p class="stato" id="cad-stato" aria-live="polite"></p><div id="cad-elenco" hidden></div></section>
     <p class="sotto">Trascina i componenti. Tocca i metri per cambiarli. Per collegare: tocca un pallino di uscita, poi il componente da alimentare.</p>
@@ -237,7 +240,7 @@ export async function monta(el, ctx) {
       <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div>
     <section class="card" id="cad-scheda"></section>
     <div id="cad-ris" aria-live="polite"></div>
-    <section class="card"><div class="campi">${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
+    <section class="card"><p class="sotto" style="margin-bottom:12px">Antenna ELIKA 700 C, guadagno 17 dBi. Il segnale va misurato in uscita dall’antenna; se conosci il campo TV della zona, si calcola da solo.</p><div class="campi"><div class="campo"><label for="cad-campo">Campo TV in zona (dBµV/m)</label><input id="cad-campo" type="text" inputmode="decimal" placeholder="facoltativo"></div>${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
   </div>`;
   const $ = q => el.querySelector(q), svg = $('#cad-svg');
   let v = { x: 0, y: 0, k: 1 }, sel = null, uscita = null, gesto = null, avviso = '';
@@ -285,7 +288,7 @@ export async function monta(el, ctx) {
         o.push(`<text class="alone ${!Number.isFinite(l) ? 'lieve' : l < r.d.min || l > r.d.max ? 'no' : 'ok'}" x="${n.x + (lato || 0) * (R + 5)}" y="${n.y + (lato ? R + 4 : 2 * R + 13)}" text-anchor="${lato ? lato > 0 ? 'start' : 'end' : 'middle'}">${fmt(l)}</text>`);
       } else {
         o.push(`<rect x="${x}" y="${n.y}" width="${w}" height="${altezza(n)}" rx="6"/>`);
-        const sotto = n.m === 'antenna' ? `${fmt(r.d.segnale)}` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : Number.isFinite(l) ? `${fmt(l)} dBµV` : 'scollegato';
+        const sotto = n.m === 'antenna' ? `${ANTENNA.guadagno} dBi · ${fmt(r.d.segnale)} dBµV` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : Number.isFinite(l) ? `${fmt(l)} dBµV` : 'scollegato';
         o.push(`<text x="${n.x}" y="${n.y + altezza(n) / 2 - 3}" text-anchor="middle">${nomi[n.id]}</text><text class="lieve" x="${n.x}" y="${n.y + altezza(n) / 2 + 11}" text-anchor="middle">${sotto}</text>`);
       }
       o.push('</g>');
@@ -489,7 +492,8 @@ export async function monta(el, ctx) {
     if (t.id === 'cad-lavoro') return cercaLavori(t.value);
     if (t.id === 'cad-cerca') return mostraElenco(t.value);
     if (t.id === 'cad-nome') s.doc.nome = t.value;
-    else if (t.dataset.k) s[t.dataset.k] = t.value;
+    else if (t.id === 'cad-campo') { s.campo = t.value; if (Number.isFinite(num(t.value))) $('#cad-segnale').value = s.segnale = String(daCampo(num(t.value))).replace('.', ','); }
+    else if (t.dataset.k) { s[t.dataset.k] = t.value; if (t.dataset.k === 'segnale') $('#cad-campo').value = s.campo = ''; }
     else if (t.id === 'cad-metri' && s.fili.some(f => f.id === sel?.f)) s.fili.find(f => f.id === sel.f).m = t.value.trim() || '0';
     else return;
     if (prima) { ricorda(prima); prima = null; }
@@ -503,7 +507,7 @@ export async function monta(el, ctx) {
   // ---- Nome, lavoro, archivio, esportazione ----
   let trovati = [], lavori = null, righe = [];
   function campi() {
-    $('#cad-nome').value = s.doc.nome || '';
+    $('#cad-nome').value = s.doc.nome || ''; $('#cad-campo').value = s.campo ?? '';
     DATI.forEach(([k]) => $('#cad-' + k).value = s[k]);
     const l = s.doc.lavoro;
     $('#cad-lavoro-box').innerHTML = l ? `<div class="cad-lav"><div><b>${esc([l.job, l.descr].filter(Boolean).join(' · '))}</b>${l.cliente || l.indirizzo ? `<small>${esc([l.cliente, l.indirizzo].filter(Boolean).join(' · '))}</small>` : ''}</div><button type="button" class="btn" id="cad-lav-via">Cambia</button></div>`

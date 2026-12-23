@@ -36,7 +36,7 @@ export async function esporta(formato, d) {
   const cavi = { columns: [C('Da', 1.4), C('A', 1.4), C('Metri', .6, { r: 1 }), C('Perdita dB', .7, { r: 1 })], rows: d.cavi };
   const cod = m => COMPONENTI.find(c => c[1] === m);
   const dist = { columns: [C('Descrizione', 2.4), C('Modello', 1), C('Codice', .8), C('Q.tà', .5, { r: 1 }), C('U.M.', .4)],
-    rows: d.distinta.map(([desc, mod, q, um]) => [desc, mod, cod(mod)?.[2] || (mod === 'MBJ3r345U T2' ? '223615' : ''), q, um]) };
+    rows: d.distinta.map(([desc, mod, q, um]) => [desc, mod, cod(mod)?.[2] || ({ 'MBJ3r345U T2': '223615', 'ELIKA 700 C': '213229' }[mod] || ''), q, um]) };
   const NOTE = ['Livelli calcolati in banda TV con le perdite dichiarate nelle schede tecniche Fracarro. I livelli reali vanno verificati con il misuratore di campo.',
     'Schema di massima: non sostituisce il progetto. Chiudere con 75 ohm le uscite libere e la fine di ogni montante.'];
   const nome = ['Calcolo impianto TV', l.job, d.nome, new Date().toISOString().slice(0, 10)].filter(Boolean).join('_').replace(/[^\p{L}\p{N}\-.]+/gu, '_').replace(/_+/g, '_').slice(0, 120);
@@ -53,6 +53,7 @@ export async function esporta(formato, d) {
   // disegni larghi: PDF in A3 e Word in orizzontale, così le scritte restano leggibili
   const largo = d.w / d.h > 1.25, k = Math.min(3, 4500 / Math.max(d.w, d.h));
   const im = await png('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d.svg), d.w * k, d.h * k);
+  if (formato === 'a4' || formato === 'a3') return { nome: nome.replace('Calcolo', 'Schema') + '_' + formato.toUpperCase() + '.pdf', blob: await soloSchema({ L, im, d, l, data, a3: formato === 'a3' }) };
   const B = [...(L ? [{ t: 'logo', ...L }] : []), { t: 'title', text: TITOLO }, { t: 'kv', items: testa },
     { t: 'h1', text: 'Esito' }, ...d.esito.map(text => ({ t: 'p', text })), { t: 'kv', items: d.dati }, ...NOTE.map(text => ({ t: 'note', text })), { t: 'break' },
     { t: 'h1', text: 'Schema di distribuzione' }, { t: 'image', ...im, caption: 'Sui cavi i metri, accanto alle prese il livello in dBµV.' },
@@ -61,6 +62,26 @@ export async function esporta(formato, d) {
   const op = { landscape: largo, footer: piede, title: `${TITOLO} · ${d.nome}`, fs: 1.1 };
   if (formato === 'docx') return { nome: nome + '.docx', blob: new Blob([buildDOCX(B, op)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
   return { nome: nome + '.pdf', blob: await paginaUnica({ L, im, testa, dist, piede, note: NOTE, d }) };
+}
+// Solo lo schema, a tutta pagina, da stampare: foglio A4 o A3, verticale o orizzontale secondo come il disegno viene più grande.
+async function soloSchema({ L, im, d, l, data, a3 }) {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib(), doc = await PDFDocument.create();
+  const [a, b] = a3 ? [841.89, 1190.55] : [595.28, 841.89], M = 24, SU = 34, GIU = 12;
+  const scala = (w, h) => Math.min((w - 2 * M) / d.w, (h - 2 * M - SU - GIU) / d.h);
+  const [PW, PH] = scala(a, b) >= scala(b, a) ? [a, b] : [b, a], k = Math.min(scala(PW, PH), 2);
+  const F = await doc.embedFont(StandardFonts.Helvetica), FB = await doc.embedFont(StandardFonts.HelveticaBold), pg = doc.addPage([PW, PH]);
+  const INK = rgb(.09, .13, .15), MUTE = rgb(.36, .41, .45);
+  doc.setTitle(pdfSafe('Schema impianto TV - ' + d.nome)); doc.setCreator('FUSARO IMPIANTI');
+  let sx = M;
+  if (L) { const w = Math.min(110, 24 * L.w / L.h), h = w * L.h / L.w; pg.drawImage(await doc.embedPng(L.bytes), { x: M, y: PH - M - h, width: w, height: h }); sx += w + 16; }
+  const destra = (t, y, f, s, c) => { let q = pdfSafe(t); const max = PW - M - sx; if (f.widthOfTextAtSize(q, s) > max) { while (q.length > 1 && f.widthOfTextAtSize(q + '...', s) > max) q = q.slice(0, -1); q += '...'; } pg.drawText(q, { x: PW - M - f.widthOfTextAtSize(q, s), y, size: s, font: f, color: c }); };
+  destra('Schema impianto TV - ' + d.nome, PH - M - 11, FB, 11, INK);
+  destra([l.job && 'Lavoro ' + l.job, l.cliente, l.descr, data].filter(Boolean).join(' - '), PH - M - 23, F, 7.5, MUTE);
+  pg.drawLine({ start: { x: M, y: PH - M - 29 }, end: { x: PW - M, y: PH - M - 29 }, thickness: 1, color: rgb(.64, .32, .1) });
+  const w = d.w * k, h = d.h * k, spazio = PH - 2 * M - SU - GIU;
+  pg.drawImage(await doc.embedPng(im.bytes), { x: (PW - w) / 2, y: M + GIU + (spazio - h) / 2, width: w, height: h });
+  pg.drawText(pdfSafe('Sui cavi i metri, accanto alle prese il livello in dBµV. Schema di massima: non sostituisce il progetto.'), { x: M, y: M - 4, size: 6.5, font: F, color: MUTE });
+  return new Blob([await doc.save()], { type: 'application/pdf' });
 }
 // PDF in una pagina sola: intestazione, disegno il più grande possibile, dati e distinta in basso.
 // A4 verticale o orizzontale secondo la forma del disegno; A3 orizzontale per gli impianti molto larghi.
