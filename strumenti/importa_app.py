@@ -396,6 +396,11 @@ table.list.mqt td{vertical-align:middle}
         sost("[6, 62, 9, 17, 13].forEach((w, i) =>", "[6, 82, 10, 17, 14].forEach((w, i) =>")
         sost("Math.ceil(c.t.length / 58) * 15.75)", "Math.ceil(c.t.length / 56) * 15.75)")
         sost("fx(ws, 'E' + tr, `SUM(E${f0}:E${tr - 1})`, tot ? 1 : 0);", "fx(ws, 'E' + tr, `IF(D${tr}=0,0,D${tr}/D${tr})`, tot ? 1 : 0);")
+        # tariffa oraria unica 28 €/h nei valori di partenza (anche dopo "Ripristina standard originale")
+        sost("c: '38' }, { id: 'm2', q: 'Operaio qualificato', c: '34' }, { id: 'm3', q: 'Operaio comune', c: '30' }", "c: '28' }, { id: 'm2', q: 'Operaio qualificato', c: '28' }, { id: 'm3', q: 'Operaio comune', c: '28' }")
+        sost("rm: '20', ro: '20', prev: ''", "rm: '20', ro: '25', prev: ''")
+        sost("ovLine('Ore viaggio', 'ore', '', '20', '20')", "ovLine('Ore viaggio', 'ore', '', '28', '20')")
+        sost("ovLine('Ore viaggio', 'ore', '', '25', '20')", "ovLine('Ore viaggio', 'ore', '', '28', '20')")
         fatti.append('colonne M, R e S dell’Excel collegate a M9, R9 e S9')
         return html, fatti
     fatti = []
