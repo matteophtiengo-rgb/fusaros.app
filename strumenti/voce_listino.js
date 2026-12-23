@@ -137,3 +137,14 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 .chipx{color:var(--bad)}
 @media (pointer:coarse){.anmodal input:not([type=checkbox]):not([type=radio]),.anmodal select{min-height:40px}}
 `; document.head.appendChild(st); })();
+
+/* Analisi indipendenti: la modifica fatta in una voce resta in quella voce. Se serve la stessa analisi anche nelle altre
+   voci con la stessa «Nostra voce», la si copia con questo pulsante (con conferma e possibilità di annullare). */
+function coAnUguali(c,v){ const cod=v&&v.ir&&String(v.ir.cod||'').trim(); if(!cod) return []; return (c.capitoli||[]).flatMap(k=>k.voci||[]).filter(w=>w!==v&&!w.dsc&&w.ir&&String(w.ir.cod||'').trim()===cod); }
+{ const coAnHtmlOrig=coAnHtml; coAnHtml=function(v,ro){ const html=coAnHtmlOrig(v,ro); const n=ro||!Computi.anOn(v)?0:coAnUguali(CO(),v).length; if(!n) return html;
+    return html+`<div class="ancopia"><span class="hint" style="margin:0">Le modifiche valgono solo per questa voce. Nel computo ${n===1?'c’è un’altra voce':'ci sono altre '+n+' voci'} con «${h(v.ir.cod)}».</span><button type="button" class="btn sm" data-ancopia="${h(v.id)}">Copia questa analisi ${n===1?'sull’altra voce':'sulle altre '+n}</button></div>`; }; }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-ancopia]'); if(!b||S.view!=='coedit'||isViewer()) return; const c=CO(), f=c&&coFind(b.dataset.ancopia); if(!f) return; const L=coAnUguali(c,f.v); if(!L.length) return;
+  if(b.dataset.ok!=='1'){ b.dataset.ok='1'; b.classList.add('danger'); b.textContent='Conferma: sostituisci '+(L.length===1?'l’altra analisi':'le altre '+L.length+' analisi'); return; }
+  coStruct(()=>{ const src=JSON.stringify(f.v.an); coAnUguali(c,f.v).forEach(w=>{ const a=JSON.parse(src); for(const k of ['comp','mat','nol','mo']) (a[k]||[]).forEach(x=>{ x.id=Computi.nid(); }); w.an=a; }); });
+  toast('Analisi copiata su '+(L.length===1?'1 voce':L.length+' voci')+': «Annulla» per tornare indietro',4500); });
+(()=>{ const st=document.createElement('style'); st.textContent='.ancopia{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px}.ancopia .hint{flex:1 1 220px}.ancopia .btn{min-height:40px;white-space:normal}'; document.head.appendChild(st); })();
