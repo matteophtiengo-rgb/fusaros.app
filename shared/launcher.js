@@ -200,9 +200,17 @@ async function caricaSezioni() {
   if (!configurato) {
     const { CATALOGO } = await import('./catalogo.js');
     sezioni = CATALOGO.filter(z => z.ruolo_minimo !== 'admin').map(z => ({ ...z, livello: 'modifica' }));
+    aggiungiCalcoloTv();
     return;
   }
   sezioni = await fz.mieSezioni();
+  aggiungiCalcoloTv();
+}
+// Calcolo impianto TV: solo calcolo, senza dati in archivio. Compare a chi ha accesso a Quadri e cavi.
+function aggiungiCalcoloTv() {
+  if (!sezioni.some(z => z.app === 'cavi') || sezioni.some(z => z.codice === 'calcolo_tv')) return;
+  sezioni.push({ codice: 'calcolo_tv', app: 'cavi', gruppo: 'Quadri e cavi', gruppo_ordine: 30, nome: 'Calcolo impianto TV',
+    descrizione: 'Livelli alle prese, derivatori e centrale', icona: 'calculator', ordine: 80, modulo: 'interno:tv', livello: 'modifica' });
 }
 // Le app leggono qui le loro sezioni per il selettore in alto (solo quelle permesse)
 function pubblicaSezioni() {
@@ -423,6 +431,7 @@ async function apriSezione(codice) {
     if (z.modulo === 'interno:ticket') return await sezioneTicket(corpo);
     if (z.modulo === 'interno:metel') { const m = await import('./metel.js'); return await m.sezioneMetel(corpo, { sb, avviso, esc }); }
     if (z.modulo === 'interno:anagrafiche') { const m = await import('./anagrafiche.js'); return await m.sezioneAnagrafiche(corpo, { sb, prof, avviso, esc, puoScrivere: configurato && ['admin', 'editor'].includes(prof?.ruolo) }); }
+    if (z.modulo === 'interno:tv') { const m = await import('../sezioni/calcolo_tv.js'); corpo.innerHTML = ''; return await m.monta(corpo, ctx); }
     const mod = await precarica(z.modulo);
     corpo.innerHTML = '';
     await mod.monta(corpo, ctx);
@@ -744,7 +753,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '23/12/2026 · 39';
+const VERSIONE = '23/12/2026 · 40';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');

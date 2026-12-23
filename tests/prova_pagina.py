@@ -92,7 +92,7 @@ with sync_playwright() as p:
             ctx, pg = pagina(fmt, tema, False)
             pg.goto(BASE); pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(600)
             n = pg.locator('.tile').count()
-            if n != 43: errori.append(f'{fmt}/{tema} anteprima: {n} tessere invece di 43')
+            if n != 44: errori.append(f'{fmt}/{tema} anteprima: {n} tessere invece di 44')
             pg.screenshot(path=str(OUT / f'anteprima-{fmt}-{tema}.png'), full_page=True)
             if larghezza(pg) > 0: errori.append(f'{fmt}/{tema} anteprima: scorrimento laterale')
             pg.fill('#cerca', 'quadr'); pg.wait_for_timeout(100)
@@ -127,7 +127,7 @@ with sync_playwright() as p:
             pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
-            if n != 50: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 50')
+            if n != 51: errori.append(f'{fmt}/{tema}: admin vede {n} tessere invece di 51')
             pg.screenshot(path=str(OUT / f'home-admin-{fmt}-{tema}.png'), full_page=True)
             pg.click('#btn-menu'); pg.click('#m-nome'); pg.wait_for_selector('#v-nome:not(.nascosto)')
             pg.fill('#nome-nuovo', 'Matteo Fusaro'); pg.screenshot(path=str(OUT / f'nome-{fmt}-{tema}.png'))
