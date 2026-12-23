@@ -1,11 +1,8 @@
 // Sezione "Calcolo impianto TV": livelli alle prese con derivatori in cascata (digitale terrestre).
 // Calcolo nel browser; i dati inseriti restano su questo dispositivo.
 
-// nome: [perdita di passaggio dB, perdita di derivazione dB, uscite] in banda TV
-export const DERIVATORI = {
-  'CD1-14': [0.8, 14.5, 1], 'CD2-10': [3, 10, 2], 'CD2-14': [1.5, 15, 2],
-  'CD4-12': [3.7, 12, 4], 'CD4-18': [1.5, 18, 4], 'DE4-22': [1, 21.8, 4],
-};
+import { DERIVATORI, opzioni, tabella } from './calcolo_tv_componenti.js';
+
 // Centrale MBJ3r345U T2 (223615)
 const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15 };
 const DATI = [
@@ -78,18 +75,25 @@ const CSS = `
 .tv details ul{margin:0;padding-left:20px}
 .tv details li{margin:6px 0}`;
 
-// Due viste: schema per piani e calcolo presa per presa (dati salvati separati).
+// Tre viste: schema per piani, disegno libero e calcolo presa per presa (dati salvati separati).
 export async function monta(el, ctx) {
   const K = 'fusaro-calcolo-tv-vista';
   let vista = 'schema';
   try { vista = localStorage.getItem(K) || vista; } catch {}
-  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:var(--gap)" role="group" aria-label="Tipo di calcolo">${[['schema', 'Schema a piani'], ['prese', 'Presa per presa']].map(([v, l]) =>
-    `<button type="button" class="btn" data-vista="${v}" style="flex:1 1 140px;justify-content:center;min-height:var(--tap)">${l}</button>`).join('')}</div><div id="tv-vista"></div>`;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:var(--gap)" role="group" aria-label="Tipo di calcolo">${[['schema', 'Piani'], ['cad', 'Disegno'], ['prese', 'Prese']].map(([v, l]) =>
+    `<button type="button" class="btn" data-vista="${v}" style="flex:1 1 90px;justify-content:center;min-height:var(--tap)">${l}</button>`).join('')}</div><div id="tv-vista"></div>
+    <details class="card tv-comp" style="margin-top:var(--gap)"><summary>Dati dei componenti Fracarro</summary><p class="sotto">Valori in banda TV 47-862 MHz, dalle schede tecniche.</p>${tabella()}</details>`;
+  if (!document.getElementById('tv-css-comp')) {
+    const st = document.createElement('style'); st.id = 'tv-css-comp';
+    st.textContent = '.tv-comp summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600}.tv-comp h3{margin:16px 0 8px;font-size:15px}.tv-comp table{width:100%;max-width:560px;border-collapse:collapse;font-size:14px}.tv-comp th,.tv-comp td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line)}.tv-comp th:first-child,.tv-comp td:first-child{text-align:left}.tv-comp small{display:block;color:var(--text-2)}';
+    document.head.appendChild(st);
+  }
   const barra = el.firstElementChild;
   const mostra = async () => {
     barra.querySelectorAll('button').forEach(b => { const si = b.dataset.vista === vista; b.setAttribute('aria-pressed', si); b.style.boxShadow = si ? 'inset 0 0 0 2px currentColor' : ''; b.style.fontWeight = si ? '700' : ''; });
     const q = el.querySelector('#tv-vista');
     if (vista === 'prese') await montaPrese(q, ctx);
+    else if (vista === 'cad') await (await import('./calcolo_tv_cad.js')).monta(q, ctx);
     else await (await import('./calcolo_tv_schema.js')).monta(q, ctx);
   };
   barra.addEventListener('click', e => {
@@ -137,7 +141,7 @@ async function montaPrese(el, ctx) {
 
   function righe() {
     $('#tv-piani').innerHTML = s.piani.map((n, i) => `<div class="tv-riga"><b>${i + 1}</b>
-      <select data-piano="${i}" aria-label="Modello del derivatore ${i + 1}" style="grid-column:2/4">${Object.keys(DERIVATORI).map(k => `<option${k === n ? ' selected' : ''}>${k}</option>`).join('')}</select>
+      <select data-piano="${i}" aria-label="Modello del derivatore ${i + 1}" style="grid-column:2/4">${opzioni(n, 'der')}</select>
       <button type="button" class="btn btn-icona" data-via-piano="${i}" aria-label="Togli il derivatore ${i + 1}"${i === s.piani.length - 1 && s.piani.length > 1 ? '' : ' disabled style="visibility:hidden"'}><i class="ti ti-trash" aria-hidden="true"></i></button>
       <small id="tv-p${i}"></small></div>`).join('');
     $('#tv-prese').innerHTML = `<div class="tv-riga tv-testa"><b>Presa</b><span>Derivatore n.</span><span>Metri di cavo</span><span></span></div>` +

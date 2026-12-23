@@ -1,13 +1,8 @@
 // Sezione "Calcolo impianto TV": schema per piani (montante, appartamenti, prese) e livelli in banda TV.
 // Calcolo nel browser; i dati inseriti restano su questo dispositivo.
 
-// nome: [perdita di passaggio dB, perdita di derivazione dB, uscite] in banda TV (schede Fracarro)
-export const DERIVATORI = {
-  'DE6-16': [5, 14, 6], 'DE6-20': [3, 19, 6], 'DE4-12': [3.9, 11.5, 4], 'DE4-22': [1, 21.8, 4],
-  'CD4-12': [3.7, 12, 4], 'CD4-18': [1.5, 18, 4], 'CD2-10': [3, 10, 2], 'CD2-14': [1.5, 15, 2], 'CD1-14': [0.8, 14.5, 1],
-};
-// nome: [perdita dB, uscite] — senza uscita passante
-export const PARTITORI = { PA2: [4, 2], PA3: [8, 3], PA4: [8.5, 4], PA6: [11, 6], PA8: [12.5, 8] };
+import { DERIVATORI, PARTITORI, opzioni } from './calcolo_tv_componenti.js';
+
 const elemento = n => DERIVATORI[n] ? { perdita: DERIVATORI[n][1], passaggio: DERIVATORI[n][0], uscite: DERIVATORI[n][2] }
   : PARTITORI[n] ? { perdita: PARTITORI[n][0], uscite: PARTITORI[n][1], partitore: true } : null;
 // Centrale MBJ3r345U T2 (223615)
@@ -175,7 +170,7 @@ export async function monta(el, ctx) {
       <div class="tv-azioni"><button type="button" class="btn" id="tv-piu-piano"><i class="ti ti-plus" aria-hidden="true"></i>Aggiungi piano</button></div></section>
     <section class="card"><h2>Lunghezze cavo (m)</h2><div class="campi">${METRI.map(campo).join('')}</div></section>
     <section class="card"><h2>Dati</h2><div class="campi">${DATI.map(campo).join('')}
-      <div class="campo"><label for="tv-scala">Partitore dopo la centrale (più scale)</label><select id="tv-scala"><option value="">Nessuno</option>${Object.entries(PARTITORI).map(([k, [p, u]]) => `<option value="${k}"${k === s.scala ? ' selected' : ''}>${k} · ${u} vie · ${fmt(p)} dB</option>`).join('')}</select></div></div></section>
+      <div class="campo"><label for="tv-scala">Partitore dopo la centrale (più scale)</label><select id="tv-scala"><option value="">Nessuno</option>${opzioni(s.scala, 'part', true)}</select></div></div></section>
     <section class="card" aria-live="polite"><h2>Risultati</h2><div id="tv-ris"></div></section>
     <section class="card"><details><summary>Formule e termini</summary><ul>
       <li>Perdita cavo = metri × (dB ogni 100 m) / 100</li>
@@ -194,15 +189,15 @@ export async function monta(el, ctx) {
       <li>Centrale MBJ3r345U T2: 35 dB, regolabile di 20 dB, uscita massima 120 dBµV. Chiudere con 75 ohm le uscite libere e la fine della montante.</li>
     </ul></details></section></div>`;
   const $ = q => el.querySelector(q);
-  const scelta = (i, c, label, opzioni, v) => `<div class="campo"><label for="tv-${c}-${i}">${label}</label><select id="tv-${c}-${i}" data-i="${i}" data-c="${c}">${opzioni.map(o => `<option${String(o) === String(v) ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
+  const scelta = (i, c, label, lista, v) => `<div class="campo"><label for="tv-${c}-${i}">${label}</label><select id="tv-${c}-${i}" data-i="${i}" data-c="${c}">${(Array.isArray(lista) ? lista : []).map(o => `<option${String(o) === String(v) ? ' selected' : ''}>${o}</option>`).join('')}${Array.isArray(lista) ? '' : lista}</select></div>`;
   const fino = n => Array.from({ length: n }, (_, i) => i + 1);
 
   function righe() {
     $('#tv-piani').innerHTML = s.piani.map((p, i) => `<div class="tv-piano"><header><b>${nomePiano(s, i)}</b>
       <button type="button" class="btn btn-icona" data-via="${i}" aria-label="Togli ${nomePiano(s, i)}"${s.piani.length > 1 ? '' : ' disabled style="visibility:hidden"'}><i class="ti ti-trash" aria-hidden="true"></i></button></header>
-      <div class="campi">${scelta(i, 'tipo', 'Di piano', [...Object.keys(DERIVATORI), ...Object.keys(PARTITORI)], p.tipo)}
+      <div class="campi">${scelta(i, 'tipo', 'Di piano', opzioni(p.tipo), p.tipo)}
       ${scelta(i, 'app', 'Appartamenti', fino(12), p.app)}
-      ${scelta(i, 'der', 'In appartamento', [...Object.keys(DERIVATORI), ...Object.keys(PARTITORI)], p.der)}
+      ${scelta(i, 'der', 'In appartamento', opzioni(p.der), p.der)}
       ${scelta(i, 'prese', 'Prese per app.', fino(8), p.prese)}</div><p id="tv-e${i}"></p></div>`).join('');
   }
   const riquadro = ([t, testo]) => `<div class="avviso avviso-${t}"><i class="ti ti-${t === 'ok' ? 'circle-check' : t === 'err' ? 'alert-circle' : 'info-circle'}" aria-hidden="true"></i><p>${esc(testo)}</p></div>`;
