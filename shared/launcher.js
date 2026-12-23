@@ -206,11 +206,12 @@ async function caricaSezioni() {
   sezioni = await fz.mieSezioni();
   aggiungiCalcoloTv();
 }
-// Calcolo impianto TV: solo calcolo, senza dati in archivio. Compare a chi ha accesso a Quadri e cavi.
+// Calcolo impianto TV: i disegni stanno in documenti_app (app 'cavi', raccolta 'team/tv'). Compare a chi ha accesso a Quadri e cavi.
 function aggiungiCalcoloTv() {
   if (!sezioni.some(z => z.app === 'cavi') || sezioni.some(z => z.codice === 'calcolo_tv')) return;
   sezioni.push({ codice: 'calcolo_tv', app: 'cavi', gruppo: 'Quadri e cavi', gruppo_ordine: 30, nome: 'Calcolo impianto TV',
-    descrizione: 'Livelli alle prese, derivatori e centrale', icona: 'calculator', ordine: 80, modulo: 'interno:tv', livello: 'modifica' });
+    descrizione: 'Disegno, livelli alle prese ed esportazione', icona: 'calculator', ordine: 80, modulo: 'interno:tv',
+    livello: sezioni.some(z => z.app === 'cavi' && z.livello === 'modifica') ? 'modifica' : 'lettura' });
 }
 // Le app leggono qui le loro sezioni per il selettore in alto (solo quelle permesse)
 function pubblicaSezioni() {
@@ -753,7 +754,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '23/12/2026 · 42';
+const VERSIONE = '23/12/2026 · 43';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');

@@ -1,7 +1,19 @@
-// Calcolo impianto TV, vista "Disegno": componenti trascinabili, collegamenti con metri di cavo, livelli calcolati.
-// I dati restano su questo dispositivo.
-import { PREDEFINITI } from './calcolo_tv_schema.js';
+// Calcolo impianto TV: componenti trascinabili, collegamenti con metri di cavo, livelli calcolati.
+// La bozza resta su questo dispositivo; con Salva va nell'archivio centrale.
 import { DERIVATORI, PARTITORI, opzioni, dati } from './calcolo_tv_componenti.js';
+import { archivio } from './calcolo_tv_archivio.js';
+
+// condominio di esempio (o gli ultimi dati della vecchia vista a piani)
+const PREDEFINITI = () => ({
+  segnale: 70, uscita: 98, cavo: 19, presa: 1, min: 55, max: 65, mux: 8,
+  antenna: 10, dc: 5, dp: 5, da: 10, dpr: 15, scala: '',
+  piani: [ // dall'alto verso il basso
+    { tipo: 'DE6-20', app: 6, der: 'DE4-12', prese: 4 },
+    { tipo: 'DE6-16', app: 6, der: 'DE4-12', prese: 4 },
+    { tipo: 'PA6', app: 6, der: 'DE4-12', prese: 4 },
+  ],
+});
+
 
 const num = v => { const s = String(v ?? '').trim().replace(',', '.'); return s === '' ? NaN : Number(s); };
 const fmt = v => Number.isFinite(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '–';
@@ -11,7 +23,7 @@ const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15 }; // MBJ3r3
 const R = 14; // raggio della presa
 
 const uscite = n => n.m === 'antenna' || n.m === 'centrale' ? 1 : n.m === 'presa' ? 0 : DERIVATORI[n.m] ? DERIVATORI[n.m][2] : PARTITORI[n.m][1];
-const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 64 : n.m === 'centrale' ? 130 : DERIVATORI[n.m] ? 80 : Math.max(80, uscite(n) * 34);
+const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 64 : n.m === 'centrale' ? 130 : DERIVATORI[n.m] ? 90 : Math.max(90, uscite(n) * 34);
 const file = n => Math.ceil(uscite(n) / 2);
 const altezza = n => n.m === 'presa' ? 2 * R : DERIVATORI[n.m] ? Math.max(44, file(n) * 36) : 44;
 // porte di uscita 0..u-1. Derivatore: derivate ai lati (pari a sinistra, dispari a destra), porta u = passante, sotto. Gli altri: tutte sotto.
@@ -55,6 +67,39 @@ export function calcolaDisegno(s) {
     basse: collegate.filter(p => p.v < d.min).length, alte: collegate.filter(p => p.v > d.max).length, collegate: collegate.length };
 }
 
+// Numeri: prese 1, 2, 3… e sigle D1/S1 di derivatori e partitori, seguendo i cavi dalla centrale
+export function numera(s) {
+  const nomi = {}, visti = new Set(); let p = 0, d = 0, k = 0;
+  const vai = n => {
+    if (!n || visti.has(n.id)) return; visti.add(n.id);
+    nomi[n.id] = n.m === 'presa' ? String(++p) : n.m === 'antenna' ? 'Antenna' : n.m === 'centrale' ? 'Centrale' : (DERIVATORI[n.m] ? 'D' + ++d : 'S' + ++k) + ' · ' + n.m;
+    s.fili.filter(f => f.a === n.id).sort((a, b) => a.p - b.p).forEach(f => vai(s.nodi.find(x => x.id === f.b)));
+  };
+  ['antenna', 'centrale'].forEach(m => s.nodi.filter(n => n.m === m).forEach(vai));
+  s.nodi.forEach(vai);
+  return nomi;
+}
+export function datiReport(s) {
+  const r = calcolaDisegno(s), nomi = numera(s), d = r.d, perId = id => s.nodi.find(n => n.id === id);
+  const metriDa = id => { let m = 0; for (let x = id, i = 0; i < 999; i++) { const f = s.fili.find(y => y.b === x), a = f && perId(f.a); if (!a) return m; m += num(f.m); if (a.m === 'centrale') return m; x = f.a; } };
+  const prese = s.nodi.filter(n => n.m === 'presa').sort((a, b) => nomi[a.id] - nomi[b.id]).map(n => {
+    const f = s.fili.find(x => x.b === n.id), l = r.liv[n.id];
+    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), d.uscita - l, l, l < d.min ? 'BASSO' : l > d.max ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
+  });
+  const come = n => n.m === 'presa' ? 'Presa ' + nomi[n.id] : nomi[n.id];
+  const cavi = s.fili.filter(f => perId(f.a) && perId(f.b)).map(f => [come(perId(f.a)), come(perId(f.b)), num(f.m), num(f.m) * d.cavo / 100]);
+  const conta = {}; s.nodi.forEach(n => conta[n.m] = (conta[n.m] || 0) + 1);
+  const ordine = [...Object.keys(PARTITORI), ...Object.keys(DERIVATORI)].filter(m => conta[m]);
+  const libere = s.nodi.filter(n => DERIVATORI[n.m] || PARTITORI[n.m]).reduce((t, n) => t + porte(n).filter(p => !s.fili.some(f => f.a === n.id && f.p === p)).length, 0);
+  const distinta = [conta.antenna && ['Antenna TV', '', conta.antenna, 'n.'], conta.centrale && ['Centrale di testa Fracarro', 'MBJ3r345U T2', conta.centrale, 'n.'],
+    ...ordine.map(m => [PARTITORI[m] ? `Partitore Fracarro ${PARTITORI[m][1]} vie` : `Derivatore Fracarro ${DERIVATORI[m][2]} ${DERIVATORI[m][2] === 1 ? 'via' : 'vie'}`, m, conta[m], 'n.']),
+    conta.presa && ['Presa TV', '', conta.presa, 'n.'], libere && ['Chiusura 75 ohm', '', libere, 'n.'],
+    ['Cavo coassiale 75 ohm (senza sfridi)', '', Math.round(cavi.reduce((t, c) => t + (c[2] || 0), 0) * 10) / 10, 'm']].filter(Boolean);
+  const err = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
+  return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
+    dati: DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')]) };
+}
+
 // Regole di collegamento: antenna solo nella centrale, niente anelli, un cavo per porta.
 export function collega(s, a, p, b) {
   const A = s.nodi.find(n => n.id === a), B = s.nodi.find(n => n.id === b);
@@ -84,6 +129,7 @@ export function esempio() {
   });
   return s;
 }
+const base = () => { const s = vuoto(), a = nodo(s, 'antenna', 200, 0), c = nodo(s, 'centrale', 200, 80); unisci(s, a, 0, c, 5); return s; };
 // Ridisegna l'impianto a piani come componenti liberi
 export function daSchema(q) {
   const s = vuoto(); ['segnale', 'uscita', 'cavo', 'presa', 'min', 'max', 'mux'].forEach(k => s[k] = q[k]);
@@ -134,25 +180,55 @@ const CSS = `
 .cad .scheda .campo{flex:1 1 180px} .cad .scheda .btn{min-height:var(--tap)}
 .cad .campi{grid-template-columns:repeat(auto-fill,minmax(min(100%,135px),1fr))}
 .cad .campo{justify-content:flex-end}
+.cad-metri{position:absolute;z-index:3;display:flex;align-items:center;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line-2);border-radius:var(--radius-s);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.cad-metri .btn{width:var(--tap);min-height:var(--tap);padding:0;justify-content:center;font-size:20px}
+.cad .cad-metri input{width:76px;text-align:center;font-weight:600;padding:0 4px}
+.cad-metri span{padding:0 6px 0 2px;color:var(--text-2)}
+.cad .eti{fill:var(--card);stroke:var(--line-2);stroke-width:1;cursor:pointer}
+.cad .eti.sel{stroke:var(--accent,#a0521b);stroke-width:2.5}
+.cad .riquadro{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px var(--gap)}
+.cad .riquadro .campo{margin:0;justify-content:flex-start}
+.cad-lav{display:flex;align-items:center;gap:8px;min-height:var(--tap);padding:6px 6px 6px 12px;border:1px solid var(--line-2);border-radius:var(--radius-s);background:var(--card)}
+.cad-lav div{flex:1;min-width:0} .cad-lav b,.cad-lav small{display:block;overflow-wrap:anywhere} .cad-lav small{color:var(--text-2)}
+.cad .voci{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:300px;overflow:auto}
+.cad .voci .riga b,.cad .voci .riga small{white-space:normal;overflow-wrap:anywhere}
+.cad .azioni{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cad .azioni .btn,.cad .azioni select{flex:1 1 130px;width:auto;min-height:var(--tap);justify-content:center}
+.cad .stato{margin-top:8px;font-size:14px;color:var(--text-2)}
+.cad-voce{display:flex;gap:6px} .cad-voce .riga{flex:1;min-width:0} .cad-voce>.btn{flex:none;min-height:56px}
 .cad .avviso{margin:0} .cad .avviso+.avviso{margin-top:8px} .cad p{margin:0}`;
 
+const nuovoDoc = () => ({ id: 'tv_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nome: '', lavoro: null });
+
 export async function monta(el, ctx) {
-  const { esc, profilo } = ctx;
+  const { esc, profilo } = ctx, A = archivio(ctx.sb);
   const K = 'fusaro-calcolo-tv-cad-' + (profilo?.id || 'anteprima');
-  let s = esempio();
-  try { const x = JSON.parse(localStorage.getItem(K) || 'null'); if (x?.nodi?.length && x.nodi.every(n => ['antenna', 'centrale', 'presa'].includes(n.m) || DERIVATORI[n.m] || PARTITORI[n.m])) s = { ...s, ...x }; } catch {}
+  const valido = x => x?.nodi?.length >= 0 && x.fili && x.nodi.every(n => ['antenna', 'centrale', 'presa'].includes(n.m) || DERIVATORI[n.m] || PARTITORI[n.m]);
+  let s = esempio(), pulita = '';   // pulita = contenuto dell'ultima versione salvata nell'archivio
+  try { const x = JSON.parse(localStorage.getItem(K) || 'null'); if (valido(x) && x.nodi.length) s = { ...s, ...x }; pulita = localStorage.getItem(K + '-salvato') || ''; } catch {}
+  s.doc ||= nuovoDoc();
   if (!document.getElementById('tv-css-cad')) {
     const st = document.createElement('style'); st.id = 'tv-css-cad'; st.textContent = CSS; document.head.appendChild(st);
   }
+  const spento = ctx.solaLettura ? ' disabled title="Hai la sola lettura"' : '';
   el.innerHTML = `<div class="cad">
-    <p class="sotto">Trascina i componenti. Per collegare: tocca un pallino di uscita, poi il componente da alimentare (o trascina il cavo).</p>
+    <section class="card"><div class="riquadro">
+        <div class="campo"><label for="cad-nome">Nome del disegno</label><input id="cad-nome" type="text" maxlength="120" placeholder="es. Scala A"></div>
+        <div class="campo"><label for="cad-lavoro">Lavoro</label><div id="cad-lavoro-box"></div></div></div>
+      <div class="azioni">
+        <button type="button" class="btn btn-pri" id="cad-salva"${spento}>Salva</button>
+        <button type="button" class="btn" id="cad-apri" aria-expanded="false">Apri…</button>
+        <select id="cad-crea" aria-label="Nuovo disegno"><option value="">Nuovo…</option><option value="vuoto">Vuoto (antenna e centrale)</option><option value="montante">Esempio: due montanti con PA2</option><option value="piani">Esempio: condominio a piani</option></select>
+        <select id="cad-esporta" aria-label="Esporta"><option value="">Esporta…</option><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
+      </div>
+      <p class="stato" id="cad-stato" aria-live="polite"></p><div id="cad-elenco" hidden></div></section>
+    <p class="sotto">Trascina i componenti. Tocca i metri per cambiarli. Per collegare: tocca un pallino di uscita, poi il componente da alimentare.</p>
     <div class="cad-barra">
       <select id="cad-nuovo" aria-label="Aggiungi componente"><option value="">+ Aggiungi…</option><option value="presa">Presa TV</option>${opzioni('', 'tutti', true)}<option value="antenna">Antenna</option><option value="centrale">Centrale</option></select>
       <button type="button" class="btn" id="cad-annulla">Annulla</button>
-      <button type="button" class="btn" id="cad-importa">Carica dallo schema a piani</button>
-      <button type="button" class="btn" id="cad-esempio">Esempio</button>
     </div>
     <div class="cad-tela"><svg id="cad-svg" role="application" aria-label="Disegno dell’impianto"></svg>
+      <div class="cad-metri" id="cad-pop" hidden><button type="button" class="btn" data-m="-1" aria-label="Un metro in meno">−</button><input id="cad-metri" type="text" inputmode="decimal" aria-label="Metri di cavo"><span>m</span><button type="button" class="btn" data-m="1" aria-label="Un metro in più">+</button></div>
       <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div>
     <section class="card" id="cad-scheda"></section>
     <div id="cad-ris" aria-live="polite"></div>
@@ -161,7 +237,13 @@ export async function monta(el, ctx) {
   const $ = q => el.querySelector(q), svg = $('#cad-svg');
   let v = { x: 0, y: 0, k: 1 }, sel = null, uscita = null, gesto = null, avviso = '';
   const dita = new Map(), storia = [];
-  const salva = () => { try { localStorage.setItem(K, JSON.stringify(s)); } catch {} };
+  const senzaVersione = () => JSON.stringify({ ...s, doc: { ...s.doc, agg: undefined } });
+  const salva = () => { try { localStorage.setItem(K, JSON.stringify(s)); } catch {} statoSalva(); };
+  let messaggio = '';
+  function statoSalva() {
+    const x = $('#cad-stato'); if (!x) return;
+    x.textContent = messaggio || (pulita && pulita === senzaVersione() ? 'Salvato nell’archivio.' : s.doc.agg ? 'Modifiche non ancora salvate nell’archivio.' : 'Bozza su questo dispositivo: premi Salva per metterla nell’archivio.');
+  }
   const ricorda = (copia = JSON.stringify(s)) => { storia.push(copia); if (storia.length > 50) storia.shift(); };
   const perId = id => s.nodi.find(n => n.id === id);
 
@@ -177,42 +259,63 @@ export async function monta(el, ctx) {
     if (b.x === a.x && b.y > a.y) return `M${a.x} ${a.y}V${b.y}`;
     return b.y > m + 10 ? `M${a.x} ${a.y}V${m}H${b.x}V${b.y}` : `M${a.x} ${a.y}V${m}H${(a.x + b.x) / 2}V${b.y - 14}H${b.x}V${b.y}`;
   }
-  function disegna() {
-    const r = calcolaDisegno(s), o = [];
-    const passo = 20 * v.k;
-    o.push(`<defs><pattern id="cad-griglia" width="${passo}" height="${passo}" x="${v.x}" y="${v.y}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" style="fill:var(--line-2)"/></pattern></defs><rect data-fondo width="100%" height="100%" fill="url(#cad-griglia)"/><g transform="translate(${v.x} ${v.y}) scale(${v.k})">`);
-    const scritte = [];
+  const etichetta = (a, b, f) => { const w = String(f.m).length * 6.5 + 18; return b.fianco && Math.abs(a.y - b.y) < 60 && (b.x - a.x) * a.lato > 0 ? { x: (a.x + b.x) / 2, y: b.y - 9, w } : { x: b.x + w / 2 + 5, y: b.y - 13, w }; };
+  let etichette = [];
+  function contenuto(r, stampa) {
+    const o = [], scritte = [], nomi = numera(s); etichette = [];
     for (const f of s.fili) {
       const A = perId(f.a), B = perId(f.b); if (!A || !B) continue;
-      const a = porta(A, f.p), b = arrivo(a, B), d = percorso(a, b);
-      o.push(`<path class="filo${sel?.f === f.id ? ' sel' : ''}" d="${d}"/><path class="presa-filo" data-f="${f.id}" d="${d}"/>`);
-      if (num(f.m) !== 0 || B.m !== 'presa') scritte.push(b.fianco ? `<text class="alone lieve" x="${(a.x + b.x) / 2}" y="${b.y - 4}" text-anchor="middle">${esc(String(f.m))} m</text>`
-        : `<text class="alone lieve" x="${b.x + 6}" y="${b.y - 8}">${esc(String(f.m))} m</text>`);
+      const a = porta(A, f.p), b = arrivo(a, B), d = percorso(a, b), e = etichetta(a, b, f), su = !stampa && sel?.f === f.id ? ' sel' : '';
+      o.push(`<path class="filo${su}" d="${d}"/>${stampa ? '' : `<path class="presa-filo" data-f="${f.id}" d="${d}"/>`}`);
+      etichette.push({ f: f.id, ...e });
+      scritte.push(`<rect class="eti${su}" data-f="${f.id}" x="${e.x - e.w / 2}" y="${e.y - 8}" width="${e.w}" height="15" rx="5"/><text class="lieve" x="${e.x}" y="${e.y + 3.5}" text-anchor="middle">${esc(String(f.m))} m</text>`);
     }
-    if (gesto?.tipo === 'cavo' && gesto.punto) o.push(`<path class="filo sel" d="${percorso(porta(perId(gesto.n), gesto.p), gesto.punto)}"/>`);
+    if (!stampa && gesto?.tipo === 'cavo' && gesto.punto) o.push(`<path class="filo sel" d="${percorso(porta(perId(gesto.n), gesto.p), gesto.punto)}"/>`);
     for (const n of s.nodi) {
       const w = larghezza(n), x = n.x - w / 2, l = r.liv[n.id];
-      o.push(`<g class="nodo${sel?.n === n.id ? ' sel' : ''}" data-n="${n.id}">`);
+      o.push(`<g class="nodo${!stampa && sel?.n === n.id ? ' sel' : ''}" data-n="${n.id}">`);
       if (n.m === 'presa') {
         const cavo = s.fili.find(f => f.b === n.id), lato = cavo && perId(cavo.a) ? porta(perId(cavo.a), cavo.p).lato : 0;
-        o.push(`<circle class="corpo" cx="${n.x}" cy="${n.y + R}" r="${R}"/><path class="filo" d="M${n.x - R} ${n.y + R}h${2 * R}"/>`);
+        o.push(`<circle class="corpo" cx="${n.x}" cy="${n.y + R}" r="${R}"/><text x="${n.x}" y="${n.y + R + 4}" text-anchor="middle">${nomi[n.id]}</text>`);
         o.push(`<text class="alone ${!Number.isFinite(l) ? 'lieve' : l < r.d.min || l > r.d.max ? 'no' : 'ok'}" x="${n.x + (lato || 0) * (R + 5)}" y="${n.y + (lato ? R + 4 : 2 * R + 13)}" text-anchor="${lato ? lato > 0 ? 'start' : 'end' : 'middle'}">${fmt(l)}</text>`);
       } else {
         o.push(`<rect x="${x}" y="${n.y}" width="${w}" height="${altezza(n)}" rx="6"/>`);
-        const titolo = n.m === 'antenna' ? 'Antenna' : n.m === 'centrale' ? 'Centrale' : n.m;
         const sotto = n.m === 'antenna' ? `${fmt(r.d.segnale)}` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : Number.isFinite(l) ? `${fmt(l)} dBµV` : 'scollegato';
-        o.push(`<text x="${n.x}" y="${n.y + altezza(n) / 2 - 3}" text-anchor="middle">${titolo}</text><text class="lieve" x="${n.x}" y="${n.y + altezza(n) / 2 + 11}" text-anchor="middle">${sotto}</text>`);
+        o.push(`<text x="${n.x}" y="${n.y + altezza(n) / 2 - 3}" text-anchor="middle">${nomi[n.id]}</text><text class="lieve" x="${n.x}" y="${n.y + altezza(n) / 2 + 11}" text-anchor="middle">${sotto}</text>`);
       }
       o.push('</g>');
       for (const p of porte(n)) {
         const q = porta(n, p), usata = s.fili.some(f => f.a === n.id && f.p === p);
-        const acceso = uscita?.n === n.id && uscita.p === p;
-        o.push(`<circle class="porta${usata || acceso ? ' on' : ''}" cx="${q.x}" cy="${q.y}" r="${acceso ? 8 : 5}"/>`);
+        const acceso = !stampa && uscita?.n === n.id && uscita.p === p;
+        o.push(`<circle class="porta${usata || acceso ? ' on' : ''}" cx="${q.x}" cy="${q.y}" r="${stampa ? 3 : acceso ? 8 : 5}"/>`);
         if (!usata && (DERIVATORI[n.m] || PARTITORI[n.m])) o.push(`<text class="lieve alone" x="${q.x + (q.lato || 0) * 8}" y="${q.y + (q.lato ? 4 : 17)}" text-anchor="${q.lato ? q.lato > 0 ? 'start' : 'end' : 'middle'}">75Ω</text>`);
-        o.push(`<circle class="tocco" data-porta="${p}" data-di="${n.id}" cx="${q.x}" cy="${q.y}" r="${Math.min(17, Math.max(12, 16 / v.k))}"/>`);
+        if (!stampa) o.push(`<circle class="tocco" data-porta="${p}" data-di="${n.id}" cx="${q.x}" cy="${q.y}" r="${Math.min(17, Math.max(12, 16 / v.k))}"/>`);
       }
     }
-    svg.innerHTML = o.join('') + scritte.join('') + '</g>';
+    return o.join('') + scritte.join('');
+  }
+  const limiti = () => ({ x0: Math.min(...s.nodi.map(n => n.x - larghezza(n) / 2)) - 50, x1: Math.max(...s.nodi.map(n => n.x + larghezza(n) / 2)) + 50,
+    y0: Math.min(...s.nodi.map(n => n.y)) - 20, y1: Math.max(...s.nodi.map(n => n.y + altezza(n))) + 30 });
+  // disegno in bianco e nero per i documenti, con colori fissi (non dipende dal tema)
+  function svgStampa() {
+    const b = limiti(), w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const st = 'text{font:600 11px Arial,Helvetica,sans-serif;fill:#162027}.lieve{fill:#46525a;font-weight:400}.ok{fill:#1e7d46}.no{fill:#b0352a}.alone{stroke:#fff;stroke-width:4px;paint-order:stroke}.nodo rect,.corpo{fill:#fff;stroke:#162027;stroke-width:1.5}.filo{fill:none;stroke:#162027;stroke-width:1.5}.porta{fill:#fff;stroke:#162027}.on{fill:#162027}.eti{fill:#fff}';
+    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0} ${b.y0} ${w} ${h}" width="${w}" height="${h}"><style>${st}</style>${contenuto(calcolaDisegno(s), true)}</svg>` };
+  }
+  // riquadro dei metri, sopra il cavo scelto
+  function popMetri(apri) {
+    const pop = $('#cad-pop'), e = sel?.f && !gesto?.mosso && etichette.find(x => x.f === sel.f);
+    pop.hidden = !e; if (!e) return;
+    const f = s.fili.find(x => x.id === sel.f), i = $('#cad-metri');
+    if (document.activeElement !== i || apri) i.value = String(f.m);
+    const W = svg.clientWidth, H = svg.clientHeight, w = pop.offsetWidth, h = pop.offsetHeight, x = v.x + e.x * v.k, y = v.y + e.y * v.k;
+    pop.style.left = Math.max(6, Math.min(W - w - 6, x - w / 2)) + 'px';
+    pop.style.top = Math.max(6, Math.min(H - h - 6, y - h - 14 < 6 ? y + 16 : y - h - 14)) + 'px';
+  }
+  function disegna() {
+    const r = calcolaDisegno(s), passo = 20 * v.k;
+    svg.innerHTML = `<defs><pattern id="cad-griglia" width="${passo}" height="${passo}" x="${v.x}" y="${v.y}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" style="fill:var(--line-2)"/></pattern></defs><rect data-fondo width="100%" height="100%" fill="url(#cad-griglia)"/><g transform="translate(${v.x} ${v.y}) scale(${v.k})">${contenuto(r)}</g>`;
+    popMetri();
     const errori = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
     const t = avviso ? ['warn', avviso] : !r.prese ? ['warn', 'Aggiungi almeno una presa.'] : errori.length ? ['err', `Prese: ${r.prese}. ${errori.join(', ')}.`] : ['ok', `Tutte le ${r.prese} prese sono nei limiti.`];
     const html = [t, ...(avviso ? [] : r.centrali.map(x => ['warn', x]))].map(x => `<div class="avviso avviso-${x[0]}"><p>${esc(x[1])}</p></div>`).join('');
@@ -227,8 +330,10 @@ export async function monta(el, ctx) {
         ${n.m !== 'antenna' && n.m !== 'centrale' ? '<button type="button" class="btn" id="cad-copia">Duplica</button>' : ''}
         <button type="button" class="btn" id="cad-elimina"><i class="ti ti-trash" aria-hidden="true"></i>Elimina</button></div>`;
     } else if (f) {
-      c.innerHTML = `<div class="scheda"><div class="campo"><label for="cad-metri">Metri di cavo</label><input id="cad-metri" type="text" inputmode="decimal" value="${esc(String(f.m))}"></div>
-        <button type="button" class="btn" id="cad-elimina"><i class="ti ti-trash" aria-hidden="true"></i>Elimina cavo</button></div>`;
+      const nomi = numera(s), a = perId(f.a), b = perId(f.b), sorelle = b.m === 'presa' ? s.fili.filter(x => x.a === a.id && perId(x.b)?.m === 'presa').length : 0;
+      c.innerHTML = `<div class="scheda"><p style="flex:1 1 220px"><b>Cavo ${esc(nomi[a.id])} – ${b.m === 'presa' ? 'presa ' : ''}${esc(nomi[b.id])}</b><br><span class="sotto">Cambia i metri nel riquadro sul disegno.</span></p>
+        ${sorelle > 1 ? `<button type="button" class="btn" id="cad-uguali">Stessi metri alle ${sorelle} prese</button>` : ''}
+        <button type="button" class="btn" id="cad-elimina">Elimina cavo</button></div>`;
     } else c.innerHTML = '<p class="sotto">Tocca un componente o un cavo per modificarlo.</p>';
   }
   const tutto = () => { disegna(); scheda(); salva(); };
@@ -240,13 +345,13 @@ export async function monta(el, ctx) {
   }
   function adatta(minimo = .2) {
     const q = svg.getBoundingClientRect(), b = { width: q.width, height: q.height - 62 }; if (!b.width || !s.nodi.length) return; // 62: fascia dei pulsanti zoom
-    const x0 = Math.min(...s.nodi.map(n => n.x - larghezza(n) / 2)) - 50, x1 = Math.max(...s.nodi.map(n => n.x + larghezza(n) / 2)) + 50;
-    const y0 = Math.min(...s.nodi.map(n => n.y)) - 20, y1 = Math.max(...s.nodi.map(n => n.y + altezza(n))) + 30;
+    const { x0, x1, y0, y1 } = limiti();
     v.k = Math.max(minimo, Math.min(1.4, b.width / (x1 - x0), b.height / (y1 - y0)));
     v.x = (b.width - (x1 - x0) * v.k) / 2 - x0 * v.k; v.y = Math.max(0, (b.height - (y1 - y0) * v.k) / 2) - y0 * v.k;
   }
   const bersaglio = e => {
     const t = document.elementFromPoint(e.clientX, e.clientY); if (!t || !svg.contains(t)) return {};
+    if (t.closest('.eti')) return { filo: t };
     return { porta: t.closest('[data-porta]'), nodo: t.closest('[data-n]'), filo: t.closest('[data-f]') };
   };
   function prova(a, p, b) {
@@ -295,8 +400,12 @@ export async function monta(el, ctx) {
       if (g.mosso) { ricorda(g.copia); sel = { n: g.n }; }
       else if (uscita && uscita.n !== g.n) prova(uscita.n, uscita.p, g.n);
       else sel = { n: g.n };
-    } else if (!g.mosso) { sel = g.f ? { f: g.f } : null; uscita = null; }
-    tutto();
+    } else if (!g.mosso) {
+      const m = mondo(g.da), vicina = g.f ? null : etichette.map(q => [q.f, Math.hypot(Math.max(0, Math.abs(q.x - m.x) - q.w / 2), q.y - m.y) * v.k]).sort((a, b) => a[1] - b[1])[0];
+      const f = g.f || (vicina && vicina[1] < 20 ? vicina[0] : null);
+      sel = f ? { f } : null; uscita = null;
+    }
+    tutto(); popMetri(true);
   };
   svg.addEventListener('pointerup', fine);
   svg.addEventListener('pointercancel', fine);
@@ -313,18 +422,22 @@ export async function monta(el, ctx) {
     const n = sel?.n && perId(sel.n);
     if (b.id === 'cad-annulla') {
       if (!storia.length) return;
-      s = JSON.parse(storia.pop()); sel = uscita = null;
-      DATI.forEach(([k]) => $('#cad-' + k).value = s[k]);
-      return tutto();
+      const era = s.doc; s = JSON.parse(storia.pop()); sel = uscita = null; messaggio = '';
+      if (s.doc.id === era.id) s.doc.agg = era.agg;
+      campi(); return tutto();
     }
+    if (b.id === 'cad-salva') return salvaArchivio();
+    if (b.dataset.forza !== undefined) return salvaArchivio(true);
+    if (b.id === 'cad-copia-doc') { ricorda(); s.doc = { ...nuovoDoc(), nome: (s.doc.nome || 'Disegno') + ' (copia)', lavoro: s.doc.lavoro }; campi(); return salvaArchivio(); }
+    if (b.id === 'cad-apri') return elenco();
+    if (b.dataset.apri) return apriDisegno(b.dataset.apri);
+    if (b.dataset.via) return eliminaDisegno(b);
+    if (b.dataset.lav !== undefined) { ricorda(); s.doc.lavoro = trovati[Number(b.dataset.lav)]; campi(); return salva(); }
+    if (b.id === 'cad-lav-via') { ricorda(); s.doc.lavoro = null; campi(); salva(); return $('#cad-lavoro')?.focus(); }
+    if (b.dataset.m) { const f = s.fili.find(x => x.id === sel?.f); if (!f) return; ricorda(); f.m = String(Math.max(0, Math.round(((num(f.m) || 0) + Number(b.dataset.m)) * 10) / 10)).replace('.', ','); $('#cad-metri').value = f.m; disegna(); return salva(); }
+    if (!['cad-uguali', 'cad-elimina', 'cad-stacca', 'cad-copia'].includes(b.id)) return;
     ricorda();
-    if (b.id === 'cad-importa' || b.id === 'cad-esempio') {
-      let q = PREDEFINITI();
-      try { const x = JSON.parse(localStorage.getItem('fusaro-calcolo-tv2-' + (profilo?.id || 'anteprima')) || 'null'); if (x?.piani) q = { ...q, ...x }; } catch {}
-      s = b.id === 'cad-esempio' ? esempio() : daSchema(q); sel = uscita = null;
-      DATI.forEach(([k]) => $('#cad-' + k).value = s[k]);
-      adatta(); return tutto();
-    }
+    if (b.id === 'cad-uguali') { const f = s.fili.find(x => x.id === sel.f); s.fili.forEach(x => { if (x.a === f.a && perId(x.b)?.m === 'presa') x.m = f.m; }); return tutto(); }
     if (b.id === 'cad-elimina') {
       if (sel.f) s.fili = s.fili.filter(f => f.id !== sel.f);
       else { s.nodi = s.nodi.filter(x => x.id !== sel.n); s.fili = s.fili.filter(f => f.a !== sel.n && f.b !== sel.n); }
@@ -336,7 +449,14 @@ export async function monta(el, ctx) {
   });
   el.firstElementChild.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'cad-nuovo' && t.value) {
+    if (t.id === 'cad-crea' && t.value) {
+      let q = PREDEFINITI();
+      try { const x = JSON.parse(localStorage.getItem('fusaro-calcolo-tv2-' + (profilo?.id || 'anteprima')) || 'null'); if (x?.piani) q = { ...q, ...x }; } catch {}
+      const tipo = t.value; t.value = ''; ricorda();
+      s = tipo === 'montante' ? esempio() : tipo === 'piani' ? daSchema(q) : base(); s.doc = nuovoDoc();
+      sel = uscita = null; pulita = ''; avviso = ''; messaggio = 'Nuovo disegno. Con Annulla torni a quello di prima.'; campi(); adatta(); tutto(); messaggio = '';
+    } else if (t.id === 'cad-esporta' && t.value) { const f = t.value; t.value = ''; esportaDisegno(f); }
+    else if (t.id === 'cad-nuovo' && t.value) {
       ricorda();
       const r = svg.getBoundingClientRect(), c = mondo({ x: r.width / 2, y: r.height / 2 });
       let x = Math.round(c.x / 10) * 10, y = Math.round(c.y / 10) * 10;
@@ -357,12 +477,94 @@ export async function monta(el, ctx) {
   el.firstElementChild.addEventListener('focusin', e => { if (e.target.matches('input')) prima = JSON.stringify(s); });
   el.firstElementChild.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset.k) s[t.dataset.k] = t.value;
-    else if (t.id === 'cad-metri') s.fili.find(f => f.id === sel.f).m = t.value;
+    if (t.id === 'cad-lavoro') return cercaLavori(t.value);
+    if (t.id === 'cad-cerca') return mostraElenco(t.value);
+    if (t.id === 'cad-nome') s.doc.nome = t.value;
+    else if (t.dataset.k) s[t.dataset.k] = t.value;
+    else if (t.id === 'cad-metri' && s.fili.some(f => f.id === sel?.f)) s.fili.find(f => f.id === sel.f).m = t.value.trim() || '0';
     else return;
     if (prima) { ricorda(prima); prima = null; }
     disegna(); salva();
   });
-  adatta(); tutto();
+  el.firstElementChild.addEventListener('keydown', e => {
+    if (e.target.id === 'cad-metri' && ['Enter', 'Escape'].includes(e.key)) { e.preventDefault(); e.target.blur(); sel = null; tutto(); }
+  });
+  $('#cad-metri').addEventListener('focus', e => e.target.select());
+
+  // ---- Nome, lavoro, archivio, esportazione ----
+  let trovati = [], lavori = null, righe = [];
+  function campi() {
+    $('#cad-nome').value = s.doc.nome || '';
+    DATI.forEach(([k]) => $('#cad-' + k).value = s[k]);
+    const l = s.doc.lavoro;
+    $('#cad-lavoro-box').innerHTML = l ? `<div class="cad-lav"><div><b>${esc([l.job, l.descr].filter(Boolean).join(' · '))}</b>${l.cliente || l.indirizzo ? `<small>${esc([l.cliente, l.indirizzo].filter(Boolean).join(' · '))}</small>` : ''}</div><button type="button" class="btn" id="cad-lav-via">Cambia</button></div>`
+      : '<input id="cad-lavoro" type="text" autocomplete="off" placeholder="Cerca numero, cantiere o cliente"><div class="voci" id="cad-lav-voci"></div>';
+  }
+  async function cercaLavori(testo) {
+    const q = testo.trim().toLowerCase();
+    lavori ||= A.lavori().catch(() => []);
+    const tutti = await lavori, voci = $('#cad-lav-voci'); if (!voci || $('#cad-lavoro').value !== testo) return;
+    trovati = q ? tutti.filter(l => q.split(/\s+/).every(p => [l.job, l.descr, l.cliente, l.indirizzo].join(' ').toLowerCase().includes(p))).slice(0, 8) : [];
+    if (q && !trovati.some(l => l.job.toLowerCase() === q)) trovati.push({ job: testo.trim(), descr: '', cliente: '', indirizzo: '', libero: true });
+    voci.innerHTML = trovati.map((l, i) => `<button type="button" class="riga" data-lav="${i}"><span class="riga-testo"><b>${l.libero ? `Usa «${esc(l.job)}» come numero di lavoro` : esc([l.job, l.descr].filter(Boolean).join(' · '))}</b>${l.cliente ? `<small>${esc(l.cliente)}</small>` : ''}</span></button>`).join('');
+  }
+  const pulisciLavoro = l => l ? { job: l.job, descr: l.descr || '', cliente: l.cliente || '', indirizzo: l.indirizzo || '' } : null;
+  let occupato = false;
+  async function salvaArchivio(forza) {
+    if (occupato || ctx.solaLettura) return;
+    if (!s.doc.nome.trim()) { if (s.doc.lavoro) { s.doc.nome = 'Impianto TV'; campi(); } else { messaggio = 'Scrivi un nome per il disegno, poi premi Salva.'; statoSalva(); messaggio = ''; return $('#cad-nome').focus(); } }
+    occupato = true; messaggio = 'Salvataggio…'; statoSalva(); messaggio = '';
+    const doc = s.doc;
+    try {
+      const v0 = await A.versione(doc.id);
+      if (v0 && v0 !== doc.agg && !forza) {
+        $('#cad-stato').innerHTML = 'Questo disegno è stato modificato da un altro dispositivo. <span class="azioni"><button type="button" class="btn" data-forza>Sovrascrivi</button><button type="button" class="btn" id="cad-copia-doc">Salva come copia</button></span>';
+        return;
+      }
+      const { agg, ...d } = doc, dati = JSON.parse(JSON.stringify({ ...s, doc: { ...d, lavoro: pulisciLavoro(d.lavoro) } }));
+      const firma = senzaVersione();
+      await A.salva(doc.id, { ...dati, job: d.lavoro?.job || '', nome: d.nome, autore: profilo?.nome || '' });
+      doc.agg = await A.versione(doc.id);
+      pulita = firma; try { localStorage.setItem(K + '-salvato', pulita); } catch {}
+      salva(); if (!$('#cad-elenco').hidden) { await carica(); }
+    } catch (err) { $('#cad-stato').textContent = 'Non salvato: ' + err.message + '. La bozza resta su questo dispositivo.'; }
+    finally { occupato = false; }
+  }
+  async function carica() { righe = (await A.elenco()).sort((a, b) => String(b.aggiornato).localeCompare(String(a.aggiornato))); mostraElenco($('#cad-cerca')?.value || ''); }
+  async function elenco() {
+    const x = $('#cad-elenco'), b = $('#cad-apri');
+    x.hidden = !x.hidden; b.setAttribute('aria-expanded', !x.hidden); if (x.hidden) return;
+    x.innerHTML = '<div class="campo" style="margin:12px 0 0"><label for="cad-cerca">Disegni salvati</label><input id="cad-cerca" type="text" autocomplete="off" placeholder="Cerca per nome, lavoro o cliente"></div><div class="voci" id="cad-voci"><p class="sotto">Caricamento…</p></div>';
+    try { await carica(); } catch (err) { $('#cad-voci').textContent = 'Elenco non disponibile: ' + err.message; }
+  }
+  function mostraElenco(testo) {
+    const q = testo.trim().toLowerCase(), v = righe.filter(r => { const d = r.dati?.doc || {}, l = d.lavoro || {}; return !q || [d.nome, l.job, l.descr, l.cliente].join(' ').toLowerCase().includes(q); });
+    $('#cad-voci').innerHTML = v.map(r => { const d = r.dati.doc || {}, l = d.lavoro; return `<div class="cad-voce"><button type="button" class="riga" data-apri="${esc(r.id)}"><span class="riga-testo"><b>${esc(d.nome || 'Senza nome')}</b><small>${esc([l ? 'Lavoro ' + l.job : 'Senza lavoro', l?.cliente, new Date(r.aggiornato).toLocaleDateString('it-IT')].filter(Boolean).join(' · '))}</small></span></button>${ctx.solaLettura ? '' : `<button type="button" class="btn" data-via="${esc(r.id)}">Elimina</button>`}</div>`; }).join('') || `<p class="sotto">${righe.length ? 'Nessun disegno trovato.' : 'Nessun disegno salvato.'}</p>`;
+  }
+  function apriDisegno(id) {
+    const r = righe.find(x => x.id === id); if (!r) return;
+    if (!valido(r.dati)) { $('#cad-stato').textContent = 'Questo disegno usa componenti che non ci sono: ricarica la pagina.'; return; }
+    const sospese = pulita !== senzaVersione(); ricorda();
+    const { job, nome, autore, ...d } = JSON.parse(JSON.stringify(r.dati));
+    s = { ...vuoto(), ...d }; s.doc = { ...s.doc, id: r.id }; pulita = senzaVersione(); s.doc.agg = r.aggiornato;
+    try { localStorage.setItem(K + '-salvato', pulita); } catch {}
+    sel = uscita = null; avviso = ''; elenco(); campi(); adatta();
+    messaggio = sospese ? 'Aperto. Il disegno di prima non era salvato: con Annulla lo riprendi.' : ''; tutto(); messaggio = '';
+  }
+  async function eliminaDisegno(b) {
+    if (!b.dataset.sicuro) { b.dataset.sicuro = '1'; b.textContent = 'Confermi?'; b.classList.add('btn-err'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sicuro; b.textContent = 'Elimina'; b.classList.remove('btn-err'); } }, 4000); return; }
+    try { await A.elimina(b.dataset.via); if (b.dataset.via === s.doc.id) { delete s.doc.agg; pulita = ''; salva(); } await carica(); } catch (err) { $('#cad-stato').textContent = 'Non eliminato: ' + err.message; }
+  }
+  async function esportaDisegno(formato) {
+    messaggio = 'Preparo il documento…'; statoSalva(); messaggio = '';
+    try {
+      if (!s.nodi.length) throw new Error('il disegno è vuoto');
+      const m = await import('./calcolo_tv_report.js'), impresa = await A.impresa().catch(() => null);
+      m.scarica(await m.esporta(formato, { ...datiReport(s), ...svgStampa(), nome: s.doc.nome.trim() || 'Impianto TV', lavoro: s.doc.lavoro, autore: profilo?.nome || '', impresa }));
+      statoSalva();
+    } catch (err) { $('#cad-stato').textContent = 'Esportazione non riuscita: ' + (err?.message || 'libreria non caricata, controlla la connessione') + '.'; }
+    finally { disegna(); }
+  }
+  campi(); adatta(); tutto();
   new ResizeObserver(() => { if (svg.isConnected && svg.clientWidth) disegna(); }).observe(svg);
 }

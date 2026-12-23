@@ -95,6 +95,10 @@ Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nell
 - **Copia locale delle raccolte grandi** (dal ponte, per tutte le app): sopra le 200 righe (es. listino materiale di Commesse) la raccolta resta nel browser (IndexedDB, separata per utente, cancellata all'uscita). Alla riapertura si scaricano solo le righe cambiate e l'elenco degli id; se qualcosa non torna si riscarica tutto.
 - **Grafica precompilata**: Cavi, Pulsantiere e Luci usavano Tailwind compilato nel browser a ogni apertura; ora `tw.css` è preparato all'importazione (stessa versione 3.4.17). Confronto pixel per pixel di tutte le sezioni, chiaro/scuro, PC/telefono: identico.
 
+## Calcolo impianto TV
+
+Sezione di Quadri e cavi (`sezioni/calcolo_tv*.js`): disegno trascinabile con i livelli alle prese. **Salva** mette il disegno in `documenti_app` (app `cavi`, raccolta `team/tv`), collegato a un numero di lavoro. L'esportazione PDF, Word ed Excel usa `shared/report.js`, lo stesso motore dei report di Gestione cavi. Il backup di Gestione cavi non comprende questi disegni.
+
 ## Assistenza
 
 Il pulsante salvagente (in alto in ogni app, e nel menu della pagina iniziale) apre **Richiedi assistenza**: oggetto e descrizione, più app, sezione, pagina, browser e schermo aggiunti da soli. I ticket vanno nella tabella `ticket` (`supabase/ticket.sql`, già in `schema.sql`): chiunque sia attivo può inviarli, **solo gli amministratori li leggono** (sezione *Ticket di assistenza*, con stato, nota interna ed eliminazione; il numero dei ticket aperti compare nel menu).
