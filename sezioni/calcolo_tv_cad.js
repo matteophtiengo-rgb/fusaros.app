@@ -60,9 +60,14 @@ export function calcolaDisegno(s) {
     const guadagno = d.uscita - ingressi[n.id];
     return !Number.isFinite(ingressi[n.id]) ? 'Collega l’antenna alla centrale.'
       : d.uscita > CENTRALE.uscitaMax - (d.mux > 2 ? 7.5 * Math.log10(d.mux - 1) : 0) ? 'Uscita troppo alta per la centrale.'
-      : guadagno > CENTRALE.guadagnoMax ? `Guadagno insufficiente: servono ${fmt(guadagno)} dB, la centrale ne dà ${CENTRALE.guadagnoMax}.`
+      : guadagno > CENTRALE.guadagnoMax ? `Segnale d’antenna troppo basso: con ${fmt(ingressi[n.id])} dBµV in ingresso la centrale (${CENTRALE.guadagnoMax} dB) arriva a ${fmt(ingressi[n.id] + CENTRALE.guadagnoMax)}. Per uscire a ${fmt(d.uscita)} servono almeno ${fmt(d.uscita - CENTRALE.guadagnoMax)} dBµV in ingresso.`
       : guadagno < CENTRALE.guadagnoMin ? `Segnale forte: serve un attenuatore da ${fmt(CENTRALE.guadagnoMin - guadagno)} dB.` : '';
   }).filter(Boolean);
+  // uscita della centrale che porta tutte le prese nei limiti
+  if (collegate.some(p => p.v < d.min || p.v > d.max)) {
+    const da = Math.ceil((d.uscita + Math.max(...collegate.map(p => d.min - p.v))) * 10 - 1e-6) / 10, a = Math.floor((d.uscita + Math.min(...collegate.map(p => d.max - p.v))) * 10 + 1e-6) / 10;
+    centrali.unshift(da <= a ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(da)} e ${fmt(a)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
+  }
   return { d, liv, fili, ingressi, centrali, prese: prese.length, scollegate: prese.length - collegate.length,
     basse: collegate.filter(p => p.v < d.min).length, alte: collegate.filter(p => p.v > d.max).length, collegate: collegate.length };
 }
@@ -120,11 +125,11 @@ const presaA = (s, n, p, metri, dist = 50) => { const q = porta(n, p); const pr 
 export function esempio() {
   const s = vuoto(), a = nodo(s, 'antenna', 300, 0), c = nodo(s, 'centrale', 300, 80), pa = nodo(s, 'PA2', 300, 170);
   unisci(s, a, 0, c, 0); unisci(s, c, 0, pa, 10);
-  const sx = nodo(s, 'DE2-10', 150, 270); unisci(s, pa, 0, sx, 120); presaA(s, sx, 0, 0);
+  const sx = nodo(s, 'DE2-10', 150, 270); unisci(s, pa, 0, sx, 120); presaA(s, sx, 0, 15);
   let prima = pa, p = 1;
   [['DE2-22', 270, 5, 1], ['DE4-18', 360, 10, 4], ['DE4-18', 480, 20, 4], ['DE4-18', 600, 20, 4], ['DE2-10', 720, 40, 2]].forEach(([m, y, metri, prese]) => {
     const n = nodo(s, m, 430, y); unisci(s, prima, p, n, metri);
-    for (let i = 0; i < prese; i++) presaA(s, n, i, 0);
+    for (let i = 0; i < prese; i++) presaA(s, n, i, 15);
     prima = n; p = uscite(n);
   });
   return s;
@@ -318,7 +323,9 @@ export async function monta(el, ctx) {
     popMetri();
     const errori = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
     const t = avviso ? ['warn', avviso] : !r.prese ? ['warn', 'Aggiungi almeno una presa.'] : errori.length ? ['err', `Prese: ${r.prese}. ${errori.join(', ')}.`] : ['ok', `Tutte le ${r.prese} prese sono nei limiti.`];
-    const html = [t, ...(avviso ? [] : r.centrali.map(x => ['warn', x]))].map(x => `<div class="avviso avviso-${x[0]}"><p>${esc(x[1])}</p></div>`).join('');
+    const aZero = s.fili.filter(f => perId(f.b)?.m === 'presa' && !num(f.m)).length;
+    const html = [t, ...(avviso ? [] : r.centrali.map(x => ['warn', x]))].map(x => `<div class="avviso avviso-${x[0]}"><p>${esc(x[1])}</p></div>`).join('')
+      + (aZero ? `<div class="avviso avviso-warn"><p>${aZero === 1 ? 'Una presa ha' : aZero + ' prese hanno'} il cavo a 0 m.<br><button type="button" class="btn" id="cad-quindici" style="margin-top:8px">Metti 15 m</button></p></div>` : '');
     if ($('#cad-ris').innerHTML !== html) $('#cad-ris').innerHTML = html;
   }
   function scheda() {
@@ -333,6 +340,7 @@ export async function monta(el, ctx) {
       const nomi = numera(s), a = perId(f.a), b = perId(f.b), sorelle = b.m === 'presa' ? s.fili.filter(x => x.a === a.id && perId(x.b)?.m === 'presa').length : 0;
       c.innerHTML = `<div class="scheda"><p style="flex:1 1 220px"><b>Cavo ${esc(nomi[a.id])} – ${b.m === 'presa' ? 'presa ' : ''}${esc(nomi[b.id])}</b><br><span class="sotto">Cambia i metri nel riquadro sul disegno.</span></p>
         ${sorelle > 1 ? `<button type="button" class="btn" id="cad-uguali">Stessi metri alle ${sorelle} prese</button>` : ''}
+        ${b.m === 'presa' ? '<button type="button" class="btn" id="cad-tutte">Stessi metri a tutte le prese</button>' : ''}
         <button type="button" class="btn" id="cad-elimina">Elimina cavo</button></div>`;
     } else c.innerHTML = '<p class="sotto">Tocca un componente o un cavo per modificarlo.</p>';
   }
@@ -435,9 +443,10 @@ export async function monta(el, ctx) {
     if (b.dataset.lav !== undefined) { ricorda(); s.doc.lavoro = trovati[Number(b.dataset.lav)]; campi(); return salva(); }
     if (b.id === 'cad-lav-via') { ricorda(); s.doc.lavoro = null; campi(); salva(); return $('#cad-lavoro')?.focus(); }
     if (b.dataset.m) { const f = s.fili.find(x => x.id === sel?.f); if (!f) return; ricorda(); f.m = String(Math.max(0, Math.round(((num(f.m) || 0) + Number(b.dataset.m)) * 10) / 10)).replace('.', ','); $('#cad-metri').value = f.m; disegna(); return salva(); }
-    if (!['cad-uguali', 'cad-elimina', 'cad-stacca', 'cad-copia'].includes(b.id)) return;
+    if (b.id === 'cad-quindici') { ricorda(); s.fili.forEach(f => { if (perId(f.b)?.m === 'presa' && !num(f.m)) f.m = 15; }); return tutto(); }
+    if (!['cad-uguali', 'cad-tutte', 'cad-elimina', 'cad-stacca', 'cad-copia'].includes(b.id)) return;
     ricorda();
-    if (b.id === 'cad-uguali') { const f = s.fili.find(x => x.id === sel.f); s.fili.forEach(x => { if (x.a === f.a && perId(x.b)?.m === 'presa') x.m = f.m; }); return tutto(); }
+    if (b.id === 'cad-uguali' || b.id === 'cad-tutte') { const f = s.fili.find(x => x.id === sel.f), ogni = b.id === 'cad-tutte'; s.fili.forEach(x => { if ((ogni || x.a === f.a) && perId(x.b)?.m === 'presa') x.m = f.m; }); return tutto(); }
     if (b.id === 'cad-elimina') {
       if (sel.f) s.fili = s.fili.filter(f => f.id !== sel.f);
       else { s.nodi = s.nodi.filter(x => x.id !== sel.n); s.fili = s.fili.filter(f => f.a !== sel.n && f.b !== sel.n); }

@@ -1,5 +1,5 @@
 // Calcolo impianto TV: esportazione in PDF, Word ed Excel con la grafica dei report Fusaro.
-import { buildPDF, buildDOCX, buildXLSX } from '../shared/report.js';
+import { buildDOCX, buildXLSX, loadPdfLib, pdfSafe } from '../shared/report.js';
 import { COMPONENTI } from './calcolo_tv_componenti.js';
 
 const C = (label, w = 1, x = {}) => ({ label, w, ...x });
@@ -58,9 +58,54 @@ export async function esporta(formato, d) {
     { t: 'h1', text: 'Schema di distribuzione' }, { t: 'image', ...im, caption: 'Sui cavi i metri, accanto alle prese il livello in dBµV.' },
     { t: 'h1', text: 'Livelli alle prese' }, { t: 'table', ...prese }, { t: 'h1', text: 'Distinta materiali' }, { t: 'table', ...dist },
     { t: 'h1', text: 'Cavi' }, { t: 'table', ...cavi }];
-  const op = { landscape: largo, a3: largo && d.w > 900, footer: piede, title: `${TITOLO} · ${d.nome}`, fs: 1.1 };
+  const op = { landscape: largo, footer: piede, title: `${TITOLO} · ${d.nome}`, fs: 1.1 };
   if (formato === 'docx') return { nome: nome + '.docx', blob: new Blob([buildDOCX(B, op)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
-  return { nome: nome + '.pdf', blob: await buildPDF(B, op) };
+  return { nome: nome + '.pdf', blob: await paginaUnica({ L, im, testa, dist, piede, note: NOTE, d }) };
+}
+// PDF in una pagina sola: intestazione, disegno il più grande possibile, dati e distinta in basso.
+// A4 verticale o orizzontale secondo la forma del disegno; A3 orizzontale per gli impianti molto larghi.
+async function paginaUnica({ L, im, testa, dist, piede, note, d }) {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib(), doc = await PDFDocument.create();
+  const largo = d.w / d.h > 1.05, a3 = d.w > 1300;
+  const [PW, PH] = a3 ? [1190.55, 841.89] : largo ? [841.89, 595.28] : [595.28, 841.89];
+  const F = await doc.embedFont(StandardFonts.Helvetica), FB = await doc.embedFont(StandardFonts.HelveticaBold), pg = doc.addPage([PW, PH]);
+  const INK = rgb(.09, .13, .15), MUTE = rgb(.36, .41, .45), ACC = rgb(.64, .32, .1), HEAD = rgb(.17, .21, .25), LINE = rgb(.75, .79, .82), ZEB = rgb(.955, .965, .97);
+  const OK = rgb(.12, .49, .27), NO = rgb(.69, .21, .17), M = 30, CW = PW - 2 * M;
+  doc.setTitle(pdfSafe(`${TITOLO} - ${d.nome}`)); doc.setCreator('FUSARO IMPIANTI');
+  const tx = (t, x, y, s = 8, f = F, c = INK) => pg.drawText(pdfSafe(t), { x, y, size: s, font: f, color: c });
+  const lar = (t, s, f = F) => f.widthOfTextAtSize(pdfSafe(t), s);
+  const riga = (y, c = LINE, sp = .5, x0 = M, x1 = M + CW) => pg.drawLine({ start: { x: x0, y }, end: { x: x1, y }, thickness: sp, color: c });
+  const aCapo = (t, w, s, f = F) => { const o = []; let l = ''; for (const p of String(t).split(/\s+/)) { const c = l ? l + ' ' + p : p; if (l && lar(c, s, f) > w) { o.push(l); l = p; } else l = c; } return [...o, l]; };
+  // intestazione
+  let y = PH - M;
+  if (L) { const li = await doc.embedPng(L.bytes), h = 32, w = Math.min(150, h * L.w / L.h); pg.drawImage(li, { x: M, y: y - w * L.h / L.w, width: w, height: w * L.h / L.w }); }
+  tx(TITOLO, M + CW - lar(TITOLO, 16, FB), y - 14, 16, FB); tx(d.nome, M + CW - lar(d.nome, 9), y - 28, 9, F, MUTE);
+  y -= 40; riga(y, ACC, 1.2); y -= 4;
+  // dati del lavoro su due colonne
+  const voci = testa.filter(([k]) => k !== 'Disegno'), col = (CW - 20) / 2, yy = [y, y];
+  voci.forEach(([k, v], i) => { const c = k === 'Lavoro' || k === 'Cliente' || k === 'Indirizzo' ? 0 : 1, x = M + c * (col + 20), r = aCapo(v, col - 62, 8);
+    tx(k, x, yy[c] - 9, 8, FB); r.forEach((l, j) => tx(l, x + 62, yy[c] - 9 - j * 10, 8)); yy[c] -= r.length * 10 + 2; });
+  y = Math.min(...yy) - 4; riga(y); y -= 4;
+  d.esito.forEach((t, i) => aCapo(t, CW, 9, FB).forEach(l => { tx(l, M, y - 9, 9, FB, i || !/^Tutte/.test(t) ? NO : OK); y -= 12; }));
+  const alto = y - 4;
+  // in basso: piè di pagina, note, dati e distinta
+  tx(piede, M, 18, 6.5, F, MUTE);
+  let b = 30; [...note].reverse().forEach(n => { aCapo(n, CW, 6.5).reverse().forEach(l => { tx(l, M, b, 6.5, F, MUTE); b += 8; }); });
+  b += 6;
+  const righe = dist.rows, rh = Math.min(11, Math.max(7.5, (PH * .27) / (righe.length + 1))), s = Math.min(7.5, rh - 2.6), wd = Math.min(200, CW * .32), xd = M + wd + 18, wt = CW - wd - 18;
+  const H = Math.max(righe.length + 1, d.dati.length + 1) * rh, cima = b + H;
+  const tab = (x, w, tit, rows, ws, dx) => {
+    pg.drawRectangle({ x, y: cima - rh, width: w, height: rh, color: HEAD });
+    const cella = (t, i, yb, f, c) => { let x0 = x + ws.slice(0, i).reduce((a, q) => a + q, 0) * w, q = String(t), max = ws[i] * w - 6; while (q.length > 1 && lar(q, s, f) > max) q = q.slice(0, -1); tx(q, dx.includes(i) ? x0 + ws[i] * w - 3 - lar(q, s, f) : x0 + 3, yb + (rh - s) / 2 + .8, s, f, c); };
+    tit.forEach((t, i) => cella(t, i, cima - rh, FB, rgb(1, 1, 1)));
+    rows.forEach((r, k) => { const yb = cima - rh * (k + 2); if (k % 2) pg.drawRectangle({ x, y: yb, width: w, height: rh, color: ZEB }); r.forEach((t, i) => cella(typeof t === 'number' ? t.toLocaleString('it-IT') : t, i, yb, F, INK)); riga(yb, LINE, .3, x, x + w); });
+  };
+  tab(M, wd, ['Dati di calcolo', ''], d.dati, [.76, .24], [1]);
+  tab(xd, wt, dist.columns.map(c => c.label), righe, [.46, .22, .14, .1, .08], [3]);
+  // disegno: tutto lo spazio che resta
+  const di = await doc.embedPng(im.bytes), sp = alto - cima - 12, k = Math.min(CW / d.w, sp / d.h, 1.25), w = d.w * k, h = d.h * k;
+  pg.drawImage(di, { x: M + (CW - w) / 2, y: cima + 6 + (sp - h) / 2, width: w, height: h });
+  return new Blob([await doc.save()], { type: 'application/pdf' });
 }
 export function scarica({ nome, blob }) {
   const u = URL.createObjectURL(blob), a = document.createElement('a');
