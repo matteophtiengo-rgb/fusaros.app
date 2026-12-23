@@ -15,7 +15,8 @@ export async function monta(el, ctx) {
       <li>Perdita cavo = metri × (dB ogni 100 m) / 100</li>
       <li>Livello dopo un derivatore = ingresso − passaggio (uscita sotto) oppure − derivazione (uscite ai lati)</li>
       <li>Livello dopo un partitore = ingresso − perdita del partitore</li>
-      <li>Livello alla presa = uscita centrale − tutte le perdite fino alla presa − perdita presa</li>
+      <li>Uscita amplificatore da palo = segnale in ingresso + guadagno; l'alimentatore 12 V si mette sotto, sullo stesso cavo</li>
+      <li>Livello alla presa = uscita di centrale o amplificatore − tutte le perdite fino alla presa − perdita presa</li>
       <li>Segnale antenna = campo in zona (dBµV/m) + guadagno antenna − 20 × log10(MHz) + 31,5 (calcolato a 694 MHz)</li>
       <li>Guadagno = uscita centrale − (segnale antenna − perdita cavo antenna)</li>
       <li>Uscita utile = uscita di targa − 7,5 × log10(mux − 1)</li>

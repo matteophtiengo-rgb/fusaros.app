@@ -1,6 +1,6 @@
 // Calcolo impianto TV: componenti trascinabili, collegamenti con metri di cavo, livelli calcolati.
 // La bozza resta su questo dispositivo; con Salva va nell'archivio centrale.
-import { DERIVATORI, PARTITORI, opzioni, dati, SERIE, blocchi } from './calcolo_tv_componenti.js';
+import { DERIVATORI, PARTITORI, AMPLI, ALIM, opzioni, dati, SERIE, blocchi } from './calcolo_tv_componenti.js';
 import { archivio } from './calcolo_tv_archivio.js';
 
 // condominio di esempio (o gli ultimi dati della vecchia vista a piani)
@@ -19,7 +19,7 @@ const num = v => { const s = String(v ?? '').trim().replace(',', '.'); return s 
 const fmt = v => Number.isFinite(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '–';
 const DATI = [['segnale', 'Segnale antenna (dBµV)'], ['uscita', 'Uscita centrale (dBµV)'], ['cavo', 'Cavo: dB ogni 100 m'],
   ['presa', 'Perdita presa (dB)'], ['min', 'Minimo alla presa (dBµV)'], ['max', 'Massimo alla presa (dBµV)'], ['mux', 'Numero di mux']];
-const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15 }; // MBJ3r345U T2
+const CENTRALE = { uscitaMax: 120, guadagnoMax: 35, guadagnoMin: 15, tele: 100 }; // MBJ3r345U T2; tele = mA disponibili a 12 V per l'amplificatore da palo
 // ELIKA 700 C (213229): 17 dBi, 470-694 MHz. Livello su 75 ohm = campo + guadagno - 20 log10(MHz) + 31,5; uso 694 MHz, il caso peggiore.
 const ANTENNA = { nome: 'ELIKA 700 C', guadagno: 17, mhz: 694 };
 // Guida CEI 100-7 (valori dal progetto CEI C.1313, 2022, base dell'edizione 2023):
@@ -29,8 +29,8 @@ const CEI = { min: '46', max: '74', campo: '54' };
 const daCampo = e => Math.round((e + ANTENNA.guadagno - 20 * Math.log10(ANTENNA.mhz) + 31.5) * 10) / 10;
 const R = 14; // raggio della presa
 
-const uscite = n => n.m === 'antenna' || n.m === 'centrale' ? 1 : n.m === 'presa' ? 0 : DERIVATORI[n.m] ? DERIVATORI[n.m][2] : PARTITORI[n.m][1];
-const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 120 : n.m === 'centrale' ? 130 : DERIVATORI[n.m] ? 90 : Math.max(90, uscite(n) * 34);
+const uscite = n => n.m === 'antenna' || n.m === 'centrale' || AMPLI[n.m] ? 1 : ALIM[n.m] ? ALIM[n.m].uscite : n.m === 'presa' ? 0 : DERIVATORI[n.m] ? DERIVATORI[n.m][2] : PARTITORI[n.m][1];
+const larghezza = n => n.m === 'presa' ? 2 * R : n.m === 'antenna' ? 120 : n.m === 'centrale' || AMPLI[n.m] || ALIM[n.m] ? 130 : DERIVATORI[n.m] ? 90 : Math.max(90, uscite(n) * 34);
 const file = n => Math.ceil(uscite(n) / 2);
 const altezza = n => n.m === 'presa' ? 2 * R : DERIVATORI[n.m] ? Math.max(44, file(n) * 36) : 44;
 // porte di uscita 0..u-1. Derivatore: derivate ai lati (pari a sinistra, dispari a destra), porta u = passante, sotto. Gli altri: tutte sotto.
@@ -43,47 +43,82 @@ export function porta(n, p) {
 }
 const porte = n => Array.from({ length: uscite(n) + (DERIVATORI[n.m] ? 1 : 0) }, (_, p) => p);
 
+// Chi può alimentare chi
+export function puo(a, b) {
+  if (b === 'antenna' || a === 'presa') return false;
+  if (AMPLI[b]) return a === 'antenna';
+  if (ALIM[b]) return !!AMPLI[a];
+  if (b === 'centrale') return a === 'antenna' || !!AMPLI[a] || !!ALIM[a];
+  return true;
+}
+const guadagnoDi = n => { const a = AMPLI[n.m], g = num(n.g); return Number.isFinite(g) ? Math.min(a.max, Math.max(a.min, g)) : a.max; };
+const su = x => Math.ceil(x * 10 - 1e-6) / 10, giu = x => Math.floor(x * 10 + 1e-6) / 10;
+
 export function calcolaDisegno(s) {
   const d = Object.fromEntries(DATI.map(([k]) => [k, num(s[k])]));
-  const nodi = new Map(s.nodi.map(n => [n.id, n])), liv = {}, fili = {}, visti = new Set();
-  const perdCavo = f => num(f.m) * d.cavo / 100;
-  const scendi = (n, ingresso) => {
+  const nodi = new Map(s.nodi.map(n => [n.id, n])), liv = {}, fili = {}, visti = new Set(), ingressi = {}, attivo = {};
+  const perdCavo = f => num(f.m) * d.cavo / 100, meno = d.mux > 2 ? 7.5 * Math.log10(d.mux - 1) : 0;
+  // liv = livello all'ingresso (alla presa: già tolta la perdita presa); attivo = apparecchio che regola il livello della presa
+  const scendi = (n, ingresso, reg) => {
     if (visti.has(n.id)) return; visti.add(n.id);
-    liv[n.id] = n.m === 'presa' ? ingresso - d.presa : ingresso;
+    let esce = ingresso;
+    if (n.m === 'centrale') { ingressi[n.id] = ingresso; esce = d.uscita; reg = n.id; }
+    else if (AMPLI[n.m]) { ingressi[n.id] = ingresso; esce = ingresso + guadagnoDi(n); reg = n.id; }
+    liv[n.id] = n.m === 'presa' ? ingresso - d.presa : n.m === 'centrale' ? d.uscita : ingresso; attivo[n.id] = reg;
     for (const f of s.fili.filter(f => f.a === n.id)) {
-      const u = uscite(n);
-      const perdita = n.m === 'centrale' ? 0 : DERIVATORI[n.m] ? DERIVATORI[n.m][f.p === u ? 0 : 1] : PARTITORI[n.m][0];
-      const arrivo = ingresso - perdita - perdCavo(f), b = nodi.get(f.b);
+      const perdita = DERIVATORI[n.m] ? DERIVATORI[n.m][f.p === uscite(n) ? 0 : 1] : PARTITORI[n.m] ? PARTITORI[n.m][0] : ALIM[n.m] ? ALIM[n.m].perdita : 0;
+      const arrivo = esce - perdita - perdCavo(f), b = nodi.get(f.b);
       fili[f.id] = arrivo;
-      if (b) scendi(b, arrivo);
+      if (b) scendi(b, arrivo, reg);
     }
   };
-  s.nodi.filter(n => n.m === 'centrale').forEach(n => scendi(n, d.uscita));
-  const ingressi = {};
-  s.fili.forEach(f => { if (nodi.get(f.a)?.m === 'antenna') ingressi[f.b] = d.segnale - perdCavo(f); });
-  const prese = s.nodi.filter(n => n.m === 'presa').map(n => ({ id: n.id, v: liv[n.id] }));
+  s.nodi.filter(n => n.m === 'antenna').forEach(n => scendi(n, d.segnale, null));
+  s.nodi.filter(n => n.m === 'centrale').forEach(n => scendi(n, NaN, null));   // centrale senza antenna: vale l'uscita impostata
+  const prese = s.nodi.filter(n => n.m === 'presa').map(n => ({ id: n.id, v: liv[n.id], reg: attivo[n.id] }));
   const collegate = prese.filter(p => Number.isFinite(p.v));
-  const segnaleBasso = ing => {
-    const u = uMin <= uMax ? Math.min(d.uscita, uMin) : d.uscita, serve = Math.ceil((u - CENTRALE.guadagnoMax) * 10 - 1e-6) / 10;   // all'ingresso della centrale
-    if (serve <= ing + 1e-6) return `Uscita più alta di quanto la centrale può dare (${fmt(ing + CENTRALE.guadagnoMax)} dBµV): abbassala, bastano ${fmt(u)} dBµV.`;
-    const campo = Math.ceil((serve + d.segnale - ing - daCampo(0)) * 10 - 1e-6) / 10;
-    return `Segnale d’antenna insufficiente: con ${fmt(ing)} dBµV in ingresso la centrale (${CENTRALE.guadagnoMax} dB) arriva a ${fmt(ing + CENTRALE.guadagnoMax)}, ma per le prese servono ${fmt(u)}. Occorrono almeno ${fmt(serve)} dBµV in ingresso, cioè circa ${fmt(campo)} dBµV/m di campo.`;
-  };
-  const uMin = collegate.length ? Math.ceil((d.uscita + Math.max(...collegate.map(p => d.min - p.v))) * 10 - 1e-6) / 10 : NaN;
-  const uMax = collegate.length ? Math.floor((d.uscita + Math.min(...collegate.map(p => d.max - p.v))) * 10 + 1e-6) / 10 : NaN;
-  const centrali = s.nodi.filter(n => n.m === 'centrale').map(n => {
-    const guadagno = d.uscita - ingressi[n.id];
-    return !Number.isFinite(ingressi[n.id]) ? 'Collega l’antenna alla centrale.'
-      : d.uscita > CENTRALE.uscitaMax - (d.mux > 2 ? 7.5 * Math.log10(d.mux - 1) : 0) ? 'Uscita troppo alta per la centrale.'
-      : guadagno > CENTRALE.guadagnoMax ? segnaleBasso(ingressi[n.id])
-      : guadagno < CENTRALE.guadagnoMin ? `Segnale forte: serve un attenuatore da ${fmt(CENTRALE.guadagnoMin - guadagno)} dB.` : '';
-  }).filter(Boolean);
-  // uscita della centrale che porta tutte le prese nei limiti
-  if (collegate.some(p => p.v < d.min - 1e-6 || p.v > d.max + 1e-6)) centrali.unshift(uMin <= uMax ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(uMin)} e ${fmt(uMax)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
-  const ing = ingressi[s.nodi.find(n => n.m === 'centrale')?.id];
-  const livelli = collegate.map(p => p.v);
-  return { d, liv, fili, ingressi, centrali, ingresso: ing, guadagno: d.uscita - ing, presaMin: Math.min(...livelli), presaMax: Math.max(...livelli), uscitaMin: uMin, prese: prese.length, scollegate: prese.length - collegate.length,
-    basse: collegate.filter(p => p.v < d.min - 1e-6).length, alte: collegate.filter(p => p.v > d.max + 1e-6).length, collegate: collegate.length };
+  const avvisi = [], campoPer = seg => fmt(su(seg - daCampo(0)));
+  // regolatori: centrale e amplificatori, con le prese che dipendono da ciascuno
+  const regolatori = s.nodi.filter(n => n.m === 'centrale' || AMPLI[n.m]).map(n => {
+    const a = AMPLI[n.m], ing = ingressi[n.id], sue = collegate.filter(p => p.reg === n.id).map(p => p.v);
+    const x = { id: n.id, nome: a ? n.m : 'Centrale', ampli: !!a, min: a ? a.min : CENTRALE.guadagnoMin, max: a ? a.max : CENTRALE.guadagnoMax, ing, g: a ? guadagnoDi(n) : d.uscita - ing, out: a ? ing + guadagnoDi(n) : d.uscita,
+      utile: (a ? a.uscita : CENTRALE.uscitaMax) - meno, prese: sue.length, ok: sue.filter(v => v >= d.min - 1e-6 && v <= d.max + 1e-6).length, da: Math.min(...sue), a: Math.max(...sue) };
+    // uscita che porta tutte le sue prese nei limiti
+    const base = a && !Number.isFinite(ing) ? NaN : x.out;
+    x.uMin = sue.length ? su(base + d.min - x.da) : NaN; x.uMax = sue.length ? giu(base + d.max - x.a) : NaN;
+    return x;
+  });
+  for (const x of regolatori) {
+    const male = x.ok < x.prese;
+    if (x.ampli) {
+      const figlio = nodi.get(s.fili.find(f => f.a === x.id)?.b), mA = AMPLI[x.nome].mA;
+      if (!Number.isFinite(x.ing)) { avvisi.push(`Collega l’antenna all’amplificatore ${x.nome}.`); continue; }
+      if (!figlio || !(ALIM[figlio.m] || figlio.m === 'centrale')) avvisi.push(`${x.nome}: manca l’alimentatore 12 V. Va sul cavo che scende dall’amplificatore, prima di partitori e derivatori.`);
+      else if (mA > (ALIM[figlio.m]?.mA ?? CENTRALE.tele)) avvisi.push(`${x.nome} assorbe ${mA} mA: l’alimentazione non basta.`);
+      if (x.out > x.utile + 1e-6) avvisi.push(`${x.nome}: uscita ${fmt(x.out)} dBµV troppo alta, il massimo utile è ${fmt(x.utile)}. Abbassa il guadagno.`);
+      if (male) {
+        const da = su(x.uMin - x.ing), a = giu(x.uMax - x.ing);
+        avvisi.push(da > a ? 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.'
+          : da > x.max ? `Segnale d’antenna insufficiente: anche con ${x.nome} al massimo mancano ${fmt(da - x.max)} dB. All’antenna servono almeno ${fmt(d.segnale + da - x.max)} dBµV, cioè circa ${campoPer(d.segnale + da - x.max)} dBµV/m di campo${x.max < 42 ? ', oppure un amplificatore più potente' : ''}.`
+          : a < x.min ? `Segnale troppo forte: serve un attenuatore da ${fmt(x.min - a)} dB.`
+          : `Per avere tutte le prese nei limiti regola ${x.nome} tra ${fmt(Math.max(da, x.min))} e ${fmt(Math.min(a, x.max))} dB.`);
+      }
+    } else {
+      if (male) avvisi.push(x.uMin <= x.uMax ? `Per avere tutte le prese nei limiti imposta l’uscita della centrale tra ${fmt(x.uMin)} e ${fmt(x.uMax)} dBµV.` : 'I livelli delle prese sono troppo diversi tra loro: cambia i derivatori.');
+      if (!Number.isFinite(x.ing)) avvisi.push('Collega l’antenna alla centrale.');
+      else if (d.uscita > x.utile) avvisi.push('Uscita troppo alta per la centrale.');
+      else if (x.g > x.max + 1e-6) {
+        const u = x.uMin <= x.uMax ? Math.min(d.uscita, x.uMin) : d.uscita, serve = su(u - x.max);   // all'ingresso della centrale
+        avvisi.push(serve <= x.ing + 1e-6 ? `Uscita più alta di quanto la centrale può dare (${fmt(x.ing + x.max)} dBµV): abbassala, bastano ${fmt(u)} dBµV.`
+          : `Segnale d’antenna insufficiente: con ${fmt(x.ing)} dBµV in ingresso la centrale (${x.max} dB) arriva a ${fmt(x.ing + x.max)}, ma per le prese servono ${fmt(u)}. Occorrono almeno ${fmt(serve)} dBµV in ingresso, cioè circa ${campoPer(serve + d.segnale - x.ing)} dBµV/m di campo${regolatori.some(y => y.ampli) ? '' : ', oppure un amplificatore da palo'}.`);
+      } else if (x.g < x.min - 1e-6) avvisi.push(`Segnale forte: serve un attenuatore da ${fmt(x.min - x.g)} dB.`);
+    }
+  }
+  const senza = collegate.filter(p => !p.reg);
+  if (senza.some(p => p.v < d.min - 1e-6)) avvisi.push('Segnale basso senza amplificazione: aggiungi un amplificatore da palo con il suo alimentatore.');
+  if (senza.some(p => p.v > d.max + 1e-6)) avvisi.push('Segnale troppo forte: serve un attenuatore.');
+  const cen = regolatori.find(x => !x.ampli), livelli = collegate.map(p => p.v);
+  return { d, liv, fili, ingressi, attivo, regolatori, centrali: avvisi, ingresso: cen?.ing, guadagno: cen ? cen.g : NaN, presaMin: Math.min(...livelli), presaMax: Math.max(...livelli), uscitaMin: cen ? cen.uMin : NaN,
+    prese: prese.length, scollegate: prese.length - collegate.length, basse: collegate.filter(p => p.v < d.min - 1e-6).length, alte: collegate.filter(p => p.v > d.max + 1e-6).length, collegate: collegate.length };
 }
 
 // Numeri: prese 1, 2, 3… e sigle D1/S1 di derivatori e partitori, seguendo i cavi dalla centrale
@@ -91,43 +126,45 @@ export function numera(s) {
   const nomi = {}, visti = new Set(); let p = 0, d = 0, k = 0;
   const vai = n => {
     if (!n || visti.has(n.id)) return; visti.add(n.id);
-    nomi[n.id] = n.m === 'presa' ? String(++p) : n.m === 'antenna' ? ANTENNA.nome : n.m === 'centrale' ? 'Centrale' : (DERIVATORI[n.m] ? 'D' + ++d : 'S' + ++k) + ' · ' + n.m;
+    nomi[n.id] = n.m === 'presa' ? String(++p) : n.m === 'antenna' ? ANTENNA.nome : n.m === 'centrale' ? 'Centrale' : AMPLI[n.m] || ALIM[n.m] ? n.m : (DERIVATORI[n.m] ? 'D' + ++d : 'S' + ++k) + ' · ' + n.m;
     s.fili.filter(f => f.a === n.id).sort((a, b) => a.p - b.p).forEach(f => vai(s.nodi.find(x => x.id === f.b)));
   };
   ['antenna', 'centrale'].forEach(m => s.nodi.filter(n => n.m === m).forEach(vai));
   s.nodi.forEach(vai);
   return nomi;
 }
+const carico = n => !!(DERIVATORI[n.m] || PARTITORI[n.m] || (ALIM[n.m] && uscite(n) > 1));   // uscite libere da chiudere a 75 ohm
 export function datiReport(s) {
   const r = calcolaDisegno(s), nomi = numera(s), d = r.d, perId = id => s.nodi.find(n => n.id === id);
-  const metriDa = id => { let m = 0; for (let x = id, i = 0; i < 999; i++) { const f = s.fili.find(y => y.b === x), a = f && perId(f.a); if (!a) return m; m += num(f.m); if (a.m === 'centrale') return m; x = f.a; } };
+  const metriDa = id => { let m = 0; for (let x = id, i = 0; i < 999; i++) { const f = s.fili.find(y => y.b === x), a = f && perId(f.a); if (!a) return m; m += num(f.m); if (a.id === r.attivo[id]) return m; x = f.a; } };
   const prese = s.nodi.filter(n => n.m === 'presa').sort((a, b) => nomi[a.id] - nomi[b.id]).map(n => {
     const f = s.fili.find(x => x.b === n.id), l = r.liv[n.id];
-    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), d.uscita - l, l, l < d.min - 1e-6 ? 'BASSO' : l > d.max + 1e-6 ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
+    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), (r.regolatori.find(x => x.id === r.attivo[n.id])?.out ?? d.segnale) - l, l, l < d.min - 1e-6 ? 'BASSO' : l > d.max + 1e-6 ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
   });
   const come = n => n.m === 'presa' ? 'Presa ' + nomi[n.id] : nomi[n.id];
   const cavi = s.fili.filter(f => perId(f.a) && perId(f.b)).map(f => [come(perId(f.a)), come(perId(f.b)), num(f.m), num(f.m) * d.cavo / 100]);
   const conta = {}; s.nodi.forEach(n => conta[n.m] = (conta[n.m] || 0) + 1);
   const ordine = [...Object.keys(PARTITORI), ...Object.keys(DERIVATORI)].filter(m => conta[m]);
-  const libere = s.nodi.filter(n => DERIVATORI[n.m] || PARTITORI[n.m]).reduce((t, n) => t + porte(n).filter(p => !s.fili.some(f => f.a === n.id && f.p === p)).length, 0);
+  const libere = s.nodi.filter(n => carico(n)).reduce((t, n) => t + porte(n).filter(p => !s.fili.some(f => f.a === n.id && f.p === p)).length, 0);
   const distinta = [conta.antenna && ['Antenna UHF Fracarro', 'ELIKA 700 C', conta.antenna, 'n.'], conta.centrale && ['Centrale di testa Fracarro', 'MBJ3r345U T2', conta.centrale, 'n.'],
+    ...Object.keys(AMPLI).filter(m => conta[m]).map(m => ['Amplificatore da palo Fracarro 12 V', m, conta[m], 'n.']), ...Object.keys(ALIM).filter(m => conta[m]).map(m => ['Alimentatore Fracarro 12 V 200 mA', m, conta[m], 'n.']),
     ...ordine.map(m => [PARTITORI[m] ? `Partitore Fracarro ${PARTITORI[m][1]} vie` : `Derivatore Fracarro ${DERIVATORI[m][2]} ${DERIVATORI[m][2] === 1 ? 'via' : 'vie'}`, m, conta[m], 'n.']),
     conta.presa && ['Presa TV', '', conta.presa, 'n.'], libere && ['Chiusura 75 ohm', '', libere, 'n.'],
     ['Cavo coassiale 75 ohm (senza sfridi)', '', Math.round(cavi.reduce((t, c) => t + (c[2] || 0), 0) * 10) / 10, 'm']].filter(Boolean);
   const err = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
   return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
-    dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.map(([k, l]) => [l, String(s[k]).replace('.', ',')]), ...(Number.isFinite(r.guadagno) ? [['Guadagno centrale (dB)', fmt(r.guadagno)]] : [])] };
+    dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.filter(([k]) => k !== 'uscita' || conta.centrale).map(([k, l]) => [l, String(s[k]).replace('.', ',')]), ...r.regolatori.filter(x => Number.isFinite(x.g) && Number.isFinite(x.ing)).map(x => [`Guadagno ${x.nome} (dB)`, fmt(x.g)])] };
 }
 
-// Regole di collegamento: antenna solo nella centrale, niente anelli, un cavo per porta.
+// Regole di collegamento: vedi puo(); niente anelli, un cavo per porta.
 export function collega(s, a, p, b) {
   const A = s.nodi.find(n => n.id === a), B = s.nodi.find(n => n.id === b);
   if (!A || !B || a === b || B.m === 'antenna') return 'Collegamento non possibile.';
-  if ((A.m === 'antenna') !== (B.m === 'centrale')) return 'L’antenna si collega solo alla centrale.';
+  if (!puo(A.m, B.m)) return AMPLI[B.m] ? 'L’amplificatore da palo va subito dopo l’antenna.' : ALIM[B.m] ? 'L’alimentatore va dopo l’amplificatore da palo.' : B.m === 'centrale' ? 'Alla centrale si collega l’antenna o l’amplificatore da palo.' : 'Collegamento non possibile.';
   for (let x = a, i = 0; x && i < 999; i++) { x = s.fili.find(f => f.b === x)?.a; if (x === b) return 'Il collegamento creerebbe un anello.'; }
   const vecchio = s.fili.find(f => f.b === b);
   s.fili = s.fili.filter(f => f.b !== b && !(f.a === a && f.p === p));
-  const metri = vecchio?.m ?? (A.m === 'antenna' ? 10 : B.m === 'presa' ? 15 : A.m === 'centrale' ? 5 : 10);
+  const metri = vecchio?.m ?? (AMPLI[B.m] ? 2 : B.m === 'presa' ? 15 : A.m === 'antenna' ? 10 : ALIM[A.m] ? 1 : A.m === 'centrale' ? 5 : 10);
   s.fili.push({ id: s.prossimo++, a, p, b, m: metri });
   return '';
 }
@@ -153,7 +190,16 @@ function valoriCei(s) {
   s.min = CEI.min; s.max = CEI.max; s.campo = CEI.campo; s.segnale = String(daCampo(num(CEI.campo))).replace('.', ',');
   const u = calcolaDisegno(s).uscitaMin;
   if (Number.isFinite(u)) s.uscita = String(u).replace('.', ',');
+  calcolaDisegno(s).regolatori.forEach(x => { if (x.ampli && x.prese) minimo(s, x); });
   return s;
+}
+// guadagno più basso che tiene le prese dell'amplificatore sopra il minimo
+function minimo(s, x) { const n = s.nodi.find(q => q.id === x.id); n.g = Math.min(x.max, Math.max(x.min, su(x.uMin - x.ing))); }
+const conPalo = () => { const s = vuoto(), a = nodo(s, 'antenna', 200, 0), m = nodo(s, 'MAP2r3+U T2', 200, 100), l = nodo(s, 'MINIPOWER12P', 200, 200); unisci(s, a, 0, m, 2); unisci(s, m, 0, l, 10); return [s, l]; };
+export function esempioCasa() {
+  const [s, l] = conPalo(), p = nodo(s, 'PA4', 200, 300); unisci(s, l, 0, p, 1);
+  for (let i = 0; i < 4; i++) { const q = posto(p, i, 'presa'); unisci(s, p, i, nodo(s, 'presa', q.x, q.y), 15); }
+  return valoriCei(riordina(s));
 }
 const base = () => { const s = vuoto(), a = nodo(s, 'antenna', 200, 0), c = nodo(s, 'centrale', 200, 80); unisci(s, a, 0, c, 5); return s; };
 // Ridisegna l'impianto a piani come componenti liberi
@@ -188,9 +234,9 @@ export function posto(n, p, m) {
   const q = porta(n, p), u = uscite(n);
   if (m === 'presa') return q.lato ? { x: q.x + q.lato * DIST, y: q.y - R } : { x: q.x, y: q.y + 44 };
   if (q.lato) return { x: q.x + q.lato * 130, y: q.y + 70 };
-  return { x: PARTITORI[n.m] ? n.x + (p - (u - 1) / 2) * 290 : q.x, y: q.y + PASSO };
+  return { x: u > 1 && !DERIVATORI[n.m] ? n.x + (p - (u - 1) / 2) * 290 : q.x, y: q.y + PASSO };
 }
-const compatibile = (n, m) => n.m === 'antenna' ? m === 'centrale' : m !== 'antenna' && m !== 'centrale';
+const compatibile = (n, m) => puo(n.m, m);
 const libera = (s, n, p) => !s.fili.some(f => f.a === n.id && f.p === p);
 const ingombro = n => ({ x0: n.x - larghezza(n) / 2 - 6, x1: n.x + larghezza(n) / 2 + 6, y0: n.y - 6, y1: n.y + altezza(n) + 6 });
 const tocca = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -219,7 +265,7 @@ export function riordina(s) {
         blocchi.forEach(([, m]) => { const g = ramo(m), dentro = lato > 0 ? g.box.l : g.box.r, fuori = lato > 0 ? g.box.r : g.box.l; x += dentro; metti(g, lato * x, h + PASSO); x += fuori + 16; });
       }
       if (giu) { const g = ramo(giu[1]), sotto = lista.some(([p, m]) => p < u && m.m !== 'presa'); metti(g, 0, sotto ? box.b + PASSO : h + PASSO); }
-    } else if (PARTITORI[n.m] && lista.length > 1) {
+    } else if (lista.length > 1) {
       const g = lista.map(([, m]) => ramo(m)), tot = g.reduce((t, x) => t + x.box.l + x.box.r, 0) + 16 * (g.length - 1);
       let x = -tot / 2; g.forEach(k => { x += k.box.l; metti(k, Math.round(x * 2) / 2, h + PASSO + 8 * Math.ceil(g.length / 2)); x += k.box.r + 16; });
     } else lista.forEach(([p, m]) => metti(ramo(m), porta(z, p).x, h + PASSO));
@@ -234,6 +280,8 @@ function simbolo(m) {
   const tr = d => `<path d="${d}"/>`;
   if (m === 'antenna') return tr('M8 8v18M8 11h28M14 6v10M20 7v8M26 8v6M32 9v4');
   if (m === 'centrale') return tr('M6 5h32v18H6zM16 9l12 5-12 5z');
+  if (AMPLI[m]) return tr('M12 4l22 10-22 10zM4 14h8M34 14h6');
+  if (ALIM[m]) return tr('M8 5h28v18H8zM23 7l-6 8h9l-6 7M22 1v4') + (ALIM[m].uscite > 1 ? tr('M15 23v4M29 23v4') : tr('M22 23v4'));
   if (m === 'presa') return '<circle cx="22" cy="14" r="9"/>' + tr('M13 14h18');
   const u = uscite({ m });
   if (PARTITORI[m]) return tr('M8 7h28v9H8zM22 2v5' + Array.from({ length: u }, (_, i) => `M${10 + 24 * (u > 1 ? i / (u - 1) : .5)} 16v8`).join(''));
@@ -302,10 +350,11 @@ const CSS = `
 .cad .stato{margin-top:8px;font-size:14px;color:var(--text-2)}
 .cad-voce{display:flex;gap:6px} .cad-voce .riga{flex:1;min-width:0} .cad-voce>.btn{flex:none;min-height:56px}
 .cad .reg-testa{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px} .cad .reg-testa span{font-weight:600}
+.cad .reg+.reg{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .cad .reg-riga{display:flex;align-items:center;gap:12px;margin-top:8px} .cad .reg-riga .btn{flex:none;width:var(--tap);min-height:var(--tap);padding:0;justify-content:center;font-size:20px}
 .cad .reg-riga input{flex:1;min-width:0;width:auto;height:var(--tap);padding:0;border:0;background:none;accent-color:var(--accent,#a0521b);cursor:pointer}
 .cad .reg-scala{display:flex;justify-content:space-between;font-size:13px;color:var(--text-2);margin:0 calc(var(--tap) + 12px)}
-.cad #reg-prese{margin-top:8px} .cad #reg-prese .ok{color:var(--ok);font-weight:600} .cad #reg-prese .no{color:var(--err);font-weight:600}
+.cad .reg-prese{margin-top:8px} .cad .reg-prese .ok{color:var(--ok);font-weight:600} .cad .reg-prese .no{color:var(--err);font-weight:600}
 .cad .avviso{margin:0} .cad .avviso+.avviso{margin-top:8px} .cad p{margin:0}`;
 
 const nuovoDoc = () => ({ id: 'tv_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nome: '', lavoro: null });
@@ -313,7 +362,7 @@ const nuovoDoc = () => ({ id: 'tv_' + Date.now().toString(36) + Math.random().to
 export async function monta(el, ctx) {
   const { esc, profilo } = ctx, A = archivio(ctx.sb);
   const K = 'fusaro-calcolo-tv-cad-' + (profilo?.id || 'anteprima');
-  const valido = x => x?.nodi?.length >= 0 && x.fili && x.nodi.every(n => ['antenna', 'centrale', 'presa'].includes(n.m) || DERIVATORI[n.m] || PARTITORI[n.m]);
+  const valido = x => x?.nodi?.length >= 0 && x.fili && x.nodi.every(n => ['antenna', 'centrale', 'presa'].includes(n.m) || DERIVATORI[n.m] || PARTITORI[n.m] || AMPLI[n.m] || ALIM[n.m]);
   let s = esempio(), pulita = '';   // pulita = contenuto dell'ultima versione salvata nell'archivio
   try { const x = JSON.parse(localStorage.getItem(K) || 'null'); if (valido(x) && x.nodi.length) s = { ...s, ...x }; pulita = localStorage.getItem(K + '-salvato') || ''; } catch {}
   s.doc ||= nuovoDoc();
@@ -328,11 +377,11 @@ export async function monta(el, ctx) {
       <div class="azioni">
         <button type="button" class="btn btn-pri" id="cad-salva"${spento}>Salva</button>
         <button type="button" class="btn" id="cad-apri" aria-expanded="false">Apri…</button>
-        <select id="cad-crea" aria-label="Nuovo disegno"><option value="">Nuovo…</option><option value="vuoto">Vuoto (antenna e centrale)</option><option value="montante">Esempio: due montanti con PA2</option><option value="piani">Esempio: condominio a piani</option></select>
+        <select id="cad-crea" aria-label="Nuovo disegno"><option value="">Nuovo…</option><option value="vuoto">Vuoto con centrale</option><option value="palo">Vuoto con amplificatore da palo</option><option value="casa">Esempio: casa con amplificatore da palo</option><option value="montante">Esempio: due montanti con PA2</option><option value="piani">Esempio: condominio a piani</option></select>
         <select id="cad-esporta" aria-label="Esporta"><option value="">Esporta…</option><option value="a4">Schema da stampare, A4</option><option value="a3">Schema da stampare, A3</option><option value="pdf">PDF con dati e distinta</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
       </div>
       <p class="stato" id="cad-stato" aria-live="polite"></p><div id="cad-elenco" hidden></div></section>
-    <p class="sotto">Trascina i blocchi sul disegno: vicino a un pallino libero si agganciano e il cavo si crea da solo. Per un cavo a mano, trascina dal pallino al componente. Tocca i metri per cambiarli.</p>
+    <p class="sotto">Trascina i blocchi sul disegno: vicino a un pallino libero si agganciano e il cavo si crea da solo, sopra un cavo si inseriscono. Per un cavo a mano, trascina dal pallino al componente. Tocca i metri per cambiarli.</p>
     <div class="cad-barra">
       <button type="button" class="btn" id="cad-mostra" aria-expanded="false">Blocchi</button>
       <button type="button" class="btn" id="cad-riordina">Riordina</button>
@@ -342,10 +391,7 @@ export async function monta(el, ctx) {
     <div class="cad-tela"><svg id="cad-svg" role="application" aria-label="Disegno dell’impianto"></svg>
       <div class="cad-metri" id="cad-pop" hidden><button type="button" class="btn" data-m="-1" aria-label="Un metro in meno">−</button><input id="cad-metri" type="text" inputmode="decimal" aria-label="Metri di cavo"><span>m</span><button type="button" class="btn" data-m="1" aria-label="Un metro in più">+</button></div>
       <div class="cad-zoom"><button type="button" class="btn" data-z="-1" aria-label="Riduci">−</button><button type="button" class="btn" data-z="0">Adatta</button><button type="button" class="btn" data-z="1" aria-label="Ingrandisci">+</button></div></div></div>
-    <section class="card" id="cad-reg"><div class="reg-testa"><b>Regolazione centrale</b><span id="reg-val" aria-live="off"></span></div>
-      <div class="reg-riga"><button type="button" class="btn" data-g="-1" aria-label="Un dB in meno">−</button><input type="range" id="cad-guadagno" min="${CENTRALE.guadagnoMin}" max="${CENTRALE.guadagnoMax}" step="0.5" aria-label="Guadagno della centrale in dB"><button type="button" class="btn" data-g="1" aria-label="Un dB in più">+</button></div>
-      <div class="reg-scala"><span>${CENTRALE.guadagnoMin} dB</span><span>${CENTRALE.guadagnoMax} dB</span></div>
-      <p id="reg-prese"></p><button type="button" class="btn" id="cad-ottimo" style="margin-top:12px">Imposta il minimo che basta</button></section>
+    <section class="card" id="cad-reg"></section>
     <section class="card" id="cad-scheda"></section>
     <div id="cad-ris" aria-live="polite"></div>
     <section class="card"><p class="sotto" style="margin-bottom:8px">Guida CEI 100-7: alla presa 45–74 dBµV in DVB-T e 46–74 in DVB-T2. Campo minimo all’antenna 54 dBµV/m (48 in banda V, più 6 dB per impianto centralizzato). Segnale calcolato con ELIKA 700 C, 17 dBi, ben puntata, a 694 MHz.</p><button type="button" class="btn" id="cad-cei" style="margin-bottom:12px">Applica i valori CEI 100-7</button><div class="campi"><div class="campo"><label for="cad-campo">Campo TV in zona (dBµV/m)</label><input id="cad-campo" type="text" inputmode="decimal" placeholder="facoltativo"></div>${DATI.map(([k, l]) => `<div class="campo"><label for="cad-${k}">${l}</label><input id="cad-${k}" data-k="${k}" type="text" inputmode="decimal" value="${esc(String(s[k]))}"></div>`).join('')}</div></section>
@@ -396,7 +442,7 @@ export async function monta(el, ctx) {
         o.push(`<text class="alone ${!Number.isFinite(l) ? 'lieve' : l < r.d.min - 1e-6 || l > r.d.max + 1e-6 ? 'no' : 'ok'}" x="${n.x + (lato || 0) * (R + 5)}" y="${n.y + (lato ? R + 4 : 2 * R + 13)}" text-anchor="${lato ? lato > 0 ? 'start' : 'end' : 'middle'}">${fmt(l)}</text>`);
       } else {
         o.push(`<rect x="${x}" y="${n.y}" width="${w}" height="${altezza(n)}" rx="6"/>`);
-        const sotto = n.m === 'antenna' ? `${ANTENNA.guadagno} dBi · ${fmt(r.d.segnale)} dBµV` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : Number.isFinite(l) ? `${fmt(l)} dBµV` : 'scollegato';
+        const sotto = n.m === 'antenna' ? `${ANTENNA.guadagno} dBi · ${fmt(r.d.segnale)} dBµV` : n.m === 'centrale' ? `${Number.isFinite(r.ingressi[n.id]) ? fmt(r.ingressi[n.id]) : '?'} → ${fmt(r.d.uscita)}` : !Number.isFinite(l) ? 'scollegato' : AMPLI[n.m] ? `${fmt(l)} → ${fmt(l + guadagnoDi(n))}` : ALIM[n.m] ? `${ALIM[n.m].mA} mA · ${fmt(l)} dBµV` : `${fmt(l)} dBµV`;
         o.push(`<text x="${n.x}" y="${n.y + altezza(n) / 2 - 3}" text-anchor="middle">${nomi[n.id]}</text><text class="lieve" x="${n.x}" y="${n.y + altezza(n) / 2 + 11}" text-anchor="middle">${sotto}</text>`);
       }
       o.push('</g>');
@@ -404,7 +450,7 @@ export async function monta(el, ctx) {
         const q = porta(n, p), usata = s.fili.some(f => f.a === n.id && f.p === p);
         const acceso = !stampa && uscita?.n === n.id && uscita.p === p;
         o.push(`<circle class="porta${usata || acceso ? ' on' : ''}" cx="${q.x}" cy="${q.y}" r="${stampa ? 3 : acceso ? 8 : 5}"/>`);
-        if (!usata && (DERIVATORI[n.m] || PARTITORI[n.m])) o.push(`<text class="lieve alone" x="${q.x + (q.lato || 0) * 8}" y="${q.y + (q.lato ? 4 : 17)}" text-anchor="${q.lato ? q.lato > 0 ? 'start' : 'end' : 'middle'}">75Ω</text>`);
+        if (!usata && carico(n)) o.push(`<text class="lieve alone" x="${q.x + (q.lato || 0) * 8}" y="${q.y + (q.lato ? 4 : 17)}" text-anchor="${q.lato ? q.lato > 0 ? 'start' : 'end' : 'middle'}">75Ω</text>`);
         if (!stampa) o.push(`<circle class="tocco" data-porta="${p}" data-di="${n.id}" cx="${q.x}" cy="${q.y}" r="${Math.min(17, Math.max(12, 16 / v.k))}"/>`);
       }
     }
@@ -428,25 +474,36 @@ export async function monta(el, ctx) {
     pop.style.left = Math.max(6, Math.min(W - w - 6, x - w / 2)) + 'px';
     pop.style.top = Math.max(6, Math.min(H - h - 6, y - h - 14 < 6 ? y + 16 : y - h - 14)) + 'px';
   }
-  // cursore della centrale: guadagno 15-35 dB, uscita = ingresso + guadagno
+  // cursori di centrale e amplificatori da palo
   function regolazione(r) {
-    const g = r.guadagno, ok = Number.isFinite(g), c = $('#cad-guadagno');
-    $('#cad-reg').querySelectorAll('button,input').forEach(x => { x.disabled = !ok; });
-    if (ok && document.activeElement !== c) c.value = g;
-    const fuori = ok && (g > CENTRALE.guadagnoMax + 1e-6 || g < CENTRALE.guadagnoMin - 1e-6);
-    $('#reg-val').textContent = ok ? `${fmt(g)} dB${fuori ? ' (fuori regolazione)' : ''} · uscita ${fmt(r.d.uscita)} dBµV` : '';
-    const n = r.collegate - r.basse - r.alte;
-    $('#reg-prese').innerHTML = !ok ? 'Collega l’antenna alla centrale per usare la regolazione.' : !r.collegate ? 'Nessuna presa collegata.'
-      : `Prese da ${fmt(r.presaMin)} a ${fmt(r.presaMax)} dBµV · <span class="${n === r.collegate ? 'ok' : 'no'}">${n} su ${r.collegate} nei limiti</span>`
-        + (g > CENTRALE.guadagnoMax + 1e-6 ? `<br><span class="no">Solo sulla carta: la centrale arriva a ${fmt(r.ingresso + CENTRALE.guadagnoMax)} dBµV. Muovi il cursore per vedere i livelli reali.</span>` : '');
+    const c = $('#cad-reg'), chiave = r.regolatori.map(x => x.id + x.nome).join('|') || '-';
+    if (c.dataset.chiave !== chiave) {
+      c.dataset.chiave = chiave;
+      c.innerHTML = r.regolatori.map(x => `<div class="reg" data-r="${x.id}"><div class="reg-testa"><b>Regolazione ${x.ampli ? esc(x.nome) : 'centrale'}</b><span class="reg-val"></span></div>
+        <div class="reg-riga"><button type="button" class="btn" data-g="-1" aria-label="Un dB in meno">−</button><input type="range" class="reg-g" min="${x.min}" max="${x.max}" step="0.5" aria-label="Guadagno di ${esc(x.nome)} in dB"><button type="button" class="btn" data-g="1" aria-label="Un dB in più">+</button></div>
+        <div class="reg-scala"><span>${x.min} dB</span><span>${x.max} dB</span></div>
+        <p class="reg-prese"></p><button type="button" class="btn" data-ottimo style="margin-top:12px">Imposta il minimo che basta</button></div>`).join('') || '<p class="sotto">Nessun amplificatore nel disegno.</p>';
+    }
+    for (const x of r.regolatori) {
+      const q = c.querySelector(`[data-r="${x.id}"]`), ok = Number.isFinite(x.ing), cur = q.querySelector('.reg-g'), oltre = x.g > x.max + 1e-6;
+      q.querySelectorAll('button,input').forEach(y => { y.disabled = !ok; });
+      if (ok && document.activeElement !== cur) cur.value = x.g;
+      q.querySelector('.reg-val').textContent = ok ? `${fmt(x.g)} dB${oltre || x.g < x.min - 1e-6 ? ' (fuori regolazione)' : ''} · uscita ${fmt(x.out)} dBµV` : '';
+      q.querySelector('[data-ottimo]').hidden = !x.prese;
+      q.querySelector('.reg-prese').innerHTML = !ok ? 'Collega l’antenna per usare la regolazione.' : !x.prese ? (r.regolatori.some(y => !y.ampli) && x.ampli ? 'Alimenta la centrale.' : 'Nessuna presa collegata.')
+        : `Prese da ${fmt(x.da)} a ${fmt(x.a)} dBµV · <span class="${x.ok === x.prese ? 'ok' : 'no'}">${x.ok} su ${x.prese} nei limiti</span>`
+          + (oltre ? `<br><span class="no">Solo sulla carta: la centrale arriva a ${fmt(x.ing + x.max)} dBµV. Muovi il cursore per vedere i livelli reali.</span>` : '');
+    }
+    $('#cad-uscita').closest('.campo').style.display = r.regolatori.some(x => !x.ampli) || !r.regolatori.length ? '' : 'none';
   }
-  function impostaGuadagno(g) {
-    const r = calcolaDisegno(s); if (!Number.isFinite(r.ingresso)) return;
-    s.uscita = String(Math.round((r.ingresso + Math.min(CENTRALE.guadagnoMax, Math.max(CENTRALE.guadagnoMin, g))) * 10) / 10).replace('.', ',');
-    $('#cad-uscita').value = s.uscita;
+  function impostaGuadagno(id, g) {
+    const x = calcolaDisegno(s).regolatori.find(q => q.id === id); if (!x || !Number.isFinite(x.ing)) return;
+    g = Math.min(x.max, Math.max(x.min, g));
+    if (x.ampli) perId(id).g = Math.round(g * 10) / 10;
+    else { s.uscita = String(Math.round((x.ing + g) * 10) / 10).replace('.', ','); $('#cad-uscita').value = s.uscita; }
   }
   // ---- Aggancio ai pallini liberi e allineamento ----
-  function calamita(m, x, y, esclusi = []) {   // x,y = centro del blocco
+  function calamita(m, x, y, esclusi = [], inserimento = false) {   // x,y = centro del blocco
     let meglio = null;
     for (const n of s.nodi) {
       if (esclusi.includes(n.id) || !compatibile(n, m)) continue;
@@ -456,7 +513,14 @@ export async function monta(el, ctx) {
         if (d < 54 && (!meglio || d < meglio.d)) meglio = { d, a: n.id, p, ...t };
       }
     }
+    if (inserimento && !(meglio?.d < 26)) { const f = cavoVicino(m, x, y); if (f) { const A = perId(f.a); return { filo: f.id, a: f.a, p: f.p, ...posto(A, f.p, m) }; } }
     return meglio;
+  }
+  // cavo esistente su cui si può inserire il blocco: niente cavi laterali dei derivatori
+  const inseribile = (f, m) => { const A = perId(f.a), B = perId(f.b); return A && B && m !== 'presa' && puo(A.m, m) && puo(m, B.m) && !porta(A, f.p).lato; };
+  function cavoVicino(m, x, y) {
+    const dist = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a[0] + k * dx - x, a[1] + k * dy - y); };
+    return s.fili.filter(f => inseribile(f, m)).map(f => { const q = porta(perId(f.a), f.p), B = perId(f.b), my = q.y + (q.scala || 14), l = [[q.x, q.y], [q.x, my], [B.x, my], [B.x, B.y]]; return [f, Math.min(...l.slice(1).map((b, i) => dist(l[i], b))) * v.k]; }).sort((a, b) => a[1] - b[1]).find(z => z[1] < 26)?.[0];
   }
   function allinea(m, x, y, esclusi = [], cavo = null) {   // x = centro, y = bordo alto
     const h = altezza({ m }), tol = Math.max(6, 9 / v.k), g = { x: Math.round(x / 10) * 10, y: Math.round(y / 10) * 10, guide: [] };
@@ -474,14 +538,24 @@ export async function monta(el, ctx) {
     const g = gesto; if (!g?.pos) return '';
     const m = g.m, b = { m, x: g.pos.x, y: g.pos.y }, w = larghezza(b), h = altezza(b), o = [];
     (g.pos.guide || []).forEach(([t, c]) => o.push(t === 'v' ? `<path class="guida" d="M${c} -5000V5000"/>` : `<path class="guida" d="M-5000 ${c}H5000"/>`));
-    if (g.pos.a) { const q = porta(perId(g.pos.a), g.pos.p); o.push(`<circle class="calamita" cx="${q.x}" cy="${q.y}" r="${Math.max(14, 14 / v.k)}"/><path class="ombra" d="${percorso(q, arrivo(q, b))}"/>`); }
+    if (g.pos.filo) {   // inserimento: evidenzio il cavo e mostro il blocco di fianco
+      const f = s.fili.find(x => x.id === g.pos.filo), a = porta(perId(f.a), f.p), z = arrivo(a, perId(f.b));
+      o.push(`<path class="filo sel" d="${percorso(a, z)}"/>`); b.x = Math.max(a.x, z.x) + w / 2 + 40; b.y = (a.y + z.y) / 2 - h / 2;
+      o.push(`<path class="guida" d="M${b.x - w / 2} ${b.y + h / 2}H${z.x}"/>`);
+    } else if (g.pos.a) { const q = porta(perId(g.pos.a), g.pos.p); o.push(`<circle class="calamita" cx="${q.x}" cy="${q.y}" r="${Math.max(14, 14 / v.k)}"/><path class="ombra" d="${percorso(q, arrivo(q, b))}"/>`); }
     o.push(m === 'presa' ? `<circle class="ombra" cx="${b.x}" cy="${b.y + R}" r="${R}"/>` : `<rect class="ombra" x="${b.x - w / 2}" y="${b.y}" width="${w}" height="${h}" rx="6"/>${g.tipo === 'nuovo' ? `<text class="alone" x="${b.x}" y="${b.y + h / 2 + 4}" text-anchor="middle">${m === 'antenna' ? ANTENNA.nome : m === 'centrale' ? 'Centrale' : m}</text>` : ''}`);
     return o.join('');
   }
   function inserisci(m, pos) {
-    ricorda(); const n = nodo(s, m, pos.x, pos.y);
-    if (pos.a) avviso = collega(s, pos.a, pos.p, n.id);
-    sgombra(s, [n]); sel = { n: n.id }; uscita = null; inVista(n); tutto();
+    ricorda(); const n = nodo(s, m, pos.x, pos.y), f = pos.filo && s.fili.find(x => x.id === pos.filo);
+    if (f) {   // inserito su un cavo: il resto del ramo scende per fare posto
+      const B = perId(f.b), metri = f.m, ramo = [], vai = q => { if (!q || ramo.includes(q)) return; ramo.push(q); s.fili.filter(x => x.a === q.id).forEach(x => vai(perId(x.b))); };
+      vai(B);
+      collega(s, pos.a, pos.p, n.id); if (!AMPLI[m]) s.fili.at(-1).m = metri;
+      collega(s, n.id, DERIVATORI[m] ? uscite(n) : 0, B.id); s.fili.at(-1).m = AMPLI[m] ? metri : ALIM[m] ? 1 : 5;
+      const d = n.y + altezza(n) + PASSO - B.y; if (d > 0) ramo.forEach(q => { q.y += d; });
+      sgombra(s, ramo);
+    } else { if (pos.a) avviso = collega(s, pos.a, pos.p, n.id); sgombra(s, [n]); } sel = { n: n.id }; uscita = null; inVista(n); tutto();
   }
   // tocco semplice su un blocco: va sulla prima uscita libera del componente scelto, altrimenti al centro
   function aggiungi(m) {
@@ -492,6 +566,10 @@ export async function monta(el, ctx) {
       const p = ord.find(x => libera(s, n, x));
       if (p !== undefined) return inserisci(m, { ...posto(n, p, m), a: n.id, p });
     }
+    if (AMPLI[m] || ALIM[m]) {   // amplificatore dopo l'antenna, alimentatore dopo l'amplificatore, anche su un cavo già fatto
+      const A = s.nodi.find(q => puo(q.m, m) && (libera(s, q, 0) || s.fili.some(f => f.a === q.id && inseribile(f, m))));
+      if (A) return inserisci(m, { ...posto(A, 0, m), a: A.id, p: 0, filo: s.fili.find(f => f.a === A.id)?.id });
+    }
     const c = mondo({ x: svg.clientWidth / 2, y: svg.clientHeight / 2 });
     inserisci(m, { x: Math.round(c.x / 10) * 10, y: Math.round(c.y / 10) * 10 });
   }
@@ -501,9 +579,9 @@ export async function monta(el, ctx) {
   }
   function pannello() {
     const largo = matchMedia('(min-width:700px)').matches, aperti = new Set([...$('#cad-lista').querySelectorAll('details[open]')].map(d => d.dataset.g)), prima = !$('#cad-lista').children.length;
-    $('#cad-lista').innerHTML = blocchi($('#cad-serie').value).map(([g, l], i) => `<details data-g="${g}"${(prima ? largo || i < 2 : aperti.has(g)) ? ' open' : ''}><summary>${g}</summary><div class="cad-gruppo">${l.map(m => {
+    $('#cad-lista').innerHTML = blocchi($('#cad-serie').value).map(([g, l], i) => `<details data-g="${g}"${(prima ? largo || i < 4 : aperti.has(g)) ? ' open' : ''}><summary>${g}</summary><div class="cad-gruppo">${l.map(m => {
       const d = DERIVATORI[m], p = PARTITORI[m], q = x => x.toLocaleString('it-IT');
-      const [t, sotto] = m === 'antenna' ? ['Antenna', ANTENNA.nome] : m === 'centrale' ? ['Centrale', 'MBJ3r345U T2'] : m === 'presa' ? ['Presa TV', ''] : [m, d ? `pass ${q(d[0])} · der ${q(d[1])}` : `perdita ${q(p[0])} dB`];
+      const [t, sotto] = m === 'antenna' ? ['Antenna', ANTENNA.nome] : m === 'centrale' ? ['Centrale', 'MBJ3r345U T2'] : m === 'presa' ? ['Presa TV', ''] : AMPLI[m] ? [m, `guadagno ${AMPLI[m].max} dB`] : ALIM[m] ? [m, `${ALIM[m].mA} mA · ${ALIM[m].uscite === 1 ? '1 uscita' : ALIM[m].uscite + ' uscite'}`] : [m, d ? `pass ${q(d[0])} · der ${q(d[1])}` : `perdita ${q(p[0])} dB`];
       return `<button type="button" class="cad-blocco" data-b="${m}"><svg viewBox="0 0 44 28" aria-hidden="true">${simbolo(m)}</svg><span><b>${t}</b>${sotto ? `<small>${sotto}</small>` : ''}</span></button>`;
     }).join('')}</div></details>`).join('');
   }
@@ -521,7 +599,7 @@ export async function monta(el, ctx) {
   function scheda() {
     const c = $('#cad-scheda'), n = sel?.n && perId(sel.n), f = sel?.f && s.fili.find(x => x.id === sel.f);
     if (n) {
-      const cambia = DERIVATORI[n.m] || PARTITORI[n.m];
+      const cambia = DERIVATORI[n.m] || PARTITORI[n.m] || AMPLI[n.m] || ALIM[n.m];
       c.innerHTML = `<div class="scheda">${cambia ? `<div class="campo"><label for="cad-modello">Modello</label><select id="cad-modello">${opzioni(n.m)}</select></div><p class="sotto" style="flex:1 1 220px">${dati(n.m)}</p>` : `<p><b>${n.m === 'presa' ? 'Presa TV' : n.m === 'antenna' ? 'Antenna' : 'Centrale'}</b></p>`}
         ${s.fili.some(x => x.b === n.id) ? '<button type="button" class="btn" id="cad-stacca">Scollega ingresso</button>' : ''}
         ${n.m !== 'antenna' && n.m !== 'centrale' ? '<button type="button" class="btn" id="cad-copia">Duplica</button>' : ''}
@@ -576,7 +654,7 @@ export async function monta(el, ctx) {
     }
     const q = svg.getBoundingClientRect(), pan = $('#cad-blocchi').getBoundingClientRect(), dentro = e.clientX > q.left && e.clientX < q.right && e.clientY > q.top && e.clientY < q.bottom && !(pan.right > q.left + 5 && e.clientX < pan.right && Math.abs(e.clientX - preso.x) < 60);
     fantasma.style.left = e.clientX + 'px'; fantasma.style.top = e.clientY + 'px'; fantasma.style.opacity = dentro ? 0 : 1;
-    if (dentro) { const p = mondo(locale(e)); gesto = { tipo: 'nuovo', m: preso.m, pos: calamita(preso.m, p.x, p.y) || allinea(preso.m, p.x, p.y - altezza({ m: preso.m }) / 2) }; } else gesto = null;
+    if (dentro) { const p = mondo(locale(e)); gesto = { tipo: 'nuovo', m: preso.m, pos: calamita(preso.m, p.x, p.y, [], true) || allinea(preso.m, p.x, p.y - altezza({ m: preso.m }) / 2) }; } else gesto = null;
     disegna();
   });
   const lascia = e => {
@@ -678,9 +756,9 @@ export async function monta(el, ctx) {
     if (b.dataset.m) { const f = s.fili.find(x => x.id === sel?.f); if (!f) return; ricorda(); f.m = String(Math.max(0, Math.round(((num(f.m) || 0) + Number(b.dataset.m)) * 10) / 10)).replace('.', ','); $('#cad-metri').value = f.m; disegna(); return salva(); }
     if (b.id === 'cad-mostra') { const p = $('#cad-blocchi'); p.classList.toggle('chiuso'); b.setAttribute('aria-expanded', !p.classList.contains('chiuso')); return; }
     if (b.id === 'cad-riordina') { ricorda(); riordina(s); adatta(); return tutto(); }
-    if (b.dataset.g || b.id === 'cad-ottimo') {
-      const r = calcolaDisegno(s); ricorda();
-      impostaGuadagno(b.dataset.g ? Math.min(CENTRALE.guadagnoMax, Math.max(CENTRALE.guadagnoMin, r.guadagno)) + Number(b.dataset.g) : r.uscitaMin - r.ingresso);
+    if (b.dataset.g || b.dataset.ottimo !== undefined) {
+      const id = Number(b.closest('[data-r]').dataset.r), x = calcolaDisegno(s).regolatori.find(q => q.id === id); ricorda();
+      impostaGuadagno(id, b.dataset.g ? Math.min(x.max, Math.max(x.min, x.g)) + Number(b.dataset.g) : su(x.uMin - x.ing));
       return tutto();
     }
     if (b.id === 'cad-cei') { ricorda(); valoriCei(s); campi(); return tutto(); }
@@ -699,16 +777,16 @@ export async function monta(el, ctx) {
   });
   el.firstElementChild.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'cad-guadagno') { prima = JSON.stringify(s); return; }
+    if (t.classList.contains('reg-g')) { prima = JSON.stringify(s); return; }
     if (t.id === 'cad-crea' && t.value) {
       let q = PREDEFINITI();
       try { const x = JSON.parse(localStorage.getItem('fusaro-calcolo-tv2-' + (profilo?.id || 'anteprima')) || 'null'); if (x?.piani) q = { ...q, ...x }; } catch {}
       const tipo = t.value; t.value = ''; ricorda();
-      s = tipo === 'montante' ? esempio() : tipo === 'piani' ? daSchema(q) : base(); s.doc = nuovoDoc();
+      s = tipo === 'montante' ? esempio() : tipo === 'piani' ? daSchema(q) : tipo === 'casa' ? esempioCasa() : tipo === 'palo' ? conPalo()[0] : base(); s.doc = nuovoDoc();
       sel = uscita = null; pulita = ''; avviso = ''; messaggio = 'Nuovo disegno. Con Annulla torni a quello di prima.'; campi(); adatta(); tutto(); messaggio = '';
     } else if (t.id === 'cad-esporta' && t.value) { const f = t.value; t.value = ''; esportaDisegno(f); }
     else if (t.id === 'cad-modello') {
-      ricorda(); const n = perId(sel.n), vecchio = { ...n }; n.m = t.value;
+      ricorda(); const n = perId(sel.n), vecchio = { ...n }; n.m = t.value; delete n.g;
       // il passante resta passante; i cavi su porte che non esistono più vengono tolti
       s.fili = s.fili.filter(f => {
         if (f.a !== n.id) return true;
@@ -725,7 +803,7 @@ export async function monta(el, ctx) {
     if (t.id === 'cad-lavoro') return cercaLavori(t.value);
     if (t.id === 'cad-cerca') return mostraElenco(t.value);
     if (t.id === 'cad-nome') s.doc.nome = t.value;
-    else if (t.id === 'cad-guadagno') impostaGuadagno(Number(t.value));
+    else if (t.classList.contains('reg-g')) impostaGuadagno(Number(t.closest('[data-r]').dataset.r), Number(t.value));
     else if (t.id === 'cad-campo') { s.campo = t.value; if (Number.isFinite(num(t.value))) $('#cad-segnale').value = s.segnale = String(daCampo(num(t.value))).replace('.', ','); }
     else if (t.dataset.k) { s[t.dataset.k] = t.value; if (t.dataset.k === 'segnale') $('#cad-campo').value = s.campo = ''; }
     else if (t.id === 'cad-metri' && s.fili.some(f => f.id === sel?.f)) s.fili.find(f => f.id === sel.f).m = t.value.trim() || '0';
@@ -821,5 +899,6 @@ export async function monta(el, ctx) {
     finally { disegna(); }
   }
   pannello(); campi(); adatta(); tutto();
-  new ResizeObserver(() => { if (svg.isConnected && svg.clientWidth) disegna(); }).observe(svg);
+  let largo = svg.clientWidth;
+  new ResizeObserver(() => { const w = svg.clientWidth; if (!svg.isConnected || !w) return; if (Math.abs(w - largo) > 40) adatta(); largo = w; disegna(); }).observe(svg);
 }

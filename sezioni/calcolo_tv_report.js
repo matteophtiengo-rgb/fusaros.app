@@ -1,6 +1,6 @@
 // Calcolo impianto TV: esportazione in PDF, Word ed Excel con la grafica dei report Fusaro.
 import { buildDOCX, buildXLSX, loadPdfLib, pdfSafe } from '../shared/report.js';
-import { COMPONENTI } from './calcolo_tv_componenti.js';
+import { COMPONENTI, AMPLI, ALIM } from './calcolo_tv_componenti.js';
 
 const C = (label, w = 1, x = {}) => ({ label, w, ...x });
 const it = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
@@ -32,11 +32,11 @@ export async function esporta(formato, d) {
   const testa = [['Azienda', [i.rag || 'FUSARO IMPIANTI SRL', [[i.via, i.civ].filter(Boolean).join(' '), [i.cap, i.comune, i.prov && `(${i.prov})`].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(' - ')],
     ['Redatto da', d.autore || '–'], ['Data', data], ['Disegno', d.nome],
     ...(l.job ? [['Lavoro', [l.job, l.descr].filter(Boolean).join(' - ')]] : []), ...(l.cliente ? [['Cliente', l.cliente]] : []), ...(l.indirizzo ? [['Indirizzo', l.indirizzo]] : [])];
-  const prese = { columns: [C('Presa', .5), C('Collegata a', 1.4), C('Cavo dalla centrale m', 1, { r: 1 }), C('Perdita dB', .8, { r: 1 }), C('Livello dBµV', .9, { r: 1 }), C('Esito', .8)], rows: d.prese };
+  const prese = { columns: [C('Presa', .5), C('Collegata a', 1.4), C('Cavo dall’amplificazione m', 1, { r: 1 }), C('Perdita dB', .8, { r: 1 }), C('Livello dBµV', .9, { r: 1 }), C('Esito', .8)], rows: d.prese };
   const cavi = { columns: [C('Da', 1.4), C('A', 1.4), C('Metri', .6, { r: 1 }), C('Perdita dB', .7, { r: 1 })], rows: d.cavi };
   const cod = m => COMPONENTI.find(c => c[1] === m);
   const dist = { columns: [C('Descrizione', 2.4), C('Modello', 1), C('Codice', .8), C('Q.tà', .5, { r: 1 }), C('U.M.', .4)],
-    rows: d.distinta.map(([desc, mod, q, um]) => [desc, mod, cod(mod)?.[2] || ({ 'MBJ3r345U T2': '223615', 'ELIKA 700 C': '213229' }[mod] || ''), q, um]) };
+    rows: d.distinta.map(([desc, mod, q, um]) => [desc, mod, cod(mod)?.[2] || (AMPLI[mod] || ALIM[mod])?.codice || ({ 'MBJ3r345U T2': '223615', 'ELIKA 700 C': '213229' }[mod] || ''), q, um]) };
   const NOTE = ['Livelli calcolati in banda TV con le perdite dichiarate nelle schede tecniche Fracarro. I livelli reali vanno verificati con il misuratore di campo.',
     'Schema di massima: non sostituisce il progetto. Chiudere con 75 ohm le uscite libere e la fine di ogni montante.'];
   const v = k => d.dati.find(x => x[0].startsWith(k))?.[1];

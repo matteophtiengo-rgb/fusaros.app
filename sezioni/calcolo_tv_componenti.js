@@ -18,19 +18,32 @@ export const DERIVATORI = Object.fromEntries(COMPONENTI.filter(c => c[5] !== und
 // nome: [perdita, uscite]
 export const PARTITORI = Object.fromEntries(COMPONENTI.filter(c => c[5] === undefined).map(c => [c[1], [c[4], c[3]]]));
 
+// Amplificatori da palo Fracarro (12 V): banda UHF, regolazione 0-15 dB. min = guadagno minimo
+export const AMPLI = {
+  'MAP2r3+U T2': { codice: '223753', max: 25, min: 10, uscita: 116, rumore: 4, mA: 80 },
+  'MAP4rU T2+': { codice: '223752', max: 42, min: 27, uscita: 116, rumore: 3, mA: 100 },
+};
+// Alimentatori Fracarro 12 V 200 mA, da mettere sul cavo che scende dall'amplificatore
+export const ALIM = {
+  MINIPOWER12P: { codice: '270021', uscite: 1, perdita: 0.5, mA: 200 },
+  PSU1202F2: { codice: '287789', uscite: 2, perdita: 4, mA: 200 },
+};
 export const SERIE = [F, M, C];
 // Blocchi del pannello laterale, divisi per tipologia, per la serie scelta
 export function blocchi(serie) {
-  const di = f => COMPONENTI.filter(c => c[0] === serie && f(c)).map(c => c[1]), g = [['Testa', ['antenna', 'centrale']], ['Prese', ['presa']]];
+  const di = f => COMPONENTI.filter(c => c[0] === serie && f(c)).map(c => c[1]), g = [['Testa', ['antenna', 'centrale']], ['Amplificatori da palo', Object.keys(AMPLI)], ['Alimentatori 12 V', Object.keys(ALIM)], ['Prese', ['presa']]];
   const part = di(c => c[5] === undefined); if (part.length) g.push(['Partitori', part]);
   for (const v of [1, 2, 4, 6, 8]) { const d = di(c => c[5] !== undefined && c[3] === v); if (d.length) g.push([`Derivatori ${v} ${v === 1 ? 'via' : 'vie'}`, d]); }
   return g;
 }
 const it = v => v.toLocaleString('it-IT');
 export const dati = n => DERIVATORI[n] ? `${DERIVATORI[n][2]} ${DERIVATORI[n][2] === 1 ? 'via' : 'vie'}, passaggio ${it(DERIVATORI[n][0])} dB, derivazione ${it(DERIVATORI[n][1])} dB`
-  : PARTITORI[n] ? `${PARTITORI[n][1]} vie, perdita ${it(PARTITORI[n][0])} dB` : '';
+  : PARTITORI[n] ? `${PARTITORI[n][1]} vie, perdita ${it(PARTITORI[n][0])} dB`
+  : AMPLI[n] ? `guadagno UHF da ${AMPLI[n].min} a ${AMPLI[n].max} dB, uscita massima ${AMPLI[n].uscita} dBµV, assorbe ${AMPLI[n].mA} mA a 12 V`
+  : ALIM[n] ? `12 V ${ALIM[n].mA} mA, ${ALIM[n].uscite === 1 ? '1 uscita' : ALIM[n].uscite + ' uscite'}, perdita ${it(ALIM[n].perdita)} dB` : '';
 // <option> raggruppate per serie. tipi: 'tutti' | 'der' | 'part'
 export function opzioni(scelto, tipi = 'tutti', conDati = false) {
+  for (const g of [AMPLI, ALIM]) if (g[scelto]) return Object.keys(g).map(n => `<option${n === scelto ? ' selected' : ''}>${n}</option>`).join('');
   const gruppo = (serie, der) => {
     const v = COMPONENTI.filter(c => c[0] === serie && (c[5] !== undefined) === der);
     return v.length ? `<optgroup label="${der ? 'Derivatori' : 'Partitori'} ${serie}">${v.map(([, n]) => `<option value="${n}"${n === scelto ? ' selected' : ''}>${n}${conDati ? ' · ' + dati(n) : ''}</option>`).join('')}</optgroup>` : '';
@@ -38,6 +51,8 @@ export function opzioni(scelto, tipi = 'tutti', conDati = false) {
   return (tipi === 'part' ? '' : [F, M, C].map(x => gruppo(x, true)).join('')) + (tipi === 'der' ? '' : [F, M, C].map(x => gruppo(x, false)).join(''));
 }
 export function tabella() {
-  return [F, M, C].map(x => `<h3>${x}</h3><table><thead><tr><th>Modello</th><th>Vie</th><th>Pass. dB</th><th>Deriv. dB</th></tr></thead><tbody>${COMPONENTI.filter(c => c[0] === x).map(c =>
+  const riga = (n, c, ...v) => `<tr><td><b>${n}</b><small>${c}</small></td>${v.map(x => `<td>${x}</td>`).join('')}</tr>`;
+  return `<h3>Amplificatori da palo 12 V</h3><table><thead><tr><th>Modello</th><th>Guad. dB</th><th>Max dBµV</th><th>mA</th></tr></thead><tbody>${Object.entries(AMPLI).map(([n, a]) => riga(n, a.codice, `${a.min}–${a.max}`, a.uscita, a.mA)).join('')}</tbody></table>
+    <h3>Alimentatori 12 V</h3><table><thead><tr><th>Modello</th><th>Uscite</th><th>Perd. dB</th><th>mA</th></tr></thead><tbody>${Object.entries(ALIM).map(([n, a]) => riga(n, a.codice, a.uscite, it(a.perdita), a.mA)).join('')}</tbody></table>` + [F, M, C].map(x => `<h3>${x}</h3><table><thead><tr><th>Modello</th><th>Vie</th><th>Pass. dB</th><th>Deriv. dB</th></tr></thead><tbody>${COMPONENTI.filter(c => c[0] === x).map(c =>
     `<tr><td><b>${c[1]}</b>${c[2] ? `<small>${c[2]}</small>` : ''}</td><td>${c[3]}</td><td>${it(c[4])}</td><td>${c[5] === undefined ? '–' : it(c[5])}</td></tr>`).join('')}</tbody></table>`).join('');
 }
