@@ -273,11 +273,13 @@ html[data-fz-unico] .pp:not([data-ui="dim"]):not([data-ui="dark"]) .chip-trel{co
 html[data-fz-unico] .kf{opacity:1!important}html[data-fz-unico] .blank{opacity:1!important}
 html[data-fz-unico][data-theme="mid"]{--fz-mid:1}
 html[data-fz-unico][data-theme="mid"]{--mute:#dfe5ea!important}
-html[data-fz-unico][data-theme="mid"] .chip.c-sub{color:#f2f6f8!important}
+html[data-fz-unico][data-theme="mid"] .chip.c-sub{color:#f2f6f8!important;background:#4a545c!important}
+html[data-fz-unico][data-theme="mid"] :is(summary,.ptitle,h3,.gt)>span:first-child:not([class]){color:color-mix(in srgb,currentColor 60%,#fff)}
 /* telefono: niente scorrimento laterale, i testi vanno a capo */
 @media (max-width:640px){
 html[data-fz-unico] body :where(div,section,form,header,footer,article,aside,main,nav,label,fieldset,details,summary,ul,li,p){min-width:0}
 html[data-fz-unico] body :where(.grid,.fld)>:where(span,b,button,input,select,textarea){min-width:0}
+html[data-fz-unico] input[id^="qb-"]{min-width:44px}
 html[data-fz-unico] .fchip{flex:none;max-width:100%}
 html[data-fz-unico] .hm-tile{padding:10px 8px 10px 10px;gap:8px;font-size:13.5px}html[data-fz-unico] .hm-tile .hm-ic{width:38px;height:38px}html[data-fz-unico] .hm-cell>.hm-gd{display:none!important}html[data-fz-unico] .hm-tile{width:100%;min-width:0}html[data-fz-unico] .hm-tile .hm-lb{hyphens:auto}
 html[data-fz-unico] :where(.hm,.hm-resume,.hm-prow,.hm-row,.panel,.card,.banner){max-width:100%}
@@ -291,7 +293,7 @@ html[data-fz-unico] :is(.btn,.btn-sm,button.primary,button.small,a.btn):not(.ibt
 }
 /* dita: altezza dei comandi che erano rimasti piccoli */
 @media (pointer:coarse),(max-width:820px){
-html[data-fz-unico] :is(button.chip,.colbtn,.steps button,.fcats button,.flow button,button.small,.catfl button,.st-b,.tree,button.lhead):not(.marr *){min-height:44px}
+html[data-fz-unico] :is(button.chip,.colbtn,.steps button,.fcats button,.flow button,button.small,.pratseg button,.st-b,.tree,button.lhead):not(.marr *){min-height:44px}
 html[data-fz-unico] :is(button.chip,.colbtn){padding-top:6px;padding-bottom:6px}
 html[data-fz-unico] .chipx{min-width:32px;min-height:32px}
 html[data-fz-unico] input:is([type=checkbox],[type=radio]){width:22px;height:22px;flex:none}
