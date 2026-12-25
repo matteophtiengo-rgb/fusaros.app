@@ -60,6 +60,18 @@ export function createClient() {
     from: query,
     rpc: async (fn, a) => {
       if (fn === 'livello_app') return { data: LIVELLO, error: null };
+      if (fn === 'salva_documento') {   // come in supabase/schema.sql
+        if (LIVELLO !== 'modifica') return { data: null, error: { message: 'new row violates row-level security policy' } };
+        const l = DB.documenti_app, x = l.find(y => y.app === a.p_app && y.percorso === a.p_percorso && y.id === a.p_id);
+        if (x && !x.aggiornato) x.aggiornato = '2026-01-01T00:00:00Z';   // riga messa a mano dalla prova
+        if (x && x.aggiornato !== a.p_base) return { data: { esito: 'cambiato', dati: JSON.parse(JSON.stringify(x.dati)), aggiornato: x.aggiornato, da: 'u2' }, error: null };
+        if (!x && a.p_base) return { data: { esito: 'eliminato' }, error: null };
+        const ora = new Date().toISOString().replace('Z', String(DB.giro = ((DB.giro || 0) + 1) % 1000).padStart(3, '0') + 'Z');
+        const rec = { app: a.p_app, percorso: a.p_percorso, id: a.p_id, dati: JSON.parse(JSON.stringify(a.p_dati)), aggiornato: ora, aggiornato_da: 'u1' };
+        if (x) Object.assign(x, rec); else l.push(rec);
+        salva(); setTimeout(() => ascolti.forEach(f => f({ eventType: x ? 'UPDATE' : 'INSERT', new: rec, old: {} })), 5);
+        return { data: { esito: 'ok', aggiornato: ora }, error: null };
+      }
       // catalogo Metel finto (window.__MOCK_METEL = righe "sigla\tcodice\tdescrizione\tum\tlistino\tsconto\tcosto\tfornitore")
       const M = window.__MOCK_METEL || [];
       if (fn === 'cerca_metel') { const w = String(a.p_testo).toLowerCase().split(/\s+/).filter(Boolean);

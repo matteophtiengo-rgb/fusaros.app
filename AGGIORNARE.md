@@ -14,7 +14,7 @@ Le 5 app del portale sono copie degli artefatti Claude originali, collegate al l
 
 1. Salva l'HTML attuale dell'artefatto, intero, in `/tmp/fz/<codice>.html` (lettura dell'artefatto, a pezzi se è grande). Salva anche le altre app che servono alle prove.
 2. `python3 strumenti/importa_app.py <codice> /tmp/fz/<codice>.html`
-   - copia il codice byte per byte, aggiunge le righe del ponte e riapplica i ritocchi elencati in `ritocchi()`;
+   - copia il codice byte per byte, aggiunge le righe del ponte e riapplica i ritocchi di `ritocchi()` e le correzioni di `strumenti/correzioni.py`;
    - se un ritocco non trova più il suo testo, si ferma con un errore: adatta il ritocco al nuovo codice (o toglilo, se l'artefatto ha già corretto il problema), mai a formule e calcoli;
    - aggiorna `app/<codice>/ORIGINE.txt` (SHA-256 dell'originale e ritocchi applicati).
    - per Cavi, Pulsantiere e Luci compila anche la grafica Tailwind in `app/<codice>/tw.css` (serve `npx`, scarica la stessa versione usata dall'artefatto). Le classi composte dal programma sono in `strumenti/classi_<codice>.json`: se una modifica aggiunge schermate nuove, rigenerale aprendo tutte le sezioni (vedi `tests/raccogli_classi.py`) prima di importare;
@@ -24,7 +24,8 @@ Le 5 app del portale sono copie degli artefatti Claude originali, collegate al l
    - `python3 tests/prova_testata.py . /tmp/testa` → «ERRORI: 0» (barra in alto, menu, telefono/tablet/PC).
 4. Guarda almeno uno screenshot per tema (chiaro e scuro) della parte modificata.
 5. Aggiorna `VERSIONE` in `shared/launcher.js` (data e numero): compare in fondo al menu utente e permette di vedere se il browser ha la versione nuova.
-6. Commit su `main` e push: GitHub Pages pubblica in circa un minuto; i browser possono tenere la versione vecchia fino a 10 minuti.
+6. Commit su `main` e push: GitHub Pages pubblica in circa un minuto. Il sito controlla la versione a ogni apertura; chi ha già il portale aperto vede «È disponibile una nuova versione» e deve premere Ricarica.
+7. Se cambia `supabase/`, lo script va eseguito a mano su Supabase (SQL Editor) dopo un backup.
 
 ## Da sapere
 

@@ -17,7 +17,7 @@ function buildDOCX(blocks,opt){const land=!!opt.landscape,pgW=land?16838:11906,p
 const loadScript=(srcs,globalName)=>new Promise((res,rej)=>{if(window[globalName]){res(window[globalName]);return}let i=0;const next=()=>{if(i>=srcs.length){rej(new Error(`Libreria ${globalName} non caricata`));return}const s=document.createElement("script");s.src=srcs[i++],s.async=!0,s.onload=()=>window[globalName]?res(window[globalName]):next(),s.onerror=next,document.head.appendChild(s)};next()});
 const b64=u8=>{let s="";for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode(...u8.subarray(i,i+32768));return btoa(s)};
 async function pdfPack(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));try{if(typeof CompressionStream!="undefined"){const cs=new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"));return"PPLISTA1:z:"+b64(new Uint8Array(await new Response(cs).arrayBuffer()))}}catch{}return"PPLISTA1:j:"+b64(raw)}
-const loadPdfLib=()=>loadScript(["https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js","https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"],"PDFLib");
+const loadPdfLib=()=>loadScript([new URL("./vendor/pdf-lib.min.js",import.meta.url).href],"PDFLib");
 const WINANSI_EXTRA="\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178";
 const PDF_MAP={"\u2212":"-","\u2192":"->","\u2265":">=","\u2264":"<=","\u2713":"si",\u03A9:"Ohm","\xA0":" ","\u2011":"-","\xB2":"2","\xB3":"3"};
 const pdfSafe=s=>Array.from(String(s!=null?s:"")).map(ch=>PDF_MAP[ch]!=null?PDF_MAP[ch]:ch.charCodeAt(0)<256&&ch.charCodeAt(0)>=32||WINANSI_EXTRA.includes(ch)?ch:ch===`

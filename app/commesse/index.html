@@ -624,7 +624,7 @@ body.gd-all .gd-b{color:var(--accent);box-shadow:0 0 0 2px var(--accent);animati
 </div>
 <div id="layer"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="../../shared/vendor/jszip.min.js"></script>
 <script>
 /* ===== core: normalizzazione, duplicati, riempimento modello Word ===== */
 const Core = (() => {
@@ -3790,11 +3790,15 @@ function histHtml(x){ if(!x) return ''; const H=x.hist||[]; const cr=x.createdBy
   if(ad) list=H.length?`<ol class="hist">${H.map(e=>`<li><span class="mono">${fmtWhen(e.at)}</span> · <b>${h(userName(e.by)||'—')}</b> · ${h(e.what)}${e.det&&e.det.length?`<details class="more" style="margin:2px 0 4px"><summary>Dettaglio (${e.det.length})</summary><ul class="histdet">${e.det.map(t=>`<li>${h(t)}</li>`).join('')}</ul></details>`:''}</li>`).join('')}</ol>`:'';
   else { const seen=new Set(); const rows=H.filter(e=>e.what!=='creazione').filter(e=>{ const k=fmtDay(e.at)+'|'+e.by; if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,8); list=rows.length?`<p style="margin:0 0 4px">Ultima modifica: <b>${h(userName(rows[0].by)||'—')}</b>, ${fmtDay(rows[0].at)}.</p>${rows.length>1?`<ol class="hist">${rows.map(e=>`<li><span class="mono">${fmtDay(e.at)}</span> · <b>${h(userName(e.by)||'—')}</b></li>`).join('')}</ol>`:''}`:(x.updatedAt&&x.by?`<p style="margin:0">Ultima modifica: <b>${h(userName(x.by))}</b>, ${fmtDay(x.updatedAt)}.</p>`:''); }
   return `<section class="card sec histbox"><header><h2>Cronologia</h2><span class="muted">${ad?'con il dettaglio delle modifiche, visibile solo agli amministratori':'chi ha modificato e quando'}</span></header>${head}${list}</section>`; }
-async function putDoc(col,obj){
+/* dopo un salvataggio la scheda aperta riparte dalla versione salvata; se il ponte ha unito le modifiche di un altro, si ricarica */
+function fzRiprendi(ed,out){ if(!ed||!out) return; if(S.fzUniti&&S.fzUniti.has(out.id)){ S.fzUniti.delete(out.id); const v=JSON.parse(JSON.stringify(out)); Object.keys(ed).forEach(k=>delete ed[k]); Object.assign(ed,v); S.dirty=false; render(); } else ed.updatedAt=out.updatedAt; }
+async function putDoc(col,obj,opz){
   if(isViewer()&&col!=='richieste'){ toast(VIEWER_MSG); throw Object.assign(new Error('readonly'),{code:'readonly'}); }
   const o={...obj}; const id=o.id||uid(); delete o.id; delete o._at; o.updatedAt=Date.now(); if(S.me) o.by=S.me.id;
   if(HIST_COLS.includes(col)) stampHist(col,o,id);
-  if(S.mode==='db'){ await BASE.collection(col).doc(id).set(JSON.parse(JSON.stringify(o))); }
+  if(S.mode==='db'){ const base=obj.updatedAt; const rz=await BASE.collection(col).doc(id).set(JSON.parse(JSON.stringify(o)),{...(opz||{}),base});
+    if(rz&&rz.unito){ Object.keys(o).forEach(k=>delete o[k]); Object.assign(o,rz.unito); delete o.id; (S.fzUniti=S.fzUniti||new Set()).add(id);
+      if(col==='computi'&&o.capitoli){ try{ const t=Computi.calc(o); if(t.tot!==o.tot){ o.tot=t.tot; o.nvoci=t.nvoci; await BASE.collection(col).doc(id).set(JSON.parse(JSON.stringify(o)),{base:o.updatedAt}); } }catch(e){ console.error(e); } } } }
   const i=S.data[col].findIndex(x=>x.id===id); const full={...JSON.parse(JSON.stringify(o)),id};
   if(i>=0) S.data[col][i]=full; else S.data[col].push(full);
   if(S.mode!=='db') localSave();
@@ -3811,6 +3815,7 @@ async function saveSettings(o){
   if(S.mode==='db'){ await DB.doc('team/settings').set(JSON.parse(JSON.stringify(o))); } else localSave();
 }
 async function saveImpresa(o){
+  if(S.mode==='db'&&!isAdmin()){ toast('I dati dell’impresa li modifica solo un amministratore'); return; }
   if(isViewer()){ toast(VIEWER_MSG); return; }
   S.impresa={...o};
   if(S.mode==='db'){ await DB.doc('team/impresa').set(JSON.parse(JSON.stringify(o))); } else localSave();
@@ -3836,7 +3841,7 @@ const SESS_K='dico-sessione';
 function sessSave(u){ try{ localStorage.setItem(SESS_K,JSON.stringify({u:u.id,h:u.hash.slice(0,24),at:Date.now(),sid:S.sid||''})); }catch(e){} }
 function sessClear(){ try{ localStorage.removeItem(SESS_K); }catch(e){} }
 /* ---- sessioni: massimo 3 per l'amministratore, 2 per ogni altro utente (conta ogni browser/dispositivo) ---- */
-const SESS_TTL=3*60e3, SESS_HB=45e3; const sessMax=(role)=>role==='admin'?3:2;
+const SESS_TTL=3*60e3, SESS_HB=45e3; const sessMax=()=>Infinity;
 const sessActive=(arr,uid)=>(arr||[]).filter(x=>x.u===uid&&Date.now()-(x.seen||0)<SESS_TTL);
 const sessDev=()=>{ const u=navigator.userAgent||''; const os=/iPhone|iPad/.test(u)?'iPhone/iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':/Linux/.test(u)?'Linux':'dispositivo'; const br=/Edg\//.test(u)?'Edge':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':/Firefox\//.test(u)?'Firefox':'browser'; return os+' · '+br; };
 async function sessFresh(){ try{ const sn=await SESSC.get(); return sn.docs.map(d=>({...d.data(),id:d.id})); }catch(e){ return S.sess||[]; } }
@@ -3845,16 +3850,15 @@ async function sessRegister(u,sid){ const all=await sessFresh(); const mine=sess
   if(mine.length>=max) return {ok:false,n:mine.length,max};
   const nsid=newSalt().slice(0,16); await SESSC.doc(nsid).set({u:u.id,at:Date.now(),seen:Date.now(),dev:sessDev()}); return {ok:true,sid:nsid}; }
 function sessLocalSid(){ try{ const j=JSON.parse(localStorage.getItem(SESS_K)||'null'); return j&&j.sid||''; }catch(e){ return ''; } }
-async function sessEnsure(){ if(S.mode!=='db'||!S.me||!SESSC) return; const r=await sessRegister(S.me,S.sid||sessLocalSid()); if(!r.ok){ const m=sessMax(S.me.role); S.me=null; S.sid=''; sessClear(); S.dirty=false; S.view='home'; toast(`Hai già ${r.n} sessioni attive (massimo ${m}): esci da un altro dispositivo e riprova`,6000); scheduleRender(); return; } S.sid=r.sid; S.sessHb=Date.now(); sessSave(S.me); }
+async function sessEnsure(){ if(S.mode!=='db'||!S.me||!SESSC) return; let r; try{ r=await sessRegister(S.me,S.sid||sessLocalSid()); }catch(e){ return; } if(!r.ok){ const m=sessMax(S.me.role); S.me=null; S.sid=''; sessClear(); S.dirty=false; S.view='home'; toast(`Hai già ${r.n} sessioni attive (massimo ${m}): esci da un altro dispositivo e riprova`,6000); scheduleRender(); return; } S.sid=r.sid; S.sessHb=Date.now(); sessSave(S.me); }
 async function sessBeat(){ if(S.mode!=='db'||!S.me||!S.sid||!SESSC) return; try{ const d=await SESSC.doc(S.sid).get(); const gap=Date.now()-(S.sessHb||0);
   if(d.exists){ await SESSC.doc(S.sid).set({...d.data(),seen:Date.now(),dev:sessDev()}); S.sessHb=Date.now(); return; }
-  if(gap>SESS_TTL){ await sessEnsure(); return; }
-  S.me=null; S.sid=''; sessClear(); S.dirty=false; S.view='home'; toast('Sessione terminata da un amministratore: accedi di nuovo',6000); scheduleRender(); }catch(e){} }
+  await sessEnsure(); }catch(e){} }
 setInterval(sessBeat,SESS_HB); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) sessBeat(); });
 async function sessEnd(){ const sid=S.sid; S.sid=''; if(S.mode==='db'&&sid&&SESSC){ try{ await SESSC.doc(sid).delete(); }catch(e){} } }
 function sessHtml(){ if(S.mode!=='db'||!isAdmin()) return ''; const act=(S.sess||[]).filter(x=>Date.now()-(x.seen||0)<SESS_TTL).sort((a,b)=>(a.u||'').localeCompare(b.u||''));
-  return `<div class="view" style="margin-top:16px"><section class="card sec"><header><h2>Sessioni attive</h2><span class="muted">massimo ${sessMax('admin')} per l’amministratore, ${sessMax('editor')} per gli altri · si liberano da sole dopo 3 minuti di inattività</span></header>
-   ${act.length?`<div>${act.map(x=>`<div class="reqrow"><span><b>${h(userName(x.u)||x.u)}</b> <span class="muted">· ${h(x.dev||'')} · entrato ${fmtWhen(x.at)} · ultima attività ${new Date(x.seen).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}${x.id===S.sid?' · questa sessione':''}</span></span>${x.id===S.sid?'':`<button class="btn sm danger" data-act="sessend" data-sid="${h(x.id)}">Disconnetti</button>`}</div>`).join('')}</div>`:'<p class="muted" style="margin:0">Nessuna sessione attiva.</p>'}</section></div>`; }
+  return `<div class="view" style="margin-top:16px"><section class="card sec"><header><h2>Sessioni attive</h2><span class="muted">chi ha Commesse aperto adesso · per togliere un accesso: pagina iniziale › Utenti e permessi</span></header>
+   ${act.length?`<div>${act.map(x=>`<div class="reqrow"><span><b>${h(userName(x.u)||x.u)}</b> <span class="muted">· ${h(x.dev||'')} · entrato ${fmtWhen(x.at)} · ultima attività ${new Date(x.seen).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}${x.id===S.sid?' · questa sessione':''}</span></span></div>`).join('')}</div>`:'<p class="muted" style="margin:0">Nessuna sessione attiva.</p>'}</section></div>`; }
 function checkSession(){
   if(S.me){ const cur=S.users.find(x=>x.id===S.me.id); if(cur&&!cur.disabled&&cur.hash===S.me.hash){ S.me=cur; return; }
     if(S.usersReady&&(!cur||cur.disabled||cur.hash!==S.me.hash)){ S.me=null; sessClear(); S.dirty=false; S.view='home'; toast('Sessione terminata: accedi di nuovo'); } return; }
@@ -3869,7 +3873,7 @@ const roleOf=(u)=>!u?'':u.role==='user'||!u.role?'editor':u.role;
 const SECTIONS=[['lavori','Lavori'],['computi','Computi'],['listino','Listino materiale'],['dico','Dichiarazioni'],['quadri','Quadri CE'],['manut','Manutenzioni'],['manuali','Manuali d’uso'],['cabine','Cabine MT'],['clienti','Clienti e indirizzi'],['progettisti','Progettisti'],['materiali','Materiali'],['impresa','La mia impresa']];
 const VSEC={lavori:'lavori',computi:'computi',coedit:'computi',listino:'listino',dico:'dico',edit:'dico',quadri:'quadri',qedit:'quadri',manut:'manut',medit:'manut',manuali:'manuali',muedit:'manuali',cabine:'cabine',cbedit:'cabine',clienti:'clienti',indirizzi:'clienti',progettisti:'progettisti',materiali:'materiali',impresa:'impresa'};
 const normAccess=(a)=>{ const g={}; if(a&&a.grants&&typeof a.grants==='object') Object.keys(a.grants).forEach(k=>{ if(SECTIONS.some(x=>x[0]===k)&&(a.grants[k]==='view'||a.grants[k]==='edit')) g[k]=a.grants[k]; }); return {mode:a&&a.mode==='custom'?'custom':'all',grants:g}; };
-const permFor=(u,sec)=>{ if(!u) return 'edit'; const r=roleOf(u); if(r==='admin') return 'edit'; const ac=normAccess(u.access); const all=r!=='external'&&ac.mode!=='custom'; let lv=all?'edit':(ac.grants[sec]||'none'); if(r==='viewer'&&lv==='edit') lv='view'; return lv; };
+const permFor=(u,sec)=>{ if(!u) return 'edit'; const r=roleOf(u); if(r==='admin') return 'edit'; if(sec==='impresa') return r==='external'?'none':'view'; const ac=normAccess(u.access); const all=r!=='external'&&ac.mode!=='custom'; let lv=all?'edit':(ac.grants[sec]||'none'); if(r==='viewer'&&lv==='edit') lv='view'; return lv; };
 const restricted=(u)=>{ const r=roleOf(u); return !!u&&r!=='admin'&&(r==='external'||normAccess(u.access).mode==='custom'); };
 const vis=(sec)=>!S.me||permFor(S.me,sec)!=='none';
 const isViewer=()=>roleOf(S.me)==='viewer'||(!!S.me&&!!VSEC[S.view]&&permFor(S.me,VSEC[S.view])==='view');
@@ -4390,9 +4394,9 @@ function viewCbEditor(){
 }
 function openCbEditor(x){ const b=Cabine.blank(); const o=Cabine.fix(JSON.parse(JSON.stringify(x))); for(const k of Object.keys(b)) if(o[k]===undefined) o[k]=b[k]; S.cbedit=o; S.cbdirty=false; S.view='cbedit'; histReset(S.cbedit); render(); window.scrollTo(0,0); }
 const cbMark=()=>{ S.cbdirty=true; const n=$('#cbdirty'); if(n) n.textContent='Modifiche non salvate'; };
-async function saveCabina(){ const c=CB(); if(!c) return null; if(!c.author) c.author=S.me?.id||''; const out=await putDoc('cabine',c); S.cbedit.id=out.id; S.cbdirty=false; const n=$('#cbdirty'); if(n) n.textContent='Tutto salvato'; toast('Scheda salvata'); return out; }
+async function saveCabina(){ const c=CB(); if(!c) return null; if(!c.author) c.author=S.me?.id||''; const out=await putDoc('cabine',c); S.cbedit.id=out.id; fzRiprendi(S.cbedit,out); S.cbdirty=false; const n=$('#cbdirty'); if(n) n.textContent='Tutto salvato'; toast('Scheda salvata'); return out; }
 const cbFile=(c)=>`CabinaMT_${String(c.gruppo||c.cabina||c.cliente||'cabina').replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,50)}_${String(c.dataInt||'').replace(/[^\d]+/g,'-')}`;
-async function loadPdfLib(){ if(window.PDFLib) return window.PDFLib; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('pdf-lib')); document.head.appendChild(sc); }); return window.PDFLib; }
+async function loadPdfLib(){ if(window.PDFLib) return window.PDFLib; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='../../shared/vendor/pdf-lib.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('pdf-lib')); document.head.appendChild(sc); }); return window.PDFLib; }
 async function readPdfFields(bytes){ const L=await loadPdfLib(); const doc=await L.PDFDocument.load(bytes,{ignoreEncryption:true,updateMetadata:false}); const out={}; for(const f of doc.getForm().getFields()){ const n=f.getName(); try{ if(typeof f.getText==='function') out[n]=f.getText()||''; else if(typeof f.getSelected==='function') out[n]=(f.getSelected()[0])||''; }catch(e){} } return out; }
 async function importCabinaPdf(file){ let fl; try{ fl=await readPdfFields(new Uint8Array(await file.arrayBuffer())); }catch(e){ console.error(e); toast('Non riesco a leggere il PDF (serve la connessione per la prima importazione)'); return; }
   if(fl.cb_v!=='cabine-1'){ toast('Questo PDF non è una scheda cabina MT esportata da qui'); return; }
@@ -5234,7 +5238,7 @@ function coRefresh(){ const c=CO(); if(!c) return; coSyncCosts(c); for(const key
   if(document.querySelector('[data-rc]')){ const RC=Computi.ricCalc(c,k); const get=(p)=>p.split('.').reduce((o,x)=>o==null?o:o[x],RC); document.querySelectorAll('[data-rc]').forEach(e=>{ const v=get(e.dataset.rc); const f=e.dataset.f||'e'; e.textContent=typeof v!=='number'?'':f==='e'?coEur(v):f==='p'?coNum(v*100,2)+' %':coNum(v,1); }); }
   for(const x of ['lav','rib','sic','imp','iva','tot']) set(`[data-r="${x}"]`,coEur(k[x])); set('#cotot','Totale IVA inclusa '+coEur(k.tot)); return k; }
 const coAfterRender=()=>coRefresh();
-function openCoEditor(x,keep){ const d=coFromDoc(x); S.coedit={...d,id:x.id,av:'',base:null,open:{},undo:[],dirty:!!keep,author:x.author||'',chk:x.chk||null,imp:x.imp||null}; if(d.capitoli.length>3) d.capitoli.forEach(()=>0); S.view='coedit'; histReset(histGet()); render(); window.scrollTo(0,0); }
+function openCoEditor(x,keep){ const d=coFromDoc(x); S.coedit={...d,id:x.id,_ver:x.updatedAt,av:'',base:null,open:{},undo:[],dirty:!!keep,author:x.author||'',chk:x.chk||null,imp:x.imp||null}; if(d.capitoli.length>3) d.capitoli.forEach(()=>0); S.view='coedit'; histReset(histGet()); render(); window.scrollTo(0,0); }
 const coMark=()=>{ const c=CO(); c.dirty=true; const n=$('#codirty'); if(n) n.textContent='Modifiche non salvate'; };
 function coDoUndo(){ const c=CO(); const s=c.undo.pop(); if(s){ const o=JSON.parse(s); c.capitoli=o.capitoli; c.riep=o.riep; if(o.costi) c.costi=o.costi; coMark(); rerenderEditor(); } }
 function coPush(){ const c=CO(); c.undo.push(JSON.stringify({capitoli:c.capitoli,riep:c.riep,costi:c.costi})); if(c.undo.length>40) c.undo.shift(); }
@@ -5255,17 +5259,18 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.dataset||t.d
 const coFind=(id)=>{ for(const k of CO().capitoli){ const i=k.voci.findIndex(v=>v.id===id); if(i>=0) return {cap:k,i,v:k.voci[i]}; } return null; };
 function coRecord(){ const c=CO(); const k=Computi.calc(c); const p=coPack(c); const kb=Computi.calc({...c,capitoli:p.base.capitoli,riep:p.base.riep}); const o={titolo:c.titolo||'Computo',commessa:c.commessa||'',cliente:c.cliente||'',note:c.note||'',cop:c.cop,costi:c.costi,capitoli:p.base.capitoli,riep:p.base.riep,nvars:p.vars.length,bn:c.bn||'',cond:c.cond||condStd(),nvoci:kb.nvoci,tot:kb.tot,author:c.author||S.me?.id||''}; if(c.chk) o.chk=c.chk; if(c.pz&&c.pz.length) o.pz=c.pz; if(c.imp&&c.imp.length) o._imp=c.imp; if(c.id) o.id=c.id; return o; }
 async function saveComputo(){ const c=CO(); if(!c) return null;
-  try{ const rec=coRecord(); const sz=JSON.stringify(rec).length; if(sz>4000000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 4 MB): dividilo in due computi');
+  try{ const rec=coRecord(); if(c.id&&c._ver) rec.updatedAt=c._ver; const sz=JSON.stringify(rec).length; if(sz>4000000) throw new Error('il computo base è troppo grande ('+Math.round(sz/1024)+' KB, massimo 4 MB): dividilo in due computi');
     const p=coPack(c); for(const v of p.vars){ const vs=JSON.stringify(v).length; if(vs>4000000) throw new Error('la variante “'+(v.nome||'')+'” è troppo grande ('+Math.round(vs/1024)+' KB, massimo 4 MB)'); }
-    const out=await putDoc('computi',rec); c.id=out.id; c.imp=null;
+    const out=await putDoc('computi',rec); c.id=out.id; c.imp=null; c._ver=out.updatedAt; const unito=!!(S.fzUniti&&S.fzUniti.delete(out.id));
     for(let i=0;i<p.vars.length;i++){ const v=p.vars[i]; await putDoc('covars',{id:v.id,comp:out.id,ord:i,nome:v.nome||'Variante',capitoli:v.capitoli,riep:v.riep}); }
     const keep=new Set(p.vars.map(v=>v.id)); for(const v of S.data.covars.filter(v=>v.comp===out.id&&!keep.has(v.id))) await delDoc('covars',v.id);
     if(c.vars&&!c.av) c.vars=p.vars; c.dirty=false; const n=$('#codirty'); if(n) n.textContent='Tutto salvato'; toast('Computo salvato'+(p.vars.length?' con '+p.vars.length+(p.vars.length===1?' variante':' varianti'):''));
+    if(unito&&S.view==='coedit'&&CO()===c){ const ap=c.open; const av=c.av; openCoEditor(byId('computi',out.id)||out); CO().open=ap||{}; rerenderEditor(); if(av) toast('Computo aggiornato con le modifiche dell’altro utente: riapri la variante',5000); }
     (c.cop&&c.cop.feed==='1'?lsFeedAll(c):Promise.resolve(0)).then(n=>{ if(n) toast(n+' articoli aggiunti o aggiornati nel listino materiale',3500); }).catch(()=>{}); return out;
-  }catch(e){ console.error(e); toast('Salvataggio non riuscito: '+(e&&e.message||e),7000); const n=$('#codirty'); if(n) n.textContent='Salvataggio non riuscito'; return null; } }
-async function loadXlsxLib(){ if(window.XLSX) return window.XLSX; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('xlsx')); document.head.appendChild(sc); }); return window.XLSX; }
+  }catch(e){ console.error(e); toast('Non salvato. '+(e&&e.message||e),8000); const n=$('#codirty'); if(n) n.textContent='Salvataggio non riuscito'; return null; } }
+async function loadXlsxLib(){ if(window.XLSX) return window.XLSX; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='../../shared/vendor/xlsx.full.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('xlsx')); document.head.appendChild(sc); }); return window.XLSX; }
 /* ---- PDF -> righe (computo di terzi) ---- */
-async function loadPdfLib(){ if(window.pdfjsLib) return window.pdfjsLib; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('pdf')); document.head.appendChild(sc); }); window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; return window.pdfjsLib; }
+async function loadPdfLib(){ if(window.pdfjsLib) return window.pdfjsLib; await new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src='../../shared/vendor/pdf.min.js'; sc.onload=ok; sc.onerror=()=>ko(new Error('pdf')); document.head.appendChild(sc); }); window.pdfjsLib.GlobalWorkerOptions.workerSrc='../../shared/vendor/pdf.worker.min.js'; return window.pdfjsLib; }
 const pdfNum=(t)=>{ t=String(t).trim().replace(/\s*€$/,'').replace(/^€\s*/,''); if(!/^-?\(?\d{1,3}(\.\d{3})*(,\d+)?\)?$|^-?\d+(,\d+)?$|^-?\d+\.\d{1,3}$/.test(t)) return null; const neg=/^\(.*\)$/.test(t)||t[0]==='-'; t=t.replace(/[()-]/g,''); const v=/,/.test(t)?parseFloat(t.replace(/\./g,'').replace(',','.')):(/^\d{1,3}(\.\d{3})+$/.test(t)?parseFloat(t.replace(/\./g,'')):parseFloat(t)); return isNaN(v)?null:(neg?-v:v); };
 async function pdfToRows(file){ const L=await loadPdfLib(); const doc=await L.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const lines=[]; let chars=0;
   for(let pn=1;pn<=doc.numPages;pn++){ const pg=await doc.getPage(pn); const tc=await pg.getTextContent(); const its=tc.items.filter(i=>String(i.str).trim()).map(i=>({s:String(i.str),x:i.transform[4],y:i.transform[5],w:i.width,h:Math.abs(i.transform[3])||9})); chars+=its.reduce((a,i)=>a+i.s.length,0);
@@ -5457,7 +5462,7 @@ async function xlCrChartAdd(z,crv){ const esc=(t)=>String(t).replace(/&/g,'&amp;
   let ct=await z.file('[Content_Types].xml').async('string'); ct=ct.replace('</Types>','<Override PartName="/xl/drawings/drawingFz1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chartFz1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>'); z.file('[Content_Types].xml',ct); }
 async function exportComputoBlank(c){ return exportComputoXls(c,false,{blank:true}); }
 async function exportComputoXls(c,orig,bo){ orig=true; const blank=!!(bo&&bo.blank); /* resta solo l'esportazione nel formato originale */ try{ if(blank) c=coBlankCopy(c); const oth=coOthers(c); if(blank) (oth||[]).forEach(o=>{ if(o&&o.capitoli) coBlankCaps(o.capitoli); });
-  if(orig){ const EJ=await loadScriptOnce('ExcelJS','https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'); const JZ=await loadScriptOnce('JSZip','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  if(orig){ const EJ=await loadScriptOnce('ExcelJS','../../shared/vendor/exceljs.min.js'); const JZ=await loadScriptOnce('JSZip','../../shared/vendor/jszip.min.js');
     const L=coIntestPdf(), lu=coIntestUrl(); const lg=L&&lu?{b64:lu.split(',')[1],w:L.w,h:L.h,ext:'jpeg',full:true,pos:compPosRaw()}:null; let o;
     try{ const tb=Uint8Array.from(atob(XL_MODEL_B64),ch=>ch.charCodeAt(0)); const T=new EJ.Workbook(); await T.xlsx.load(tb); const hf=await Computi.xlHalfFonts(JZ,tb); const md=new PdfWriter.Doc({}); const lines=(tx)=>Math.max(1,Math.ceil(md.layout([{t:String(tx||''),size:12,serif:true}],{size:12},59.7109375*7*0.75-3.2).h/(12*1.28)-0.01)); o=Computi.toXlsxModel(EJ,T,{...c,others:oth},{imp:IMP(),cop:coCop(c.cop),logo:lg,halfFonts:hf,lines,blank}); }
     catch(err){ console.error('modello Excel',err); o=Computi.toXlsxOrig(EJ,{...c,others:oth},{imp:IMP(),cop:coCop(c.cop),logo:lg}); }
@@ -5553,7 +5558,7 @@ function computoPdf(c,imp,logo,footerLeft){
       for(const v of cp.voci){ n++; const r=k.voci[v.id]; const th=descH(Computi.intDesc(c,v));
         need(th+rh*2); row(th,{[B]:{t:String(n),v:'top'},[C]:{t:v.cod||'',al:'right',v:'top'},[D]:{t:Computi.intDesc(c,v),v:'top'}});
         for(const m of v.misure||[]){ const q=Computi.misQ(m); if(q==null&&!String(m.d||'').trim()) continue; const md=String(m.d||'MISURA'); const mh=Math.max(rh,descH(md)); need(mh); row(mh,{[D]:{t:md,v:'top'},[E]:{t:v.um||'',al:'center'},[F]:{t:q==null?'':gen(q),al:'right'}}); } /* descrizioni di misura lunghe: vanno a capo come nell'Excel */
-        row(rh,v.dsc?{}:{[D]:{t:'MISURA',v:'top'},[E]:{t:v.um||'',al:'center'},[F]:{t:gen(r.q),al:'right'},[T]:{t:fmt2(r.p),al:'right'},[U]:{t:fmt2(r.imp),al:'right'}});
+        row(rh,v.dsc?{}:{[D]:{t:'MISURA',v:'top'},[E]:{t:v.um||'',al:'center'},[F]:{t:gen(r.q),al:'right'},[T]:{t:Math.abs(r.p*100-Math.round(r.p*100))>1e-6?Number(r.p).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:5}):fmt2(r.p),al:'right'},[U]:{t:fmt2(r.imp),al:'right'}});
         row(rh,{}); row(rh,{}); } }
     y+=2*15*SV; const tl=(lbl,val,b)=>row(15.75*SV,{[D]:{t:lbl,b,v:'top'},[U]:{t:fmt2(val),al:'right',b}},{border:false});
     if(k.rib||k.sic){ tl('Totale lavori',k.lav); if(k.rib) tl('Ribasso'+(Computi.pn(c.riep.rib)?' ('+fmt2(Computi.pn(c.riep.rib))+'%)':''),k.rib); if(k.sic) tl('Oneri della sicurezza (non ribassabili)',k.sic); }
@@ -5733,7 +5738,7 @@ document.addEventListener('input',e=>{ const t=e.target; if(t.id==='q-computi'){
   if(t.dataset.an){ const [vi,sec,i,kk]=t.dataset.an.split(':'); const f=coFind(vi); if(f&&f.v.an&&f.v.an[sec]){ const was=Computi.anOn(f.v); f.v.an.on=true; if(kk==='orem'){ const rr=f.v.an[sec][+i]; rr.ore=fromMin(t.value); rr.omr=t.value; rr.omrOre=rr.ore; } else { f.v.an[sec][+i][kk]=t.value; if(sec==='comp'&&kk==='c') delete f.v.an[sec][+i].lk; } coMark(); if(was!==Computi.anOn(f.v)){ const sel=`[data-an="${t.dataset.an}"]`, pos=t.selectionStart; rerenderEditor(); const n=document.querySelector(sel); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(_){} } } else coRefresh(); } return; }
   if(t.dataset.cop){ c.cop[t.dataset.cop]=t.value; coMark(); return; }
   if(t.dataset.corev){ const [i,kk]=t.dataset.corev.split(':'); c.cop.rev[+i][kk]=t.value; coMark(); return; }
-  if(t.dataset.riep){ c.riep[t.dataset.riep]=t.value; coMark(); coRefresh(); return; }
+  if(t.dataset.riep){ const n=Computi.pn(t.value), k0=t.dataset.riep; if(n!=null&&(n<0||(k0!=='sic'&&n>100))){ t.value=c.riep[k0]||''; toast(k0==='sic'?'Gli oneri della sicurezza non possono essere negativi':`${k0==='iva'?'L’IVA':'Il ribasso'} va da 0 a 100 %`,4000); } if(/^\s*[-−]/.test(t.value)){ t.value=t.value.replace(/^\s*[-−]\s*/,''); toast('Scrivi il valore senza il segno meno',3500); } c.riep[k0]=t.value; coMark(); coRefresh(); return; }
   if(t.dataset.cap){ const cp=c.capitoli.find(x=>x.id===t.dataset.cap); if(cp){ cp[k]=t.value; coMark(); } return; }
   if(t.dataset.pzf){ const [pid,pk]=t.dataset.pzf.split(':'); const p=(c.pz||[]).find(x=>x.id===pid); if(p){ p[pk]=t.value; if(pk==='prezzo'){ pzApply(c); coRefresh(); } coMark(); } return; }
   if(t.dataset.voce){ const f=coFind(t.dataset.voce); if(f){ if(k==='orem') f.v.ore=fromMin(t.value); else f.v[k]=t.value; coMark(); coRefresh(); } return; }
@@ -5915,7 +5920,7 @@ function viewMuEditor(){
 }
 function openMuEditor(x){ S.muedit=JSON.parse(JSON.stringify(x)); S.mudirty=false; S.view='muedit'; histReset(S.muedit); render(); window.scrollTo(0,0); }
 const muMark=()=>{ S.mudirty=true; const n=$('#mudirty'); if(n) n.textContent='Modifiche non salvate'; };
-async function saveManuale(){ const m=MU(); if(!m) return null; if(!m.author) m.author=S.me?.id||''; const out=await putDoc('manuali',m); S.muedit.id=out.id; S.mudirty=false; const n=$('#mudirty'); if(n) n.textContent='Tutto salvato'; toast('Manuale salvato'); return out; }
+async function saveManuale(){ const m=MU(); if(!m) return null; if(!m.author) m.author=S.me?.id||''; const out=await putDoc('manuali',m); S.muedit.id=out.id; fzRiprendi(S.muedit,out); S.mudirty=false; const n=$('#mudirty'); if(n) n.textContent='Tutto salvato'; toast('Manuale salvato'); return out; }
 const muFile=(m)=>`Manuale_${String(m.gruppo||m.cliente||m.titolo||'impianto').replace(/[^\p{L}\p{N}_-]+/gu,'_')}_${String(m.sottotitolo||m.titolo||'').replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,40)}`;
 async function exportManuale(m){ try{ await saveFile(muFile(m)+'.pdf',Manuali.pdf(m,IMP(),pdfLogo(),IMP().rag||'')); }catch(e){ console.error(e); toast('Non riesco a creare il PDF'); } }
 document.addEventListener('input',e=>{ const t=e.target; if(S.view!=='muedit'||!MU()||isViewer()||!t.closest?.('#muform')) return; const m=MU();
@@ -5948,7 +5953,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{ if(e.target.id==='mu-model') S.muModel=e.target.value; });
 function openQEditor(x){ S.qedit=JSON.parse(JSON.stringify(x)); const b=blankQuadro(); for(const k of Object.keys(b)) if(S.qedit[k]===undefined) S.qedit[k]=b[k]; histReset(S.qedit); S.qdirty=false; S.view='qedit'; render(); window.scrollTo(0,0); }
 const qMark=()=>{ S.qdirty=true; const n=$('#qdirty'); if(n) n.textContent='Modifiche non salvate'; };
-async function saveQuadro(){ const q=QE(); if(!q) return null; const out=await putDoc('quadri',q); S.qedit.id=out.id; S.qdirty=false; const n=$('#qdirty'); if(n) n.textContent='Tutto salvato'; toast('Dichiarazione CE del quadro salvata'); return out; }
+async function saveQuadro(){ const q=QE(); if(!q) return null; const out=await putDoc('quadri',q); S.qedit.id=out.id; fzRiprendi(S.qedit,out); S.qdirty=false; const n=$('#qdirty'); if(n) n.textContent='Tutto salvato'; toast('Dichiarazione CE del quadro salvata'); return out; }
 function qFile(q){ return `DichiarazioneCE_${String(q.num||'quadro').replace(/[^\p{L}\p{N}_-]+/gu,'_')}${q.commessa?'_'+String(q.commessa).replace(/[^\p{L}\p{N}_-]+/gu,'_'):''}`; }
 async function exportQuadro(kind,q){
   if(!q.num||!q.tipo) toast('Attenzione: mancano tipo o n° di identificazione del quadro',4000);
@@ -6024,11 +6029,27 @@ function viewLavori(){
       <span class="lcnt">${[f.dico.length&&`${f.dico.length} DiCo`,f.quadri.length&&`${f.quadri.length} quadri`,f.piani.length&&`${f.piani.length} manut.`,f.man.length&&`${f.man.length} ${f.man.length===1?'manuale':'manuali'}`,f.cab.length&&`${f.cab.length} cabine MT`,f.com.length&&`${f.com.length} ${f.com.length===1?'computo':'computi'}`].filter(Boolean).join(' · ')||n}</span></button>
      ${open?`<div class="lbody">${f.key?`<div class="row lacts"><button class="btn sm" data-lnew="dico:${h(f.key)}">+ DiCo</button><button class="btn sm" data-lnew="quadri:${h(f.key)}">+ Quadro CE</button><button class="btn sm" data-lnew="manut:${h(f.key)}">+ Piano di manutenzione</button><button class="btn sm" data-lnew="manuale:${h(f.key)}">+ Manuale d’uso</button><button class="btn sm" data-lnew="cabina:${h(f.key)}">+ Cabina MT</button><button class="btn sm" data-lnew="computo:${h(f.key)}">+ Computo</button>${linkOpts(f)?`<select data-llink="${h(f.key)}" aria-label="Collega un documento a questo lavoro"><option value="">Collega un documento esistente…</option>${linkOpts(f)}</select>`:''}<button class="btn sm ghost" data-lren="${h(f.key)}">Rinomina</button></div>`:'<p class="hint" style="margin:0 0 6px">Apri questi documenti e indica il n. lavoro (o la commessa) per metterli nella cartella giusta, oppure collegali dalla cartella del lavoro.</p>'}
       ${f.dico.map(x=>docRow('dico',x)).join('')}${f.quadri.map(x=>docRow('quadri',x)).join('')}${f.piani.map(x=>docRow('manut',x)).join('')}${f.man.map(x=>docRow('manuali',x)).join('')}${f.cab.map(x=>docRow('cabine',x)).join('')}${f.com.map(x=>docRow('computi',x)).join('')}</div>`:''}</article>`; };
-  return `<div class="view"><div class="vhead"><div><h1>Lavori</h1><p>Tutti i documenti raggruppati per numero di lavoro: dichiarazioni, quadri CE, piani di manutenzione, manuali d’uso, cabine e computi.</p></div></div>${newsBanner()}${bkBanner()}${dueBanner()}
+  return `<div class="view"><div class="vhead"><div><h1>Lavori</h1><p>Tutti i documenti raggruppati per numero di lavoro: dichiarazioni, quadri CE, piani di manutenzione, manuali d’uso, cabine e computi.</p></div>${isViewer()?'':'<button class="btn primary" data-lnuovo="1">+ Nuovo lavoro</button>'}</div>${newsBanner()}${bkBanner()}${dueBanner()}
    ${all.length?`<div class="row"><input class="search" id="q-lavori" placeholder="Cerca per n. lavoro, descrizione, committente, n. DiCo o quadro…" value="${h(S.q.lavori||'')}"><button class="btn sm ghost" data-act="lall">${Object.values(S.lopen).some(Boolean)?'Chiudi tutte':'Apri tutte'}</button></div>
    <div class="lfolders">${list.map(folder).join('')}${!list.length?'<p class="muted">Nessun lavoro corrisponde alla ricerca.</p>':''}</div>`
    :`<div class="card empty"><h3>Nessun lavoro ancora</h3><p>Le cartelle si creano da sole dal N. lavoro delle dichiarazioni e dalla commessa dei quadri e dei piani di manutenzione.</p></div>`}</div>`;
 }
+/* prossimo numero: stesso stile dell'ultimo lavoro dell'anno (es. C26181 -> C26182 oppure 26166 -> 26167); se non ce ne sono: C + anno + 000 */
+function prossimoLavoro(anche){ const yy=String(new Date().getFullYear()).slice(2); const V=[...jobFolders().map(f=>f.key),...(S.data.lavori||[]).map(l=>jobKey(l.job)),...(anche||[])].map(k=>/^(C?)(\d{2})(\d{3,4})$/.exec(k||'')).filter(m=>m&&m[2]===yy);
+  if(!V.length) return 'C'+yy+'000'; const u=V.sort((a,b)=>(+b[3])-(+a[3]))[0]; return u[1]+yy+String(+u[3]+1).padStart(u[3].length,'0'); }
+function nuovoLavoro(){ const layer=$('#layer'); const clienti=[...S.data.clienti].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it'));
+  layer.innerHTML=`<div class="scrim" role="dialog" aria-modal="true" aria-labelledby="nl-t"><form class="modal" id="nlform" style="width:min(520px,100%)"><header><h2 id="nl-t">Nuovo lavoro</h2><button type="button" class="btn ghost" data-close aria-label="Chiudi">✕</button></header>
+   <div class="mbody"><div class="grid"><div class="fld s4"><label for="nl-n">N. lavoro</label><input type="text" id="nl-n" value="${h(prossimoLavoro())}" autocomplete="off" required></div><div class="fld s8"><label for="nl-c">Cliente</label><select id="nl-c"><option value="">—</option>${clienti.map(c=>`<option value="${h(c.id)}">${h(c.nome||'')}</option>`).join('')}</select></div>
+   <div class="fld s12"><label for="nl-d">Descrizione</label><input type="text" id="nl-d" autocomplete="off" placeholder="es. Impianto elettrico villa Rossi"></div></div><p class="hint">Il numero è proposto in automatico, si può cambiare. Se un altro utente lo usa nello stesso momento, viene proposto il successivo.</p></div>
+   <footer><button type="button" class="btn" data-close>Annulla</button><button class="btn primary" type="submit">Crea lavoro</button></footer></form></div>`;
+  layer.onclick=e=>{ if(e.target.closest('[data-close]')||e.target.classList.contains('scrim')) layer.innerHTML=''; };
+  $('#nlform',layer).onsubmit=async e=>{ e.preventDefault(); const key=jobKey($('#nl-n',layer).value); if(!key) return;
+    const usato=()=>{ toast(`Il lavoro ${key} esiste già: ti propongo il numero successivo`,5000); $('#nl-n',layer).value=prossimoLavoro([key]); };
+    if(jobFolders().some(f=>f.key===key)||S.data.lavori.some(l=>jobKey(l.job)===key)) return usato();
+    try{ await putDoc('lavori',{id:jobId(key),job:key,descr:$('#nl-d',layer).value.trim(),clienteId:$('#nl-c',layer).value||''},{nuovo:true}); }catch(x){ if(x.code==='numero') return usato(); toast('Non creato: '+(x.message||x),6000); return; }
+    layer.innerHTML=''; S.lopen=S.lopen||{}; S.lopen[key]=true; toast('Lavoro '+key+' creato'); render(); };
+  setTimeout(()=>$('#nl-d',layer)?.focus(),30); }
+document.addEventListener('click',e=>{ if(e.target.closest('[data-lnuovo]')&&!isViewer()) nuovoLavoro(); });
 function askJobName(key){ const f=jobFolders().find(x=>x.key===key); if(!f) return; const layer=$('#layer');
   layer.innerHTML=`<div class="scrim" role="dialog" aria-modal="true"><form class="modal" id="jnform" style="width:min(520px,100%)"><header><h2>Lavoro ${h(key)}</h2><button type="button" class="btn ghost" data-close aria-label="Chiudi">✕</button></header>
    <div class="mbody"><div class="fld s12"><label for="jn-d">Descrizione del lavoro (nome della cartella)</label><input type="text" id="jn-d" value="${h(f.descr||'')}" placeholder="${h(f.auto||'')}" autocomplete="off"></div><p class="hint">Se la lasci vuota uso la descrizione della prima DiCo del lavoro.</p></div>
@@ -6229,7 +6250,7 @@ function applyPlanClient(o){ const d=E(); if(!d) return; d.refs=d.refs||{}; d.re
   markDirty(); rerenderEditor(); toast('Committente preso dall’elenco clienti'); }
 function applyPlanLoc(o){ const d=E(); if(!d) return; d.refs=d.refs||{}; d.refs.indirizzo=o.id; d.refs.locAuto=false; d.values.loc_txt=`${[o.via,o.civ].filter(Boolean).join(' ')}, ${[o.comune,o.prov&&'('+o.prov+')'].filter(Boolean).join(' ')}`.replace(/^, /,''); markDirty(); rerenderEditor(); toast('Luogo preso dall’elenco indirizzi'); }
 function openMEditor(p){ S.editing=JSON.parse(JSON.stringify(p)); S.editing.isPlan=true; histReset(S.editing); S.dirty=false; S.view='medit'; render(); window.scrollTo(0,0); }
-async function savePlan(p){ const rec={...(p||E())}; const out=await putDoc('manutenzioni',rec); if(!p){ S.editing.id=out.id; S.dirty=false; const n=$('#dirtynote'); if(n) n.textContent='Tutto salvato'; } toast('Piano di manutenzione salvato'); return out; }
+async function savePlan(p){ const rec={...(p||E())}; const out=await putDoc('manutenzioni',rec); if(!p){ S.editing.id=out.id; fzRiprendi(S.editing,out); S.dirty=false; const n=$('#dirtynote'); if(n) n.textContent='Tutto salvato'; } toast('Piano di manutenzione salvato'); return out; }
 document.addEventListener('input',e=>{ const t=e.target; if(S.view!=='medit'||!E()?.isPlan||isViewer()||!t.closest?.('#mform')) return; const d=E();
   if(t.dataset.mv){ d.values[t.dataset.mv]=t.value; if(t.dataset.mv==='loc_txt'){ d.refs=d.refs||{}; d.refs.locAuto=false; } markDirty(); if(t.dataset.mv==='dico_data') d.scad?.rows?.forEach((r,i)=>{ const due=document.getElementById('due-'+i); if(due) due.textContent=Rules.addMonths(t.value,Math.min(+r.m,r.max)); }); }
   else if(t.dataset.mnote){ d.note=t.value; markDirty(); }
@@ -6307,9 +6328,9 @@ function computeNum(d){ const st=SET(); const job=String(d.values.job||'').trim(
   return d.values._prog||(d.values._prog=nextNum());
 }
 function updateNum(d){ const job=String(d.values.job||'').trim(); if(d.numManual&&job&&new RegExp('^'+job.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'-[A-Z]+(-[A-Z]+)*$').test(String(d.values.dico_num||'').trim())) d.numManual=false; if(d.numManual) return; d.values.dico_num=computeNum(d); const el=document.getElementById('v-dico_num'); if(el&&document.activeElement!==el) el.value=d.values.dico_num; const t=document.getElementById('numtitle'); if(t) t.textContent=d.values.dico_num||'—'; }
-function nextNum(st=SET()){
+function nextNum(st=SET(),usati){
   const y=String(new Date().getFullYear()); let max=0;
-  S.data.dico.forEach(d=>{ const t=String(d.values?.dico_num||''); if(!t.includes(y)) return; const nums=(t.match(/\d+/g)||[]).filter(x=>x!==y); if(nums.length) max=Math.max(max,+nums[0]); });
+  [...S.data.dico,...(usati||[]).map(x=>({values:{dico_num:x}}))].forEach(d=>{ const t=String(d.values?.dico_num||''); if(!t.includes(y)) return; const nums=(t.match(/\d+/g)||[]).filter(x=>x!==y); if(nums.length) max=Math.max(max,+nums[0]); });
   return fmtNum(max+1,y,st);
 }
 function locDiffers(d){ const P=d.party; if(P) return P.locMode!=='com'; const v=d.values||{}; const com=Core.clean(v.com_txt); return !!(v.loc_via||v.loc_comune)&&!(com.includes(Core.clean(v.loc_via))&&com.includes(Core.clean(v.loc_comune))); }
@@ -6426,7 +6447,8 @@ function logoCat(k){ const C=LOGO_CATS[k], L=logoLib(C.lib); const used=logoUsed
   ${L.length||true?`<div class="row" style="gap:10px;align-items:stretch;flex-wrap:wrap;margin-bottom:8px">${L.map(e=>`<div class="logolib"><div class="logobox"><img src="${e.d}" alt="${h(e.n||'Immagine')}"></div><div class="row" style="gap:4px;justify-content:space-between"><span class="muted" style="font-size:12px">${h(e.n||'Immagine')} ${used.has(e.id)?'<span class="pill ok" style="font-size:10px">in uso</span>':'<span class="pill neutral" style="font-size:10px">non usato</span>'}</span><button class="btn sm ghost danger" data-act="logodel" data-lib="${C.lib}" data-id="${h(e.id)}" title="Elimina">Elimina</button></div></div>`).join('')}
    ${L.length<LOGO_MAX?`<label class="btn sm dropbtn" style="align-self:center" title="Scegli il file oppure trascinalo sul pulsante">${svgI('FileDown',14)} Carica… <input type="file" class="logoup" data-lk="${k}" data-lib="${C.lib}" accept="image/png,image/jpeg,image/webp" hidden></label>`:`<span class="muted" style="align-self:center;font-size:13px">Già ${LOGO_MAX}: eliminane uno per caricarne un altro.</span>`}</div>`:''}
   <div class="logopick">${logoChips(k)}</div>`; }
-function viewImpresa(){
+function viewImpresa(){ const H=viewImpresa0(); if(S.mode!=='db'||isAdmin()) return H; return H.replace(/<(input|select|textarea|button)\b/g,'<$1 disabled').replace('Questi dati compaiono in ogni nuova dichiarazione. Puoi sempre modificarli nella singola DiCo.','Sola consultazione: questi dati li modifica un amministratore. Nella singola DiCo si possono comunque cambiare.'); }
+function viewImpresa0(){
   const L=(IMP().lettere||['a']).filter(l=>LETTERE[l]);
   return `<div class="view"><div class="vhead"><div><h1>La mia impresa</h1><p>Questi dati compaiono in ogni nuova dichiarazione. Puoi sempre modificarli nella singola DiCo.</p>${S.impresa&&S.impresa.rag?'':'<p class="muted" style="margin-top:4px">Sono precompilati con i dati di FUSARO IMPIANTI SRL presi dalla dichiarazione di esempio: controllali e premi “Salva dati impresa”.</p>'}</div></div>
   <div class="card sec" id="impform"><div class="grid">${IMPRESA_F.map(f=>fieldHtml('imp',f,IMP()[f[0]])).join('')}</div>
@@ -6756,7 +6778,7 @@ function viewBackup(){ const c=BKC(); const adm=isAdmin(); const L=S.bk.filter(x
     <div class="fld s4"><label for="bk-at">Ora della copia</label><input type="time" id="bk-at" value="${h(c.at||'19:45')}" ${adm?'':'disabled'}></div>
     <div class="fld s4"><label for="bk-pc">Promemoria copia sul PC (admin)</label><select id="bk-pc" ${adm?'':'disabled'}>${[[0,'Mai'],[1,'Ogni giorno'],[7,'Ogni settimana'],[14,'Ogni 2 settimane'],[30,'Ogni mese']].map(([v,l])=>`<option value="${v}" ${+c.pc===v?'selected':''}>${l}</option>`).join('')}</select></div>
    </div>
-   <p class="hint" style="margin:8px 0 0">La copia dell’app è fissata all’ora indicata (di default 19:45): viene fatta dall’attività pianificata e, se questa non è riuscita, dal primo utente che apre l’app dopo quell’ora${next&&ok?` (prossima dalle ${fmtWhen(next)})`:''}. Il promemoria sul PC compare agli amministratori: il file va confermato, il browser non può salvare da solo.</p>
+   <p class="hint" style="margin:8px 0 0">La copia dell’app è fissata all’ora indicata (di default 19:45): nel portale la fa il primo utente (non in sola lettura) che apre Commesse dopo quell’ora; se nessuno apre l’app, quel giorno la copia non c’è${next&&ok?` (prossima dalle ${fmtWhen(next)})`:''}. Il promemoria sul PC compare agli amministratori: il file va confermato, il browser non può salvare da solo.</p>
    <div class="row" style="margin-top:12px">${adm?`<button class="btn" data-act="bksave">Salva impostazioni backup</button>`:''}${ok?`<button class="btn primary" data-act="bknow">Fai una copia adesso</button>`:''}<button class="btn" data-act="bkpc">Scarica backup sul PC (.json)</button></div></section>
   ${ok?`<section class="card sec"><header><h2>Copie salvate nell’app</h2><span class="muted">${L.length} ${L.length===1?'copia':'copie'} · ${fmtSize(L.reduce((a,x)=>a+(x.size||0),0))}</span></header>
    ${L.length?`<div class="tablewrap"><table class="list"><thead><tr><th>Data</th><th>Tipo</th><th>Fatta da</th><th>Contenuto</th><th>Dim.</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td class="mono">${fmtWhen(x.at)}</td><td>${h(BK_KIND[x.kind]||x.kind)}</td><td>${h(userName(x.by)||'—')}</td><td class="muted" style="font-size:12px">${x.counts?`${x.counts.dico||0} DiCo · ${x.counts.quadri||0} quadri · ${x.counts.manutenzioni||0} piani · ${x.counts.clienti||0} clienti · ${x.counts.materiali||0} materiali`:''}</td><td>${fmtSize(x.size||0)}</td>
@@ -6773,7 +6795,7 @@ function blankDico(){
     imp_resp:I.resp, imp_rag:I.rag, imp_settore:I.settore||'impianti elettrici', imp_via:I.via, imp_civ:I.civ, imp_comune:I.comune, imp_prov:I.prov, imp_tel:I.tel, imp_mail:I.mail, imp_piva:I.piva,
     imp_cciaa:I.cciaa, imp_rea:I.rea, imp_art_prov:I.art_prov, imp_art_num:I.art_num, rt_nome:I.rt||I.resp, dich_nome:I.resp,
     norme_txt:'', istr_testo:SET().istr };
-  const c={ imp_rea_chk:!!I.rea, imp_art_chk:!!I.art_num, d_norme:true, d_comp:true, d_contr:true, ao_rel:true, ao_schema:true, ao_cert:true, af_istr:true };
+  const c={ imp_rea_chk:!!I.rea, imp_art_chk:!!I.art_num, d_norme:true, d_comp:true, ao_rel:true, af_istr:true };
   (I.lettere||['a']).filter(l=>LETTERE[l]).forEach(l=>c['lett_'+l]=true);
   const st=SET(); const types=[...(st.defTypes||['el'])];
   const d={ id:null, stato:'bozza', values:v, checks:c, materials:[], refs:{}, types, autoNorme:[], normeOff:[],
@@ -7208,6 +7230,9 @@ function missingFields(d){
   if(c.d_norme&&!has(v.norme_txt)) add('Normativa tecnica applicata','s-dich');
   if(c.ao_rel&&v.mat_mode!=='semplificata'&&!(d.materials||[]).some((x)=>has(x.den))) add('Relazione materiali senza materiali','s-mat');
   { const q=imqDubbi(d).length; if(q) add(`Marchio IMQ da controllare su ${q} ${q===1?'materiale':'materiali'}`,'s-mat'); }
+  if(!c.d_contr) add('Controllo dell’impianto con esito positivo: da spuntare dopo le verifiche','s-dich');
+  if(!c.ao_schema) add('Schema dell’impianto: da spuntare quando è allegato','s-all');
+  if(!c.ao_cert) add('Certificato dei requisiti dell’impresa: da spuntare quando è allegato','s-all');
   if(c.d_contr&&!(d.verifiche||[]).some((r)=>r.es||r.ok||has(r.val))) add('Nessuna verifica segnata come eseguita','s-ver');
   if(c.af_altro&&!has(v.af_altro_txt)) add('Allegato «altro»: da specificare','s-all');
   if(d.cover?.on){ const au=coverAuto(d); const g=(k)=>d.cover[k]!==undefined?d.cover[k]:au[k]; if(!has(g('t1'))) add('Frontespizio: titolo','s-cov'); if(!has(g('comm'))) add('Frontespizio: committente','s-cov'); }
@@ -7639,8 +7664,6 @@ document.addEventListener('click',async e=>{ const b=e.target.closest?.('[data-m
 /* ================= salvataggio DiCo ================= */
 async function saveDico(){
   const d=E();
-  if(d.id){ const cur=byId('dico',d.id); if(cur&&d._at&&(cur.updatedAt||0)>d._at+1000&&cur.by&&cur.by!==S.me?.id){
-    if(!(await confirmAsk(`${cur.by} ha salvato questa dichiarazione mentre la stavi modificando (${fmtWhen(cur.updatedAt)}). Salvando sostituisci le sue modifiche con le tue.`,'Salva le mie modifiche'))) return null; } }
   if(!d.id){ d.createdBy=S.me?.id||''; if(!isAdmin()) d.author=S.me?.id||''; }
   // materiali nuovi -> archivio, senza doppioni
   let added=0;
@@ -7653,7 +7676,11 @@ async function saveDico(){
   }
   // numero duplicato?
   const clash=S.data.dico.find(x=>x.id!==d.id&&String(x.values?.dico_num||'').trim()===String(d.values.dico_num||'').trim()&&d.values.dico_num);
-  const out=await putDoc('dico',d); S.editing.id=out.id; S.editing._at=Date.now(); S.dirty=false;
+  // numero progressivo: lo conferma il database, così due persone non prendono lo stesso
+  const auto=!d.id&&!d.numManual&&!(SET().numFmt==='job'&&String(d.values.job||'').trim()); let out;
+  for(let i=0;;i++){ try{ out=await putDoc('dico',d,auto?{unico:'values.dico_num'}:null); break; }
+    catch(e){ if(e.code!=='numero'||i>9){ toast('Non salvata: '+(e.message||e),7000); return null; } const n0=d.values.dico_num; d.values._prog=nextNum(SET(),e.usati); updateNum(d); toast(`Il numero ${n0} è stato appena usato da un altro utente: assegnato ${d.values.dico_num}`,6000); } }
+  S.editing.id=out.id; fzRiprendi(S.editing,out); S.editing._at=Date.now(); S.dirty=false;
   const n=$('#dirtynote'); if(n) n.textContent='Tutto salvato';
   toast(`Dichiarazione salvata${added?` · ${added} materiali nuovi in archivio`:''}${clash?' · attenzione: numero già usato in un’altra DiCo':''}`);
   return out;
@@ -8219,7 +8246,7 @@ async function loadSamples(){
   await putDoc('indirizzi',{esempio:true,clienteId:c1.id,via:'Via Roma',civ:'12',piano:'1',int:'3',cap:'45011',comune:'Adria',prov:'RO',uso:'civile'});
   await putDoc('indirizzi',{esempio:true,clienteId:c2.id,via:'Corso Vittorio Emanuele',civ:'4',cap:'45100',comune:'Rovigo',prov:'RO',uso:'commercio'});
   await putDoc('progettisti',{esempio:true,nome:'ESEMPIO – Ing. Marco Verdi',qual:'Ingegnere',albo:'Ordine degli Ingegneri',prov:'RO',num:'1234'});
-  const mats=[['Tubo corrugato flessibile','CTA','Inset',1,1],['Cavo unipolare','FS17','Vari',1,0],['Cavo multipolare','FG16OR16','Vari',1,1],['Apparecchi di comando serie civile','Plana','Vimar',1,1],['Interruttore magnetotermico differenziale','DS201','ABB',1,1],['Lampada di emergenza','Exiway LED','Schneider Electric',1,1]];
+  const mats=[['Tubo corrugato flessibile','CTA','Inset',1,0],['Cavo unipolare','FS17','Vari',1,0],['Cavo multipolare','FG16OR16','Vari',1,0],['Apparecchi di comando serie civile','Plana','Vimar',1,0],['Interruttore magnetotermico differenziale','DS201','ABB',1,0],['Lampada di emergenza','Exiway LED','Schneider Electric',1,0]];
   for(const [den,mod,cost,ce,imq] of mats) await putDoc('materiali',{esempio:true,den,mod,cost,ce:!!ce,imq:!!imq,cat:'Esempio'});
   toast('Dati di esempio caricati: li riconosci dall’etichetta “esempio”'); render();
 }

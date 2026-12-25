@@ -35,7 +35,7 @@ with sync_playwright() as p:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'',supabaseAnonKey:''};", content_type='application/javascript'))
         if collegata:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG, content_type='application/javascript'))
-            pg.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))
+            pg.route('**/shared/vendor/supabase.js', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))
             pg.add_init_script("localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin',uid:'u1',nome:'Matteo Fusaro',ruolo:'admin'}));")
         return ctx, pg
     # 1. creazione e persistenza

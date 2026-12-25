@@ -1,4 +1,4 @@
-Copia identica dell'artefatto originale, importata il 22/12/2026.
+Copia dell'artefatto originale con i ritocchi elencati sotto, importata il 25/12/2026.
 SHA-256 del codice originale (senza le righe del ponte): 549f22a93e435d2c83925305222608cb4f2768fc1b9f75b2cbedcab1ff982f41
 Dimensione originale: 329745 byte
-Ritocchi all'interfaccia (nessuno a formule e calcoli): palette Ottanio e Sabbia (1), correzione finestra Backup (pagina bianca), correzione salvataggio del logo, saluto con il nome, nota del logo comune, correzione Home con più progetti (pagina bianca), apertura diretta della scheda scelta, grafica Tailwind precompilata (versione 3.4.17, invece della compilazione nel browser)
+Ritocchi (nessuno alle formule): palette Ottanio e Sabbia (1), correzione finestra Backup (pagina bianca), correzione salvataggio del logo, saluto con il nome, nota del logo comune, correzione Home con più progetti (pagina bianca), apertura diretta della scheda scelta, librerie copiate nel sito (C28), stesso saluto in tutte le app (C36), grafica Tailwind precompilata (versione 3.4.17, invece della compilazione nel browser)

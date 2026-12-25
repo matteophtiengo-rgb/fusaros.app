@@ -15,7 +15,13 @@ const caricati = new Map();   // moduli già scaricati
 
 // ---------------- Menu utente e tema ----------------
 const menu = $('menu'), btnMenu = $('btn-menu');
-function apriMenu(si) { menu.classList.toggle('nascosto', !si); btnMenu.setAttribute('aria-expanded', si); }
+function apriMenu(si) {
+  menu.classList.toggle('nascosto', !si); btnMenu.setAttribute('aria-expanded', si);
+  if (si) menu.style.maxHeight = Math.max(180, (window.visualViewport?.height || innerHeight) - btnMenu.getBoundingClientRect().bottom - 20) + 'px';   // sempre dentro lo schermo
+}
+window.addEventListener('resize', () => { if (!menu.classList.contains('nascosto')) apriMenu(true); });
+// Errori di rete o di sessione in italiano, con cosa fare
+const erroreIt = e => { const t = String(e?.message || e); return /fetch|network|Load failed/i.test(t) ? 'Manca la connessione: controlla la rete e riprova.' : /JWT|expired|refresh token/i.test(t) ? 'Sessione scaduta: esci e accedi di nuovo.' : /row-level|permission/i.test(t) ? 'Il tuo account non può modificare questi dati.' : t; };
 btnMenu.onclick = e => { e.stopPropagation(); apriMenu(menu.classList.contains('nascosto')); };
 document.addEventListener('click', e => { if (!$('menu-wrap').contains(e.target)) apriMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') apriMenu(false); });
@@ -52,7 +58,7 @@ menu.querySelectorAll('[data-palette]').forEach(b => b.onclick = () => cambiaLoo
 $('opz-vetro').onchange = e => cambiaLook({ glass: e.target.checked });
 $('opz-caldo').onchange = e => cambiaLook({ tone: e.target.checked ? 'caldo' : 'grigio' });
 segnaTema();
-$('m-esci').onclick = async () => { apriMenu(false); await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); indexedDB.deleteDatabase('fusaro-cache'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
+$('m-esci').onclick = async () => { apriMenu(false); if (!lascia([...$('cornici').querySelectorAll('iframe')], 'Uscire')) return; await sb?.auth.signOut(); try { localStorage.removeItem('fusaro-identita'); localStorage.removeItem('fusaro-schede'); indexedDB.deleteDatabase('fusaro-cache'); } catch {} schede = []; $('cornici').innerHTML = ''; mostraScheda('home'); prof = null; sezioni = []; aggiornaMenu(); location.hash = '#/'; mostraAccesso(); };
 $('m-aiuto').onclick = () => { apriMenu(false); apriAiuto(); };
 $('m-password').onclick = () => { apriMenu(false); mostra('v-password'); $('pw-nuova').focus(); };
 $('pw-annulla').onclick = () => prof ? instrada() : mostraAccesso();
@@ -227,7 +233,7 @@ function apriHome() {
   if (prof) {
     const nome = (prof.nome || '').replace(/^(ing|arch|geom|dott|dr|per\.? ?ind|p\.? ?i)\.?\s+/i, '').split(' ')[0];
     $('saluto').textContent = nome ? `Ciao ${nome}` : 'Le tue app';
-    $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le sezioni e le commesse che ti sono state assegnate.' : 'Scegli da dove partire.';
+    $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le sezioni abilitate e i lavori che ti sono stati assegnati.' : 'Scegli da dove partire.';
   }
   disegnaTessere();
   pubblicaSezioni();
@@ -289,8 +295,29 @@ function disegnaSchede() {
     }).join('');
   const a = $('schede-in').querySelector('.attiva'); if (a) a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+// Tasto Indietro: ogni cambio di scheda è un passo nella cronologia, così si torna alla scheda di prima o alla
+// pagina iniziale invece di uscire dal sito
+let daStoria = false;
+function segnaStoria(id) {
+  if (daStoria) return;
+  if (history.state?.scheda === id) return;
+  history[history.state?.scheda ? 'pushState' : 'replaceState']({ scheda: id }, '');
+}
+window.addEventListener('popstate', e => {
+  const id = e.state?.scheda || 'home';
+  daStoria = true;
+  try { if (id !== attiva) mostraScheda(id === 'home' || schede.some(x => x.id === id) ? id : 'home'); } finally { daStoria = false; }
+  if (!e.state?.scheda) history.replaceState({ scheda: attiva }, '');
+});
+// Lavoro non salvato dentro una scheda (lo dice il ponte dell'app)
+const occupata = f => { try { return !!f?.contentWindow?.fzStato?.occupata(); } catch { return false; } };
+const daSalvare = f => { try { return !!f?.contentWindow?.fzStato?.daSalvare(); } catch { return false; } };
+function lascia(frames, cosa) {
+  const n = frames.filter(daSalvare).map(f => `«${f.title}»`);
+  return !n.length || confirm(`${n.join(', ')}: ci sono modifiche non salvate. ${cosa} e perderle?`);
+}
 function mostraScheda(id) {
-  attiva = id; salvaSchede(); disegnaSchede();
+  segnaStoria(id); attiva = id; salvaSchede(); disegnaSchede();
   const inApp = id !== 'home';
   document.body.classList.toggle('in-scheda', inApp);
   $('cornici').classList.toggle('nascosto', !inApp);
@@ -322,7 +349,11 @@ function mostraScheda(id) {
   }
   // tengo caricate al massimo 5 schede: le più vecchie si ricaricano quando ci torni
   const i = caricate.indexOf(id); if (i >= 0) caricate.splice(i, 1); caricate.unshift(id);
-  caricate.splice(MAX_CARICATE).forEach(v => $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(v)}"]`)?.remove());
+  caricate.slice(MAX_CARICATE).forEach(v => {
+    const c = $('cornici').querySelector(`iframe[data-scheda="${CSS.escape(v)}"]`);
+    if (occupata(c) || daSalvare(c)) return;   // mai scaricare una scheda con modifiche non salvate
+    c?.remove(); caricate.splice(caricate.indexOf(v), 1);
+  });
 }
 // Una scheda per app: le sezioni della stessa app si aprono nella sua scheda, come in un'app unica
 const APP_INFO = { commesse: ['Commesse', 'folders'], fv: ['Impianti FV', 'solar-panel'], cavi: ['Quadri e cavi', 'plug'],
@@ -346,8 +377,14 @@ function apriScheda(z) {
 }
 function chiudiScheda(id) {
   const i = schede.findIndex(x => x.id === id); if (i < 0 || schede[i].fissa) return;
+  const cornici = [...$('cornici').querySelectorAll(`[data-scheda="${CSS.escape(id)}"]`)];
+  if (!lascia(cornici.filter(c => c.tagName === 'IFRAME'), 'Chiudere')) return;
   schede.splice(i, 1);
-  $('cornici').querySelectorAll(`[data-scheda="${CSS.escape(id)}"]`).forEach(c => c.remove());
+  cornici.forEach(c => {   // un salvataggio in corso finisce prima di chiudere (al massimo 4 secondi)
+    if (!occupata(c)) return c.remove();
+    c.removeAttribute('data-scheda'); c.classList.add('nascosto'); try { c.contentWindow.fzStato.salva(); } catch {}
+    const da = Date.now(), t = setInterval(() => { if (!occupata(c) || Date.now() - da > 4000) { clearInterval(t); c.remove(); } }, 150);
+  });
   const k = caricate.indexOf(id); if (k >= 0) caricate.splice(k, 1);
   mostraScheda(attiva === id ? (schede[i] || schede[i - 1] || { id: 'home' }).id : attiva);
 }
@@ -473,13 +510,19 @@ $('f-accesso').onsubmit = async e => {
   e.preventDefault();
   let email = $('acc-email').value.trim(); const pw = $('acc-pw').value, nome = $('acc-nome').value.trim();
   if (!email) return msg('acc-msg', modoRegistra ? 'Scrivi la tua e-mail.' : 'Scrivi la tua e-mail o il tuo nome utente.');
+  const ERRATE = 'Nome utente, e-mail o password non corretti.';   // stessa risposta in ogni caso: non dice se il nome esiste
+  if (!modoRegistra && !pw) return msg('acc-msg', 'Scrivi la password.');
   if (!email.includes('@') && !modoRegistra && sb) {
-    const r = await sb.rpc('email_per_accesso', { p_utente: email });
-    if (r.error || !r.data) return msg('acc-msg', 'Nome utente non trovato. Prova con l\'e-mail.');
+    $('acc-invia').disabled = true;
+    let r = await sb.rpc('accesso_utente', { p_utente: email, p_password: pw });
+    if (r.error && /accesso_utente|schema cache/i.test(r.error.message)) r = await sb.rpc('email_per_accesso', { p_utente: email });   // database non ancora aggiornato
+    $('acc-invia').disabled = false;
+    if (r.error) return msg('acc-msg', /TROPPI_TENTATIVI/.test(r.error.message) ? 'Troppi tentativi sbagliati: riprova tra 15 minuti, oppure entra con l\'e-mail.' : erroreIt(r.error));
+    if (!r.data) return msg('acc-msg', ERRATE);
     email = r.data;
   }
   if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi un indirizzo e-mail valido.');
-  if (pw.length < 8) return msg('acc-msg', 'La password deve avere almeno 8 caratteri.');
+  if (modoRegistra && pw.length < 8) return msg('acc-msg', 'La password deve avere almeno 8 caratteri.');
   if (modoRegistra && !nome) return msg('acc-msg', 'Scrivi nome e cognome.');
   if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
   $('acc-invia').disabled = true;
@@ -494,14 +537,13 @@ $('f-accesso').onsubmit = async e => {
     }
     await dopoAccesso();
   } catch (err) {
-    msg('acc-msg', /Invalid login/i.test(err.message) ? 'E-mail o password non corrette.' : err.message);
+    msg('acc-msg', /Invalid login/i.test(err.message) ? ERRATE : erroreIt(err));
   } finally { $('acc-invia').disabled = false; }
 };
 $('acc-dimenticata').onclick = async () => {
-  let email = $('acc-email').value.trim();
+  const email = $('acc-email').value.trim();
   if (!sb) return msg('acc-msg', 'L\'archivio non è ancora collegato.');
-  if (email && !email.includes('@')) { const r = await sb.rpc('email_per_accesso', { p_utente: email }); email = r.data || ''; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi prima la tua e-mail o il nome utente, poi premi "Password dimenticata?".');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('acc-msg', 'Scrivi qui sopra la tua e-mail (non il nome utente), poi premi "Password dimenticata?". Se non hai un\'e-mail collegata, chiedi all\'amministratore.');
   if (senzaEmail(email)) return msg('acc-msg', 'Questo account non ha un\'e-mail collegata: chiedi all\'amministratore una nuova password.');
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   msg('acc-msg', error ? error.message : 'Se l\'indirizzo è registrato, ti arriva un\'e-mail con il link per scegliere una nuova password.', !error);
@@ -623,6 +665,7 @@ async function sezioneUtenti(corpo) {
     sb.from('app_elenco').select('codice,nome,ordine').order('ordine'),
     sb.from('sezioni').select('codice,app,nome,ordine,ruolo_minimo').order('ordine'),
   ]);
+  const r5 = await sb.from('esterni_lavori').select('utente,lavoro').order('lavoro'), lavoriDi = u => (r5.data || []).filter(x => x.utente === u).map(x => x.lavoro).join(', ');
   const err = r1.error || r2.error || r3.error || r4.error;
   if (err) { corpo.innerHTML = `<p class="msg err">${esc(err.message)}</p>`; return; }
   const utenti = r1.data, perm = r2.data, apps = r3.data, sez = r4.data.filter(z => z.ruolo_minimo !== 'admin');
@@ -663,7 +706,10 @@ async function sezioneUtenti(corpo) {
           <label class="interruttore"><input type="checkbox" data-disatt="${u.id}" ${u.disattivato ? 'checked' : ''} ${io ? 'disabled' : ''}> Disattivato</label>
         </div>
         ${u.ruolo === 'admin' ? '<p class="sotto" style="margin:0">L\'amministratore ha accesso a tutte le sezioni.</p>'
-          : `<details class="perm-dett"><summary>Accesso alle app e alle sezioni</summary>${blocchi}</details>`}
+          : `<details class="perm-dett"${u.ruolo === 'external' ? ' open' : ''}><summary>Accesso alle app e alle sezioni</summary>${u.ruolo !== 'external' ? '' : r5.error
+            ? '<p class="sotto">Per assegnare i lavori va prima eseguito su Supabase lo script supabase/correzioni_25_12_2026.sql.</p>'
+            : `<div class="campo"><label for="lv-${u.id}">Lavori assegnati (numeri separati da virgola)</label><input id="lv-${u.id}" type="text" value="${esc(lavoriDi(u.id))}" data-lavori="${u.id}" autocapitalize="characters" spellcheck="false" placeholder="es. C26181, C26182">
+              <small class="sotto">L'esterno vede solo i documenti, gli impianti e i file di questi lavori. Vuoto = non vede nessun documento. Nei computi vede anche i prezzi.</small></div>`}${blocchi}</details>`}
         <details class="perm-dett"><summary>E-mail e password</summary>
           <div class="griglia-campi">
             <div class="campo"><label for="em-${u.id}">E-mail collegata</label>
@@ -721,6 +767,12 @@ async function sezioneUtenti(corpo) {
     const t = e.target; let r;
     if (t.dataset.ruolo) r = await sb.from('profili').update({ ruolo: t.value }).eq('id', t.dataset.ruolo);
     else if (t.dataset.disatt) r = await sb.from('profili').update({ disattivato: t.checked }).eq('id', t.dataset.disatt);
+    else if (t.dataset.lavori) {
+      const v = [...new Set(t.value.split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean))];
+      r = await sb.from('esterni_lavori').delete().eq('utente', t.dataset.lavori);
+      if (!r.error && v.length) r = await sb.from('esterni_lavori').insert(v.map(lavoro => ({ utente: t.dataset.lavori, lavoro })));
+      if (!r.error) t.value = v.join(', ');
+    }
     else if (t.dataset.utente) {
       const v = t.value.trim().toLowerCase();
       if (!/^[a-z0-9._-]{3,30}$/.test(v)) { avviso('err', 'Il nome utente deve avere da 3 a 30 caratteri: lettere, numeri, punto, trattino.'); return; }
@@ -732,7 +784,7 @@ async function sezioneUtenti(corpo) {
       r = t.value ? await sb.from('permessi').upsert({ utente, app, sezione, livello: t.value })
                   : await sb.from('permessi').delete().match({ utente, app, sezione });
     } else return;
-    if (r.error) avviso('err', 'Modifica non salvata: ' + esc(r.error.message));
+    if (r.error) { avviso('err', 'Modifica non salvata: ' + esc(erroreIt(r.error))); if (t.dataset.ruolo || t.dataset.disatt) sezioneUtenti(corpo); }
     else { avviso('ok', 'Salvato.'); if (t.dataset.ruolo) sezioneUtenti(corpo); }
   });
 }
@@ -745,7 +797,35 @@ function sezioneBackup(corpo) {
     Con il piano gratuito di Supabase non ci sono copie automatiche dell'archivio centrale: scarica i backup con regolarità e tienili in una cartella sincronizzata.</p>
     <div class="lista">${APPS.map(([k, n, i, l]) => `<button class="riga" data-bk="${k}" data-lab="${esc(l)}" data-nome="${esc(n)}" data-ico="${i}">
       <span class="riga-ico"><i class="ti ti-${i}" aria-hidden="true"></i></span><span class="riga-testo"><b>${esc(n)}</b><small>Apri ${esc(l)}</small></span>
-      <i class="ti ti-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>`;
+      <i class="ti ti-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>
+    <div class="card" style="margin-top:12px"><h2 style="margin-top:0"><i class="ti ti-calculator" aria-hidden="true"></i> Calcolo impianto TV</h2>
+      <p class="sotto">I disegni TV <b>non sono nel backup di Gestione cavi</b>: si salvano da qui.</p>
+      <div class="azioni"><button type="button" class="btn" id="tv-bk"><i class="ti ti-download" aria-hidden="true"></i>Scarica i disegni TV</button>
+        <button type="button" class="btn" id="tv-rip"><i class="ti ti-refresh" aria-hidden="true"></i>Ripristina da file</button><input type="file" id="tv-file" accept=".json,application/json" hidden></div>
+      <p class="msg" id="tv-msg" role="status"></p></div>
+    <p class="sotto">I file allegati (foto, PDF, autotest) non sono nei backup delle app: stanno nell'archivio file di Supabase.</p>`;
+  $('tv-bk').onclick = async () => {
+    const { archivio } = await import('../sezioni/calcolo_tv_archivio.js');
+    try {
+      const d = (await archivio(sb).elenco()).map(({ id, dati }) => ({ id, dati }));
+      if (!d.length) return msg('tv-msg', 'Nessun disegno TV da salvare.', true);
+      const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify({ tipo: 'fusaro-tv', versione: 1, data: new Date().toISOString(), disegni: d })], { type: 'application/json' }));
+      a.href = u; a.download = `Backup_TV_${new Date().toLocaleDateString('sv-SE')}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
+      msg('tv-msg', `${d.length} ${d.length === 1 ? 'disegno salvato' : 'disegni salvati'} nel file.`, true);
+    } catch (e) { msg('tv-msg', 'Backup non riuscito. ' + erroreIt(e)); }
+  };
+  $('tv-rip').onclick = () => $('tv-file').click();
+  $('tv-file').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      let j; try { j = JSON.parse(await f.text()); } catch { return msg('tv-msg', 'Il file non è un backup valido.'); }
+      if (j?.tipo !== 'fusaro-tv' || !Array.isArray(j.disegni) || j.disegni.some(x => !x?.id || typeof x.dati !== 'object' || !x.dati)) return msg('tv-msg', 'Il file non è un backup dei disegni TV.');
+      const { archivio } = await import('../sezioni/calcolo_tv_archivio.js'), a = archivio(sb), gia = new Set((await a.elenco()).map(x => x.id)), n = j.disegni.filter(x => gia.has(x.id)).length;
+      if (!confirm(`${j.disegni.length} disegni nel file: ${j.disegni.length - n} nuovi, ${n} già presenti che verranno sostituiti con quelli del file. Procedere?`)) return;
+      for (const x of j.disegni) await a.salva(String(x.id), x.dati);
+      msg('tv-msg', `Ripristinati ${j.disegni.length} disegni.`, true);
+    } catch (err) { msg('tv-msg', 'Ripristino non riuscito. ' + erroreIt(err)); }
+  };
   corpo.querySelector('.lista').onclick = e => {
     const b = e.target.closest('[data-bk]'); if (!b) return;
     apriScheda({ codice: 'backup-' + b.dataset.bk, nome: 'Backup · ' + b.dataset.nome.split(' ').pop(), icona: b.dataset.ico, pagina: `app/${b.dataset.bk}/?apri=${b.dataset.lab}` });
@@ -754,7 +834,7 @@ function sezioneBackup(corpo) {
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '23/12/2026 · 49';
+const VERSIONE = '25/12/2026 · 50';
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');

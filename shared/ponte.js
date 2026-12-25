@@ -79,11 +79,20 @@
   const datiLogo = l => (l && typeof l === 'object' ? (l.data || l.url || '') : (typeof l === 'string' ? l : '')) || '';
   function logoInImpostazioni(o) {
     const c = logoLocale();
-    if (!LOGO_SEZ || !o || c === undefined) { if (LOGO_SEZ && o && logoVisto === undefined) logoVisto = datiLogo(o[LOGO_SEZ] && o[LOGO_SEZ].logo); return o; }
+    if (!LOGO_SEZ || !o || c === undefined) { if (LOGO_SEZ && o && logoVisto === undefined) logoVisto = datiLogo(o[LOGO_SEZ] && o[LOGO_SEZ].logo); if (LOGO_SEZ && o && ragLocale().rag) { const s = { ...(o[LOGO_SEZ] || {}) }; nomeImpresa(s); return { ...o, [LOGO_SEZ]: s }; } return o; }
     const s = { ...(o[LOGO_SEZ] || {}) };
+    nomeImpresa(s);
     s.logo = c ? { ...(s.logo && typeof s.logo === 'object' ? s.logo : {}), data: c.d, url: c.d, mime: c.mime, w: c.w, h: c.h } : null;
     logoVisto = c ? c.d : '';
     return { ...o, [LOGO_SEZ]: s };
+  }
+  // Ragione sociale nei report di Cavi e Domotica: quella di «La mia impresa», finché non se ne scrive una diversa
+  const RAG_K = 'fusaro-impresa', DI_SERIE = /^\s*(fusaro impianti s\.?r\.?l\.?)?\s*$/i;
+  const ragLocale = () => { try { return JSON.parse(g.call(localStorage, RAG_K)) || {}; } catch (e) { return {}; } };
+  window.fzAzienda = () => ragLocale().rag || '';
+  function nomeImpresa(s) {
+    const c = { cavi: 'azienda', pulsantiere: 'runHead' }[APP], r = ragLocale(); if (!c || !r.rag) return;
+    if (DI_SERIE.test(s[c] || '') || s[c] === r.prima) s[c] = r.rag;
   }
   function logoDaImpostazioni(o) {
     if (!LOGO_SEZ || !o) return;
@@ -193,7 +202,7 @@
   // L'aspetto è stato cambiato altrove (pagina iniziale o altra scheda): ricarico l'app, ma mai mentre si scrive
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.fz !== 'look') return;
-    const via = () => { if (window.fzScrivendo && window.fzScrivendo()) return setTimeout(via, 1500); location.reload(); };
+    const via = () => { if ((window.fzScrivendo && window.fzScrivendo()) || (window.fzStato && (window.fzStato.occupata() || window.fzStato.daSalvare()))) return setTimeout(via, 1500); location.reload(); };
     setTimeout(via, 200);
   });
   window.addEventListener('message', e => {
@@ -252,7 +261,45 @@ html[data-fz-unico] :is(.btn,.btn-sm,.ibtn,.ghost,.cotab,.tab,select,summary,.fi
 html[data-fz-unico] :is(.gd-b,.ibtn){min-width:40px;min-height:40px}
 html[data-fz-unico] :is(.btn-sm,.btn.sm):not(.marr *){min-width:40px;justify-content:center}
 html[data-fz-unico] summary:not(.btn){min-height:0;padding-top:10px;padding-bottom:10px}
-html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=password],:not([type])){min-height:40px}}`;
+html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=password],:not([type])){min-height:40px}}
+/* pulsante principale premuto: il testo restava dello stesso colore del fondo */
+html[data-fz-unico] .btn-pri[aria-pressed="true"]{color:var(--accent-ink)!important}
+/* campo numerico con un testo che non è un numero */
+html[data-fz-unico] input[data-fz-nonnumero]{border-color:#b42318!important;box-shadow:0 0 0 2px color-mix(in srgb,#b42318 35%,transparent)!important}
+/* contrasti in penombra (almeno 4,5) */
+html[data-fz-unico] .pp.pp.pp.pp[data-ui="dim"]{--mute:#d3d7db;--ok:#b4ecca;--bad:#ffc6be;--warn:#f7d692}
+html[data-fz-unico] .pp[data-ui="dim"] .cmd-pr{color:color-mix(in srgb,var(--accent) 55%,#fff)}
+html[data-fz-unico] .pp:not([data-ui="dim"]):not([data-ui="dark"]) .chip-trel{color:color-mix(in srgb,var(--f-trel) 82%,#000)}
+html[data-fz-unico] .kf{opacity:1!important}html[data-fz-unico] .blank{opacity:1!important}
+html[data-fz-unico][data-theme="mid"]{--fz-mid:1}
+html[data-fz-unico][data-theme="mid"]{--mute:#dfe5ea!important}
+html[data-fz-unico][data-theme="mid"] .chip.c-sub{color:#f2f6f8!important}
+/* telefono: niente scorrimento laterale, i testi vanno a capo */
+@media (max-width:640px){
+html[data-fz-unico] body :where(div,section,form,header,footer,article,aside,main,nav,label,fieldset,details,summary,ul,li,p){min-width:0}
+html[data-fz-unico] body :where(.grid,.fld)>:where(span,b,button,input,select,textarea){min-width:0}
+html[data-fz-unico] .fchip{flex:none;max-width:100%}
+html[data-fz-unico] .hm-tile{padding:10px 8px 10px 10px;gap:8px;font-size:13.5px}html[data-fz-unico] .hm-tile .hm-ic{width:38px;height:38px}html[data-fz-unico] .hm-cell>.hm-gd{display:none!important}html[data-fz-unico] .hm-tile{width:100%;min-width:0}html[data-fz-unico] .hm-tile .hm-lb{hyphens:auto}
+html[data-fz-unico] :where(.hm,.hm-resume,.hm-prow,.hm-row,.panel,.card,.banner){max-width:100%}
+html[data-fz-unico] :is(.hm-resume,.hm-prow,.hm-row,.hm-card) :is(b,span,small){white-space:normal;overflow-wrap:anywhere}
+html[data-fz-unico] :is(.dcard-acts,td .row[style*="margin-left:auto"],.row:has(> [data-coopen]):has(> [data-codel])){display:flex!important;flex-wrap:wrap!important}html[data-fz-unico] :is(.dcard-acts,.row:has(> [data-codel]))>.btn{flex:1 1 auto;padding:9px 10px}
+html[data-fz-unico] .hm-prow{flex-wrap:wrap}html[data-fz-unico] .hm-prow b{flex:1 1 40%;overflow-wrap:break-word}html[data-fz-unico] .hm-prow .r{flex:0 1 auto;margin-left:0;white-space:normal;overflow-wrap:break-word}
+html[data-fz-unico] .fold-h>.shrink-0{flex-shrink:1!important}
+html[data-fz-unico] .chip:not(button),html[data-fz-unico] .chip:not(button) *{white-space:normal;overflow-wrap:break-word}
+html[data-fz-unico] :is(h1,h2,h3,p,td,th,label,small,.hint,.mute,.muted){overflow-wrap:break-word}
+html[data-fz-unico] :is(.btn,.btn-sm,button.primary,button.small,a.btn):not(.ibtn):not(:has(.truncate)){max-width:100%;white-space:normal;height:auto;overflow-wrap:break-word}
+}
+/* dita: altezza dei comandi che erano rimasti piccoli */
+@media (pointer:coarse),(max-width:820px){
+html[data-fz-unico] :is(button.chip,.colbtn,.steps button,.fcats button,.flow button,button.small,.catfl button,.st-b,.tree,button.lhead):not(.marr *){min-height:44px}
+html[data-fz-unico] :is(button.chip,.colbtn){padding-top:6px;padding-bottom:6px}
+html[data-fz-unico] .chipx{min-width:32px;min-height:32px}
+html[data-fz-unico] input:is([type=checkbox],[type=radio]){width:22px;height:22px;flex:none}
+html[data-fz-unico] label:has(> input:is([type=checkbox],[type=radio])){min-height:44px;align-items:center}
+html[data-fz-unico] td:has(> input[type=checkbox]),html[data-fz-unico] th:has(> input[type=checkbox]){min-width:40px;padding:10px 8px}
+html[data-fz-unico] input[type=range]{min-height:32px}
+}`;
+
   // Il menu dell'app si apre allineato al suo pulsante; se uscirebbe dallo schermo lo sposto dentro
   function sistemaMenu() {
     document.querySelectorAll('.mn-p').forEach(p => {
@@ -432,6 +479,65 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
     else location.href = BASE + (azione === 'utenti' ? '#/s/utenti' : '#/' + azione);
   }, true);
 
+  // Avviso breve in basso, con un pulsante facoltativo
+  let timerAvviso = 0;
+  function avvisino(testo, azione, etichetta, ms) {
+    let el = document.getElementById('fz-avvisino');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'fz-avvisino'; el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483300;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 24px));padding:12px 16px;border-radius:12px;background:#20262c;color:#f4f6f8;border:1px solid rgba(255,255,255,.18);box-shadow:0 12px 32px -10px rgba(0,0,0,.6);font:14.5px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+      document.body.appendChild(el);
+    }
+    el.hidden = false; el.style.display = 'flex'; el.innerHTML = `<span style="flex:1 1 200px">${escH(testo)}</span>`;
+    const via = () => { el.style.display = 'none'; };
+    if (azione) { const b = document.createElement('button'); b.type = 'button'; b.textContent = etichetta; b.style.cssText = 'min-height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer'; b.onclick = e => { e.stopPropagation(); via(); azione(); }; el.appendChild(b); }
+    clearTimeout(timerAvviso); timerAvviso = setTimeout(via, ms || 9000);
+  }
+
+
+  // ---------- Numeri scritti con il punto delle migliaia o con l'unità ----------
+  // Le app leggevano «1.250» come 1,25 e «10 m» come 0, senza dirlo. Uscendo dal campo il numero si sistema e lo si dice:
+  // punto seguito da tre cifre = migliaia; la virgola è per i decimali. I valori già salvati non si toccano.
+  const CAMPO_NUM = '[inputmode=decimal],[type=number],[data-voce][data-k=q],[data-voce][data-k=prezzo],[data-mis]:not([data-k=d]),[data-csq$=":c"],[data-an]:not([data-an$=":d"]):not([data-an$=":cod"]):not([data-an$=":um"])';
+  const MIGLIAIA = /(^|[^\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(,\d+)?(?![\d.,])/g;
+  const UNITA = /^([-+]?\s*[\d.,\s]*\d[\d.,]*)\s*(?:€|euro|eur|%|m|mt|ml|metri|mq|m²|m2|mc|m³|m3|cad\.?|cadauno|pz\.?|pezzi|n\.?|nr\.?|h|ore|min\.?|minuti|kg|kw|kwp|kwh|w|v|a|ka|va|kva)$/i;
+  const imp1 = (el, v) => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); d.set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  function sistemaNumero(v0, metri) {
+    let v = String(v0).trim(), note = '';
+    if (!v || /[a-z]{3,}\s*[a-z]/i.test(v)) return { v: String(v0), note };
+    const e = v.replace(/^(€|euro)\s*/i, ''), u = UNITA.exec(e);
+    if (u) { v = u[1].trim(); note = 'unita'; } else if (e !== v) { v = e; note = 'unita'; }
+    if (/^[-+]?\d{1,3}([ '’]\d{3})+(,\d+)?$/.test(v)) { v = v.replace(/[ '’]/g, ''); note = note || 'spazi'; }
+    const w = v.replace(MIGLIAIA, (t, a, b, c) => metri && !c && (b.match(/\./g) || []).length === 1 ? t : a + b.replace(/\./g, '') + (c || ''));
+    if (w !== v) { v = w; note = 'migliaia'; }
+    return { v: note ? v : String(v0), note };
+  }
+  window.fzNumero = sistemaNumero;   // per le prove
+  function esceDalNumero(el) {
+    if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly || !el.matches(CAMPO_NUM) || el.dataset.fzVisto === el.value) return;
+    const prima = el.value, metri = APP === 'luci' && /\((m|cm|mm)\)/.test((el.closest('label') || {}).innerText || '');
+    const r = sistemaNumero(prima, metri);
+    if (r.note) {
+      imp1(el, r.v);
+      if (r.note === 'migliaia') {
+        const dec = /^-?\d{1,3}\.\d{3}$/.test(prima.trim()) ? (el.type === 'number' ? prima.trim() : prima.trim().replace('.', ',')) : null;
+        avvisino(`«${prima.trim()}» letto come ${r.v}. Il punto separa le migliaia, la virgola i decimali.`, dec && (() => {
+          const c = el.isConnected ? el : [...document.querySelectorAll(CAMPO_NUM)].find(x => x.value === r.v); if (!c) return;
+          c.focus(); imp1(c, dec); c.dispatchEvent(new Event('change', { bubbles: true })); c.dataset.fzVisto = dec;
+        }), dec && 'Intendevo ' + dec);
+      }
+    }
+    // resta qualcosa che l'app non sa leggere: lo segnalo, altrimenti varrebbe zero senza dirlo
+    const t = el.value.trim(); let ok = true;
+    if (t) { try { ok = APP === 'commesse' ? (0, eval)('Computi').pn(t) != null : isFinite(parseFloat(t.replace(',', '.'))); } catch (e) { ok = true; } }
+    el.toggleAttribute('data-fz-nonnumero', !ok); el.setAttribute('aria-invalid', String(!ok)); if (ok) el.removeAttribute('aria-invalid');
+    if (!ok) avvisino(`«${t}» non è un numero: il campo vale zero. Scrivi solo la cifra, per esempio 12,50.`);
+  }
+  // prima dei gestori dell'app (fase di cattura), così l'app riceve già il numero giusto
+  window.addEventListener('change', e => esceDalNumero(e.target), true);
+  window.addEventListener('focusout', e => esceDalNumero(e.target), true);
+  window.addEventListener('keydown', e => { if (e.key === 'Enter') esceDalNumero(e.target); }, true);
+
   // Senza archivio collegato le app lavorano come prima in modalità locale.
   if (!configurato || !APP) return;
 
@@ -440,7 +546,7 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
   function avvia() {
     if (pronto) return pronto;
     pronto = (async () => {
-      const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+      const { createClient } = await import(BASE + 'shared/vendor/supabase.js');
       sb = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
         auth: { persistSession: true, autoRefreshToken: true, storageKey: 'fusaro-sessione' },
       });
@@ -449,10 +555,14 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       const [{ data: p }, { data: l }, { data: tutti }] = await Promise.all([
         sb.from('profili').select('*').eq('id', session.user.id).maybeSingle(),
         sb.rpc('livello_app', { p_app: APP }),
-        sb.from('profili').select('id,email,nome,ruolo,disattivato,utente'),
+        sb.from('profili').select('id,email,nome,ruolo,disattivato,utente,creato'),
       ]);
       if (!p || p.disattivato) { vaiA(BASE); throw new Error('account non attivo'); }
       me = p; livello = l || 'nessuno'; profili = tutti || [p];
+      if (ident && ident.uid === p.id && ident.id !== idApp(p)) {   // il nome dentro le app è cambiato: riparto con quello giusto
+        ident.id = idApp(p); st.call(localStorage, 'fusaro-identita', JSON.stringify(ident));
+        if (P.sessione && !sessionStorage.getItem('fz-ident')) { sessionStorage.setItem('fz-ident', '1'); location.reload(); await new Promise(() => {}); }
+      }
       if (p.preferenze && p.preferenze.look) { try { st.call(localStorage, LOOK_K, JSON.stringify({ ...LOOK_BASE, ...p.preferenze.look })); } catch (e) {} }
       if (livello === 'nessuno') { vaiA(BASE + '?negato=' + encodeURIComponent(APP)); throw new Error('nessun accesso'); }
       tokenAlSW(session);
@@ -470,7 +580,9 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
   }
 
   // Nome utente dentro l'app: 'admin' per l'amministratore, altrimenti la parte dell'e-mail prima della @
-  const idApp = p => p.ruolo === 'admin' ? 'admin'
+  // Con più amministratori solo il primo creato resta 'admin' (è l'autore dei documenti già salvati), gli altri hanno il loro nome.
+  const primoAdmin = () => (profili || []).filter(p => p.ruolo === 'admin').sort((a, b) => String(a.creato || '').localeCompare(String(b.creato || '')))[0];
+  const idApp = p => p.ruolo === 'admin' && (!primoAdmin() || primoAdmin().id === p.id) ? 'admin'
     : (p.utente || String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id);
 
   // ---------- Archivio in memoria, allineato con il database ----------
@@ -484,6 +596,225 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
     : o && typeof o === 'object' ? '{' + Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stabile(o[k])).join(',') + '}'
     : JSON.stringify(o === undefined ? null : o);
   const uguali = (a, b) => a === b || stabile(a) === stabile(b);
+
+  // ---------- Più persone sullo stesso documento ----------
+  // Ogni documento ha la data della sua ultima versione: al salvataggio il database controlla che sia ancora quella
+  // (funzione salva_documento). Se intanto l'ha cambiato un altro, si uniscono le due modifiche; se hanno toccato
+  // lo stesso dato si chiede quale tenere. Mai più sovrascritture senza avviso.
+  const versioni = new Map(), estranei = new Map(), inVolo = new Map();
+  const kv = (app, perc, id) => app + '|' + perc + '|' + id;
+  const tempoV = s => Date.parse(s) || 0;
+  const ultimoVince = (perc, id) => /^team\/(auth|backup)(\/|$)/.test(perc) || (perc === 'team' && id !== 'settings');
+  const META = new Set(['updatedAt', 'by', 'updatedBy', 'updatedUser', 'aggiornato', 'modificatoDa', '_at', 'nvoci', 'tot', 'nvars', 'seen']);
+  const conId = (a, k) => Array.isArray(a) && a.every(x => x && typeof x === 'object' && x[k] != null) && new Set(a.map(x => x[k])).size === a.length;
+  const oggetto = x => x && typeof x === 'object' && !Array.isArray(x);
+  // P = versione di partenza, M = la mia, T = quella dell'altro. 'tieni' = 'mia' | 'sua' per i dati toccati da entrambi
+  function unisci3(P, M, T, tieni) {
+    const conflitti = []; let prese = 0;
+    const scelta = (via, m, t) => { conflitti.push({ via, mio: m, suo: t }); return tieni === 'sua' ? t : m; };
+    const giro = (p, m, t, via) => {
+      if (uguali(m, t)) return m;
+      if (uguali(t, p)) return m;
+      if (uguali(m, p)) { prese++; return t; }
+      if (oggetto(m) && oggetto(t)) {
+        const o = {}, pp = oggetto(p) ? p : {};
+        new Set([...Object.keys(m), ...Object.keys(t)]).forEach(k => {
+          if (META.has(k)) { o[k] = m[k] !== undefined ? m[k] : t[k]; return; }
+          if ((k === 'hist' || k === 'storia') && Array.isArray(m[k]) && Array.isArray(t[k])) { o[k] = storie(k, m[k], t[k]); return; }
+          const v = giro(pp[k], m[k], t[k], [...via, k]); if (v !== undefined) o[k] = v;
+        });
+        return o;
+      }
+      if (Array.isArray(m) && Array.isArray(t)) {
+        const pa = Array.isArray(p) ? p : [], ch = ['id', 'uid', '_id'].find(k => conId(m, k) && conId(t, k) && conId(pa, k));
+        if (ch) {
+          const mp = new Map(pa.map(x => [x[ch], x])), mm = new Map(m.map(x => [x[ch], x])), mt = new Map(t.map(x => [x[ch], x])), out = [];
+          const dentro = new Set();
+          const nome = x => String(x.desc || x.titolo || x.nome || x.name || x.den || x.d || x.sigla || '').slice(0, 60);
+          const metti = id => {
+            if (dentro.has(id)) return; dentro.add(id);
+            const a = mp.get(id), b = mm.get(id), c = mt.get(id), v = [...via, nome(b || c || a) || 'riga'];
+            if (b && c) out.push(giro(a, b, c, v));
+            else if (b && !a) out.push(b);
+            else if (c && !a) { prese++; out.push(c); }
+            else if (b && a) { if (uguali(a, b)) prese++; else if (scelta(v, b, undefined) !== undefined) out.push(b); }   // l'altro l'ha eliminato
+            else if (c && a) { if (!uguali(a, c) && scelta(v, undefined, c) !== undefined) out.push(c); }                  // l'ho eliminato io
+          };
+          const ordM = m.map(x => x[ch]), ordP = pa.map(x => x[ch]).filter(id => mm.has(id));
+          const base = uguali(ordM.filter(id => mp.has(id)), ordP) ? [t, m] : [m, t];   // ordine cambiato da me: vale il mio
+          const ids = base[0].map(x => x[ch]);
+          base[1].forEach((x, i) => { if (ids.includes(x[ch])) return; const pr = base[1].slice(0, i).reverse().find(y => ids.includes(y[ch])); ids.splice(pr ? ids.indexOf(pr[ch]) + 1 : 0, 0, x[ch]); });
+          ids.forEach(metti);
+          return out;
+        }
+        if (pa.length === m.length && m.length === t.length) return m.map((x, i) => giro(pa[i], x, t[i], [...via, i + 1]));
+      }
+      return scelta(via, m, t);
+    };
+    const storie = (k, a, b) => {
+      const c = k === 'hist' ? 'at' : 't', q = k === 'hist' ? 'by' : 'u', m = new Map();
+      [...b, ...a].forEach(x => x && m.set(x[c] + '|' + x[q], x));
+      const v = [...m.values()].sort((x, y) => (x[c] < y[c] ? -1 : x[c] > y[c] ? 1 : 0));
+      return k === 'hist' ? v.reverse().slice(0, 25) : v.slice(-40);
+    };
+    return { dati: giro(P, M, T, []), conflitti, prese };
+  }
+  const nomeDi = uid => { if (me && uid === me.id) return 'tu, da un\'altra scheda o da un altro dispositivo'; const p = profili.find(x => x.id === uid); return p ? (p.nome || p.utente || 'un altro utente') : 'un altro utente'; };
+  const titoloDoc = d => { d = d || {}; const v = d.values || {}; return pulito(d.titolo || d.name || d.nome || (v.dico_num && 'DiCo ' + v.dico_num) || (d.anag && d.anag.nome) || d.num || d.desc || d.den || 'documento'); };
+  const comeCopia = d => {
+    const o = copia(d), x = ' (copia di ' + (me.nome || idApp(me)) + ' ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + ')';
+    const k = ['titolo', 'name', 'nome', 'desc', 'den', 'num'].find(c => pulito(o[c]));
+    if (k) o[k] += x; else if (o.values && o.values.dico_num) { o.values.dico_num += '-copia'; o.numManual = true; } else if (o.anag) o.anag.nome = pulito(o.anag.nome) + x;
+    delete o.hist; return o;
+  };
+  const CAMPI = { q: 'quantità', prezzo: 'prezzo', desc: 'descrizione', d: 'descrizione', um: 'U.M.', cod: 'codice', titolo: 'titolo', note: 'note', iva: 'IVA', rib: 'ribasso', sic: 'sicurezza', values: '', voci: '', capitoli: '', misure: 'misure', an: 'analisi', costo: 'costo', riep: 'riepilogo', costi: 'costi e ricarichi', cop: 'copertina', quadri: '', colonne: '', rows: '', anag: 'dati generali' };
+  const testoV = v => v === undefined ? 'eliminato' : v == null || v === '' ? 'vuoto' : typeof v === 'object' ? 'modificato' : String(v).slice(0, 60);
+
+  // Finestra con le scelte (pulsanti grandi, una sotto l'altra sul telefono). Restituisce il valore del pulsante premuto
+  function finestra(titolo, corpoHtml, scelte) {
+    return new Promise(ok => {
+      const el = document.createElement('div'); el.className = 'fz-fin';
+      const sfondo = coloreSolido(document.querySelector('.card, .panel') || document.body), chiaro = (() => { const m = sfondo.match(/\d+/g).map(Number); return (m[0] * .299 + m[1] * .587 + m[2] * .114) > 140; })();
+      el.style.cssText = `--b:${sfondo};--t:${chiaro ? '#1b1f24' : '#eef1f4'};--a:${chiaro ? '#a4521a' : '#e08a4c'};--ai:${chiaro ? '#fff' : '#16100b'}`;
+      el.innerHTML = `<div class="fz-fin-c" role="alertdialog" aria-modal="true" aria-labelledby="fz-fin-t"><h2 id="fz-fin-t">${escH(titolo)}</h2><div class="fz-fin-b">${corpoHtml}</div><div class="fz-fin-p">${scelte.map((s, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="pri"'}>${escH(s[1])}</button>`).join('')}</div></div>`;
+      if (!document.getElementById('fz-fin-css')) {
+        const c = document.createElement('style'); c.id = 'fz-fin-css';
+        c.textContent = '.fz-fin{position:fixed;inset:0;z-index:2147483400;display:grid;place-items:center;padding:16px;background:rgba(10,14,18,.55);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
+          '.fz-fin-c{width:min(520px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:20px;border-radius:16px;background:var(--b);color:var(--t);border:1px solid color-mix(in srgb,var(--t) 16%,transparent);display:grid;gap:14px;overflow-wrap:anywhere}' +
+          '.fz-fin h2{margin:0;font-size:18px;line-height:1.3;color:inherit}.fz-fin p{margin:0 0 8px;color:inherit}.fz-fin ul{margin:0;padding-left:20px}.fz-fin li{margin:4px 0}' +
+          '.fz-fin-p{display:grid;gap:8px}.fz-fin-p button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--t) 28%,transparent);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}' +
+          '.fz-fin-p .pri{background:var(--a);border-color:var(--a);color:var(--ai)}.fz-fin-p button:focus-visible{outline:2px solid var(--a);outline-offset:2px}';
+        document.head.appendChild(c);
+      }
+      document.body.appendChild(el);
+      const prima = document.activeElement;
+      const fine = i => { el.remove(); try { prima && prima.focus && prima.focus({ preventScroll: true }); } catch (e) {} ok(scelte[i][0]); };
+      el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) fine(+b.dataset.i); });
+      el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab') { const b = [...el.querySelectorAll('button')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); } });
+      el.querySelector('button').focus({ preventScroll: true });
+    });
+  }
+  // Salvataggi in corso o non ancora partiti, e modifiche non salvate: lo chiedono la pagina iniziale prima di chiudere
+  // una scheda e il browser prima di uscire
+  const editorCommesse = () => { try { return APP === 'commesse' && !!S0().me && (() => { const z = S0(); return !!((z.view === 'edit' || z.view === 'medit') && z.dirty) || !!(z.view === 'coedit' && z.coedit && z.coedit.dirty) || !!(z.view === 'qedit' && z.qdirty) || !!(z.view === 'muedit' && z.mudirty) || !!(z.view === 'cbedit' && z.cbdirty); })(); } catch (e) { return false; } };
+  const S0 = () => (0, eval)('typeof S === "undefined" ? {} : S');   // lo stato dell'app Commesse
+  window.fzStato = {
+    occupata: () => inVolo.size > 0 || !!(window.fzOccupata && window.fzOccupata()) || (APP !== 'commesse' && Date.now() - ultimoTasto < 1200 && !!campoToccato),
+    daSalvare: () => editorCommesse(),
+    salva: () => { try { const a = document.activeElement; if (a && a.blur) a.blur(); if (window.fzSalvaSubito) window.fzSalvaSubito(); } catch (e) {} },
+  };
+  addEventListener('beforeunload', e => { if (window.fzStato.occupata() || window.fzStato.daSalvare()) { window.fzStato.salva(); fermaUscita(e); } });
+
+  // Una versione arrivata dal server, scritta da altri: la ricordo finché non so che l'app l'ha recepita
+  function daServer(app, perc, id, dati, agg, da, cacheM, applicaFn) {
+    const k = kv(app, perc, id), v = versioni.get(k);
+    if (inVolo.get(k)) return;                                            // sto salvando proprio questo: decide il salvataggio
+    if (agg && v && tempoV(agg) < tempoV(v)) return;                      // avviso arrivato in ritardo
+    const prima = cacheM.get(id);
+    if (dati === undefined) { estranei.delete(k); return applicaFn(perc, id, undefined); }   // la versione resta: salvando si avvisa che è stato eliminato
+    if (agg) versioni.set(k, agg);
+    if (prima !== undefined && !uguali(senzaCred(app, perc, prima), senzaCred(app, perc, dati)) && !ultimoVince(perc, id)) {
+      const e = estranei.get(k);
+      estranei.set(k, { prima: e && !(e.quando && Date.now() - e.quando > 2500) ? e.prima : senzaCred(app, perc, prima), dopo: dati, da });
+    }
+    applicaFn(perc, id, dati);
+    avvisa(() => { const e = estranei.get(k); if (e) e.quando = Date.now(); });
+  }
+
+  let conVersioni = true;   // diventa false se nel database manca ancora la funzione salva_documento
+  // opz: prima (dati che l'app aveva), base (updatedAt da cui è partita la modifica), unico (campo che non può ripetersi)
+  function salvaRiga(app, perc, id, dati, opz) {
+    const k = kv(app, perc, id), turno = (inVolo.get(k) || Promise.resolve()).catch(() => {}).then(() => salvaOra(app, perc, id, dati, opz || {}));
+    inVolo.set(k, turno);
+    const fine = () => { if (inVolo.get(k) === turno) inVolo.delete(k); };
+    turno.then(fine, fine);
+    return turno;
+  }
+  async function salvaOra(app, perc, id, mia, opz) {
+    const k = kv(app, perc, id), T = () => sb.from('documenti_app');
+    const vecchio = async () => {
+      const { error } = await conRete(() => T().upsert({ app, percorso: perc, id, dati: mia }));
+      if (error) throw mappaErrore(error);
+      versioni.delete(k); return { dati: mia, unito: false };
+    };
+    if (!conVersioni || ultimoVince(perc, id)) return vecchio();
+    let invio = mia, unito = false, tieni = null, chi = null;
+    const fondi = async (P, altra, da) => {
+      let r = unisci3(P, invio, altra, tieni);
+      if (r.conflitti.length && !tieni) {
+        const righe = r.conflitti.slice(0, 5).map(c => `<li><b>${escH(c.via.map(x => CAMPI[x] === undefined ? x : CAMPI[x]).filter(x => x !== '').join(' › ') || 'contenuto')}</b>: tu «${escH(testoV(c.mio))}», altra versione «${escH(testoV(c.suo))}»</li>`).join('');
+        tieni = await finestra('Documento modificato anche da altri', `<p><b>${escH(titoloDoc(mia))}</b> è stato salvato da ${escH(nomeDi(da))} mentre lo modificavi. Avete cambiato gli stessi dati:</p><ul>${righe}${r.conflitti.length > 5 ? `<li>e altri ${r.conflitti.length - 5}</li>` : ''}</ul><p style="margin-top:10px">Tutte le altre modifiche, tue e sue, vengono tenute.</p>`,
+          [['mia', 'Tieni i miei valori'], ['sua', 'Tieni i valori dell\'altra versione'], ['copia', 'Salva la mia come copia a parte']]);
+        if (tieni === 'copia') {
+          const nid = nuovoId(), c = comeCopia(invio), { error } = await conRete(() => T().insert({ app, percorso: perc, id: nid, dati: c }));
+          if (error) throw mappaErrore(error);
+          if (app === APP) applica(perc, nid, c); else applicaComune(perc, nid, c);
+          avvisino('La tua versione è salvata come copia. Il documento resta come l\'ha salvato l\'altra persona.');
+          return altra;
+        }
+        r = unisci3(P, invio, altra, tieni);
+      }
+      chi = da; return r.dati;
+    };
+    const e = estranei.get(k);
+    if (e && (opz.base !== undefined ? opz.base !== e.dopo.updatedAt : APP === 'commesse' || !(e.quando && Date.now() - e.quando > 2500))) {
+      const x = await fondi(e.prima, e.dopo, e.da);
+      if (tieni === 'copia') { estranei.set(k, { prima: mia, dopo: x, da: e.da }); return { dati: x, unito: true }; }
+      if (!uguali(x, invio)) { invio = x; unito = true; }
+    }
+    let P = opz.prima, ver = versioni.get(k), unico = opz.unico || null;
+    for (let giro = 0; giro < 6; giro++) {
+      const { data: r, error } = await conRete(() => sb.rpc('salva_documento', { p_app: app, p_percorso: perc, p_id: id, p_dati: invio, p_base: ver || null, p_unico: unico }));
+      if (error) {
+        if (/salva_documento|schema cache|PGRST202/i.test(error.message + ' ' + error.code)) { conVersioni = false; mia = invio; return { ...(await vecchio()), unito }; }
+        throw mappaErrore(error);
+      }
+      if (r.esito === 'ok') {
+        versioni.set(k, r.aggiornato);
+        if (unito) { estranei.set(k, { prima: mia, dopo: invio, da: chi }); avvisino(`Salvato insieme alle modifiche di ${nomeDi(chi)}: controlla il risultato.`); }
+        else estranei.delete(k);
+        return { dati: invio, unito };
+      }
+      if (r.esito === 'numero') { const er = new Error('Numero già usato in un altro documento'); er.code = 'numero'; er.usati = r.usati || []; throw er; }
+      if (r.esito === 'eliminato') {
+        const s = await finestra('Documento eliminato', `<p><b>${escH(titoloDoc(mia))}</b> è stato eliminato da un altro utente mentre lo modificavi.</p>`, [['ricrea', 'Salvalo di nuovo con le mie modifiche'], ['no', 'Non salvarlo']]);
+        if (s === 'no') { versioni.delete(k); const er = new Error('Non salvato: il documento era stato eliminato da un altro utente'); er.code = 'eliminato'; throw er; }
+        ver = null; continue;
+      }
+      // cambiato da altri dopo l'ultima versione che avevo
+      if (r.dati == null) throw mappaErrore({ message: 'permission denied' });
+      if (opz.nuovo) { const er = new Error('Esiste già un documento con questo codice'); er.code = 'numero'; er.usati = []; throw er; }
+      ver = r.aggiornato;
+      const T0 = r.dati;
+      if (uguali(T0, invio)) { versioni.set(k, ver); return { dati: invio, unito }; }
+      if (P !== undefined && !uguali(P, T0)) {
+        const x = await fondi(P, T0, r.da);
+        if (tieni === 'copia') { versioni.set(k, ver); estranei.set(k, { prima: mia, dopo: x, da: r.da }); return { dati: x, unito: true }; }
+        if (!uguali(x, invio)) { invio = x; unito = true; }
+      }
+      P = T0;
+    }
+    const er = new Error('Il documento sta cambiando di continuo: riprova tra qualche secondo'); er.code = 'unavailable'; throw er;
+  }
+  // Sessione scaduta: la rinnovo e riprovo una volta, prima di dare errore
+  async function conRete(fn) {
+    let r = await fn().then(x => x, e => ({ error: e }));
+    if (r.error && /JWT|expired|PGRST30[13]/i.test((r.error.message || '') + (r.error.code || '')) && sb.auth.refreshSession) {
+      try { const n = await sb.auth.refreshSession(); if (!n.error && n.data && n.data.session) r = await fn().then(x => x, e => ({ error: e })); } catch (e) {}
+    }
+    return r;
+  }
+
+  // ---------- Credenziali degli impianti FV: raccolta a parte, solo per gli amministratori ----------
+  const CRED = 'impianti_cred', credNascoste = new Map();
+  const conAdmin = () => !!me && me.ruolo === 'admin';
+  const senzaCred = (app, perc, d) => { if (app !== 'fv' || perc !== 'impianti' || !d || d.cred === undefined) return d; const o = { ...d }; delete o.cred; return o; };
+  function conCred(id, d) {
+    if (!d) return d;
+    if (!conAdmin()) { if (d.cred !== undefined) credNascoste.set(id, d.cred); return senzaCred('fv', 'impianti', d); }
+    const c = raccolta(CRED).get(id);
+    return c && Array.isArray(c.cred) ? { ...d, cred: c.cred } : d;
+  }
 
   // Mentre si scrive in un campo, gli avvisi di dati cambiati aspettano: arrivano appena si esce dal campo
   // o dopo un attimo senza scrivere. Così l'app non ridisegna la pagina sotto le dita.
@@ -534,9 +865,10 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       const dal = new Date(Date.parse(copia.ts) - MARGINE_MS).toISOString();
       const [nuove, ids] = await Promise.all([
         scaricaTutto(percorso, 'id,dati,aggiornato', q => q.gt('aggiornato', dal)),
-        scaricaTutto(percorso, 'id'),
+        scaricaTutto(percorso, 'id,aggiornato'),
       ]);
       const m = new Map(copia.righe), vivi = new Set(ids.map(r => r.id));
+      ids.forEach(r => versioni.set(kv(APP, percorso, r.id), r.aggiornato));
       nuove.forEach(r => m.set(r.id, r.dati));
       for (const id of [...m.keys()]) if (!vivi.has(id)) m.delete(id);
       if ([...vivi].every(id => m.has(id))) {   // la copia è completa: la uso
@@ -547,7 +879,7 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       }
     }
     const righe = await scaricaTutto(percorso, 'id,dati,aggiornato');
-    righe.forEach(r => raccolta(percorso).set(r.id, r.dati));
+    righe.forEach(r => { raccolta(percorso).set(r.id, r.dati); versioni.set(kv(APP, percorso, r.id), r.aggiornato); });
     if (chiaveCopia && righe.length >= COPIA_MIN) copiaScrivi(chiaveCopia, { ts: piuRecente(righe), righe: righe.map(r => [r.id, r.dati]) });
   }
 
@@ -555,7 +887,14 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
     if (virtuale(percorso)) return Promise.resolve();
     if (alias(percorso)) return caricaAlias(percorso);
     if (!caricate.has(percorso)) caricate.set(percorso, (async () => {
-      try { await caricaRaccolta(percorso); } catch (e) { caricate.delete(percorso); throw e; }
+      try {
+        await caricaRaccolta(percorso);
+        if (APP === 'fv' && percorso === 'impianti') {   // credenziali: solo per gli amministratori, da un'altra raccolta
+          if (conAdmin()) await caricaRaccolta(CRED);
+          raccolta(percorso).forEach((d, id) => raccolta(percorso).set(id, conCred(id, d)));
+          if (conAdmin()) caricate.set(CRED, Promise.resolve());
+        }
+      } catch (e) { caricate.delete(percorso); throw e; }
       const dd = docAlias(percorso);   // un documento di questa raccolta sta nell'archivio comune
       if (dd) { await caricaComune(dd.perc); sovrapponi(percorso); }
       if (copertinaFv(percorso, 'copertina')) {   // FV: il logo della copertina viene dall'archivio comune
@@ -567,6 +906,23 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
     return caricate.get(percorso);
   }
 
+  // Confronto le versioni (solo id e data, a blocchi da 1000) e scarico soltanto i documenti cambiati
+  async function ricontrollaRaccolta(app, perc, cacheM, applicaFn, salta) {
+    const inizio = [...cacheM.keys()], righe = [];
+    for (let da = 0; ; da += 1000) {
+      const { data, error } = await sb.from('documenti_app').select('id,aggiornato').eq('app', app).eq('percorso', perc).order('id').range(da, da + 999).then(r => r, e => ({ error: e }));
+      if (error || !data) return;
+      righe.push(...data); if (data.length < 1000) break;
+    }
+    const visti = new Set(righe.map(r => r.id)); if (salta) visti.add(salta);
+    for (const r of righe) {
+      if (r.id === salta || (cacheM.has(r.id) && versioni.get(kv(app, perc, r.id)) === r.aggiornato) || inVolo.get(kv(app, perc, r.id))) continue;
+      const { data } = await sb.from('documenti_app').select('id,dati,aggiornato,aggiornato_da').eq('app', app).eq('percorso', perc).eq('id', r.id).maybeSingle().then(x => x, () => ({}));
+      if (data) daServer(app, perc, data.id, data.dati, data.aggiornato, data.aggiornato_da, cacheM, applicaFn);
+    }
+    inizio.forEach(id => { if (!visti.has(id) && cacheM.has(id)) daServer(app, perc, id, undefined, null, null, cacheM, applicaFn); });
+  }
+
   function ascolta() {
     let ok = false;
     try {
@@ -575,25 +931,21 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
           if (!r || !r.percorso || (r.app && r.app !== APP) || !caricate.has(r.percorso) || alias(r.percorso)) return;
           if (docAlias(r.percorso) && docAlias(r.percorso).id === r.id) return;
-          applica(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
+          daServer(APP, r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati, ev.new && ev.new.aggiornato, ev.new && ev.new.aggiornato_da, raccolta(r.percorso), applica);
         })
         .subscribe(stato => { if (stato === 'SUBSCRIBED') ok = true; });
       sb.channel('documenti-archivio-' + APP)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'documenti_app', filter: 'app=eq.' + COMUNE }, ev => {
           const r = ev.new && ev.new.percorso ? ev.new : ev.old;
           if (!r || !r.percorso || (r.app && r.app !== COMUNE) || !comuniCaricati.has(r.percorso)) return;
-          applicaComune(r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati);
+          daServer(COMUNE, r.percorso, r.id, ev.eventType === 'DELETE' ? undefined : ev.new.dati, ev.new && ev.new.aggiornato, ev.new && ev.new.aggiornato_da, archivioC(r.percorso), applicaComune);
         })
         .subscribe();
     } catch (e) {}
     setInterval(async () => {   // archivio comune: ricontrollo ogni 30 secondi se la scheda è visibile
       if (document.hidden) return;
       for (const perc of comuniCaricati.keys()) {
-        const { data } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc);
-        if (!data) continue;
-        const visti = new Set(data.map(r => r.id));
-        data.forEach(r => applicaComune(perc, r.id, r.dati));
-        [...archivioC(perc).keys()].forEach(id => { if (!visti.has(id)) applicaComune(perc, id, undefined); });
+        await ricontrollaRaccolta(COMUNE, perc, archivioC(perc), applicaComune);
       }
     }, 30000);
     // Se il tempo reale non è disponibile, ricontrollo ogni 20 secondi
@@ -601,11 +953,8 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       if (ok || document.hidden) return;
       for (const percorso of caricate.keys()) {
         if (alias(percorso)) continue;
-        const { data } = await sb.from('documenti_app').select('id,dati').eq('app', APP).eq('percorso', percorso);
-        if (!data) continue;
-        const dd = docAlias(percorso), visti = new Set(data.map(r => r.id)); if (dd) visti.add(dd.id);
-        data.forEach(r => { if (!(dd && r.id === dd.id)) applica(percorso, r.id, r.dati); });
-        [...raccolta(percorso).keys()].forEach(id => { if (!visti.has(id)) applica(percorso, id, undefined); });
+        const dd = docAlias(percorso);
+        await ricontrollaRaccolta(APP, percorso, raccolta(percorso), applica, dd && dd.id);
       }
     }, 20000);
   }
@@ -613,6 +962,8 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
   // Applica una modifica alla cache e avvisa chi ascolta (solo se è davvero cambiato qualcosa)
   function applica(percorso, id, dati) {
     if (dati !== undefined && copertinaFv(percorso, id)) dati = conLogo(dati);
+    if (APP === 'fv' && percorso === 'impianti' && dati !== undefined && dati.cred === undefined) dati = conCred(id, dati);
+    else if (APP === 'fv' && percorso === 'impianti' && dati !== undefined && !conAdmin()) dati = conCred(id, dati);
     const m = raccolta(percorso), prima = m.get(id);
     if (dati === undefined) { if (!m.has(id)) return; m.delete(id); }
     else { if (prima !== undefined && uguali(prima, dati)) return; m.set(id, dati); }
@@ -622,6 +973,7 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       if (a.id != null) { if (a.id === id) a.cb(fotoDoc(percorso, id)); }
       else a.cb(fotoRaccolta(percorso, [{ type: tipo, id }]));
     }));
+    if (APP === 'fv' && percorso === CRED && raccolta('impianti').has(id)) applica('impianti', id, { ...raccolta('impianti').get(id), cred: (dati && dati.cred) || [] });
   }
 
   // ---------- Oggetti come quelli che le app si aspettano ----------
@@ -654,17 +1006,21 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
         : p.ruolo === 'viewer' ? 'viewer' : p.ruolo === 'external' ? 'external' : 'editor';
       m.set(idApp(p), { id: idApp(p), nome: p.nome || '', name: p.nome || '', role: ruolo, hash: SEGNO, salt: 'sso',
         disabled: false, mustChange: false, access: { mode: 'all', grants: {} }, creato: '', created: 0,
+        ...(APP === 'fv' && ruolo !== 'admin' ? { moduli: ['lavori', 'impianti', 'clienti', 'catalogo', 'norme'] } : {}),
         look: p.id === me.id ? lookGlobale() : undefined });
     });
     return m;
   }
 
   function mappaErrore(e) {
-    const t = String((e && (e.message || e.code)) || e);
-    const err = new Error(t);
-    err.code = /row-level security|permission|42501|JWT/i.test(t) ? 'invalid_argument'
-      : /payload|too large|413/i.test(t) ? 'quota_exceeded'
-      : /fetch|network|Failed|timeout/i.test(t) ? 'unavailable' : 'invalid_argument';
+    const t = String((e && (e.message || e.code)) || e), c = String((e && e.code) || '');
+    const [code, testo] = /JWT|PGRST30[13]|refresh token|not authenticated/i.test(t + c) ? ['unavailable', 'Sessione scaduta. Quello che hai scritto è ancora qui: apri il portale in un\'altra scheda del browser, accedi e salva di nuovo.']
+      : /row-level security|permission|42501/i.test(t + c) ? ['invalid_argument', 'Il tuo account non può modificare questi dati. Chiedi all\'amministratore.']
+      : /payload|too large|413|exceeded/i.test(t) ? ['quota_exceeded', 'File o documento troppo grande per l\'archivio.']
+      : /already exists|duplicate/i.test(t) ? ['invalid_argument', 'Esiste già un elemento con lo stesso codice.']
+      : /fetch|network|Failed|timeout|Load failed|connection/i.test(t) ? ['unavailable', 'Manca la connessione. Quello che hai scritto è ancora qui: controlla la rete e salva di nuovo.']
+      : ['invalid_argument', 'Salvataggio non riuscito (' + t.slice(0, 140) + ').'];
+    const err = new Error(testo); err.code = code; err.dettaglio = t;
     return err;
   }
   const nuovoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 20);
@@ -882,9 +1238,9 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
   function caricaComune(perc) {
     if (!comuniCaricati.has(perc)) comuniCaricati.set(perc, (async () => {
       for (let da = 0; ; da += 1000) {
-        const { data, error } = await sb.from('documenti_app').select('id,dati').eq('app', COMUNE).eq('percorso', perc).range(da, da + 999);
+        const { data, error } = await sb.from('documenti_app').select('id,dati,aggiornato').eq('app', COMUNE).eq('percorso', perc).order('id').range(da, da + 999);
         if (error) { comuniCaricati.delete(perc); throw mappaErrore(error); }
-        data.forEach(r => archivioC(perc).set(r.id, r.dati));
+        data.forEach(r => { archivioC(perc).set(r.id, r.dati); versioni.set(kv(COMUNE, perc, r.id), r.aggiornato); });
         if (data.length < 1000) break;
       }
     })());
@@ -914,18 +1270,26 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
     Object.keys(ALIAS_APP || {}).forEach(p => { if (caricate.has(p) && alias(p).dip.includes(perc)) ricostruisci(p); });
     Object.keys(ALIAS_DOC[APP] || {}).forEach(p => { if (caricate.has(p) && docAlias(p).perc === perc && archivioC(perc).has(docAlias(p).idc)) sovrapponi(p); });
   }
-  async function scriviComune(ops) {
+  async function scriviComune(ops, opz) {
+    let esito;
     for (const o of ops) {
       const prima = archivioC(o.perc).get(o.id);
       if (o.dati !== undefined && prima !== undefined && uguali(prima, o.dati)) continue;
+      if (o.dati !== undefined && APP !== 'commesse') o.dati = { ...o.dati, updatedAt: Date.now() };   // Commesse lo usa per capire da quale versione parte
       applicaComune(o.perc, o.id, o.dati);
       scritturaInizio();
-      const { error } = o.dati === undefined
-        ? await sb.from('documenti_app').delete().match({ app: COMUNE, percorso: o.perc, id: o.id }).then(r => r, e => ({ error: e }))
-        : await sb.from('documenti_app').upsert({ app: COMUNE, percorso: o.perc, id: o.id, dati: o.dati }).then(r => r, e => ({ error: e }));
-      scritturaFine();
-      if (error) { applicaComune(o.perc, o.id, prima); throw mappaErrore(error); }
+      try {
+        if (o.dati === undefined) {
+          const { error } = await conRete(() => sb.from('documenti_app').delete().match({ app: COMUNE, percorso: o.perc, id: o.id }));
+          if (error) throw mappaErrore(error);
+          versioni.delete(kv(COMUNE, o.perc, o.id));
+        } else {
+          const r = await salvaRiga(COMUNE, o.perc, o.id, o.dati, { prima, base: opz && opz.base, nuovo: opz && opz.nuovo });
+          if (r.unito) { esito = r; applicaComune(o.perc, o.id, r.dati); }
+        }
+      } catch (e) { applicaComune(o.perc, o.id, prima); throw e; } finally { scritturaFine(); }
     }
+    return esito;
   }
 
   const mimeDi = d => (/^data:(image\/[a-z+]+)/i.exec(d || '') || [])[1] || 'image/png';
@@ -941,6 +1305,8 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
   const tuttiLoghi = d => Object.keys(d || {}).filter(k => /^logos/.test(k) && Array.isArray(d[k])).flatMap(k => d[k]);
   let logoFirma = null;
   async function aggiornaLogo() {
+    const imp = archivioC('impresa').get('impresa');
+    if (imp) { const rag = pulito(imp.rag || imp.ragSoc), r = ragLocale(); if (rag && rag !== r.rag) { try { st.call(localStorage, RAG_K, JSON.stringify({ rag, prima: r.rag || '' })); } catch (e) {} } }
     const l = logoDiImpresa(archivioC('impresa').get('impresa'));
     if (l === undefined) return;
     if (l && (!l.w || !l.h)) { const prima = logoLocale(); if (prima && prima.d === l.d && prima.w) [l.w, l.h] = [prima.w, prima.h]; else [l.w, l.h] = await misura(l.d); }
@@ -1146,7 +1512,7 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       const def = alias(this.parent);
       if (def) {
         const idc = def.idComune ? def.idComune(this.id) : this.id;
-        return scriviComune(def.salva(idc, nuovi, archivioC(def.perc).get(idc)));
+        { const r = await scriviComune(def.salva(idc, nuovi, archivioC(def.perc).get(idc)), opz); return r ? { unito: raccolta(this.parent).get(this.id) } : undefined; }
       }
       if (copertinaFv(this.parent, this.id)) {
         const d = pulito(nuovi.logo);
@@ -1156,14 +1522,27 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       const dd = docAlias(this.parent);
       if (dd && this.id === dd.id) {
         await caricaComune(dd.perc);
-        return scriviComune([{ perc: dd.perc, id: dd.idc, dati: dd.salva(nuovi, archivioC(dd.perc).get(dd.idc)) }]);
+        await scriviComune([{ perc: dd.perc, id: dd.idc, dati: dd.salva(nuovi, archivioC(dd.perc).get(dd.idc)) }]); return;
       }
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, nuovi);                     // subito a schermo, come prima
       scritturaInizio();
-      const { error } = await sb.from('documenti_app').upsert({ app: APP, percorso: this.parent, id: this.id, dati: nuovi }).then(r => r, e => ({ error: e }));
-      scritturaFine();
-      if (error) { applica(this.parent, this.id, prima); throw mappaErrore(error); }
+      try {
+        const cred = APP === 'fv' && this.parent === 'impianti' && conAdmin() ? nuovi.cred || [] : null;
+        let invio = senzaCred(APP, this.parent, nuovi);
+        if (APP === 'fv' && this.parent === 'impianti' && !cred && credNascoste.has(this.id)) invio = { ...invio, cred: credNascoste.get(this.id) };
+        const r = await salvaRiga(APP, this.parent, this.id, invio, { prima: senzaCred(APP, this.parent, prima), base: opz && opz.base, unico: opz && opz.unico, nuovo: opz && opz.nuovo });
+        if (cred && !uguali(cred, (raccolta(CRED).get(this.id) || {}).cred || [])) {
+          const c = { cred }, primaC = raccolta(CRED).get(this.id);
+          raccolta(CRED).set(this.id, c);
+          await salvaRiga(APP, CRED, this.id, c, { prima: primaC }).then(x => { if (x.unito) applica(CRED, this.id, x.dati); }, e => { if (primaC) raccolta(CRED).set(this.id, primaC); else raccolta(CRED).delete(this.id); throw e; });
+        }
+        if (r.unito) {
+          const via = () => { applica(this.parent, this.id, r.dati); avvisa(() => { const e = estranei.get(kv(APP, this.parent, this.id)); if (e) e.quando = Date.now(); }); };
+          if (APP === 'commesse') via(); else setTimeout(via, 80);   // le altre app ascoltano appena finito il loro salvataggio
+          return { unito: copia(r.dati) };
+        }
+      } catch (e) { applica(this.parent, this.id, prima); throw e; } finally { scritturaFine(); }
     }
     async update(campi) {
       await avvia();
@@ -1191,9 +1570,12 @@ html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date]
       const prima = raccolta(this.parent).get(this.id);
       applica(this.parent, this.id, undefined);
       scritturaInizio();
-      const { error } = await sb.from('documenti_app').delete().match({ app: APP, percorso: this.parent, id: this.id }).then(r => r, e => ({ error: e }));
+      const via = perc => conRete(() => sb.from('documenti_app').delete().match({ app: APP, percorso: perc, id: this.id }));
+      const { error } = await via(this.parent);
       scritturaFine();
       if (error) { if (prima !== undefined) applica(this.parent, this.id, prima); throw mappaErrore(error); }
+      versioni.delete(kv(APP, this.parent, this.id)); estranei.delete(kv(APP, this.parent, this.id));
+      if (APP === 'fv' && this.parent === 'impianti' && conAdmin() && raccolta(CRED).has(this.id)) { await via(CRED); raccolta(CRED).delete(this.id); versioni.delete(kv(APP, CRED, this.id)); }
     }
     onSnapshot(cb, errCb) {
       const a = { percorso: this.parent, id: this.id, cb: typeof cb === 'function' ? cb : cb.next };

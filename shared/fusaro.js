@@ -2,7 +2,8 @@
 // Ogni app lo importa con:  import { fz } from '../shared/fusaro.js';
 export const CONFIG = window.FZ_CONFIG || {};
 
-const CDN_SUPABASE = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+// Copia nel sito, versione fissa (shared/vendor/VERSIONI.md): prima arrivava da un sito esterno e si aggiornava da sola
+const LIB_SUPABASE = './vendor/supabase.js';
 
 export const configurato = Boolean(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 
@@ -10,7 +11,7 @@ let _client = null;
 export async function client() {
   if (!configurato) return null;
   if (_client) return _client;
-  const { createClient } = await import(CDN_SUPABASE);
+  const { createClient } = await import(LIB_SUPABASE);
   // Stessa chiave di sessione per tutte le app: entri una volta e vale ovunque.
   _client = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'fusaro-sessione' },
@@ -38,16 +39,22 @@ export async function profilo() {
   if (!sb || !s) return null;
   const { data, error } = await sb.from('profili').select('*').eq('id', s.user.id).maybeSingle();
   if (error) throw error;
-  if (data) salvaIdentita(data);
+  if (data) {
+    if (data.ruolo === 'admin') {   // con più amministratori solo il primo creato resta 'admin' dentro le app
+      const r = await sb.from('profili').select('id,creato').eq('ruolo', 'admin').order('creato').limit(1);
+      data.primoAdmin = !r.data || !r.data[0] || r.data[0].id === data.id;
+    }
+    salvaIdentita(data);
+  }
   return data;
 }
 
 // Restituisce 'nessuno' | 'lettura' | 'modifica' per l'utente collegato
-// Nome utente usato dentro le app trasferite: l'amministratore è 'admin', gli altri la parte
+// Nome utente usato dentro le app trasferite: il primo amministratore è 'admin', gli altri il loro nome utente o la parte
 // dell'e-mail prima della @ (es. luca.bianchi). Lo legge il ponte delle app.
 export function idApp(p) {
   if (!p) return '';
-  if (p.ruolo === 'admin') return 'admin';
+  if (p.ruolo === 'admin' && p.primoAdmin !== false) return 'admin';
   return p.utente || String(p.email || p.id).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '') || p.id;
 }
 function salvaIdentita(p) {

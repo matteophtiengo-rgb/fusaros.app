@@ -29,7 +29,7 @@ with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = br.new_context(viewport={'width': 1280, 'height': 900})
     ctx.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG, content_type='application/javascript'))
-    ctx.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=F, content_type='application/javascript'))
+    ctx.route('**/shared/vendor/supabase.js', lambda r: r.fulfill(body=F, content_type='application/javascript'))
     ctx.add_init_script("if(!sessionStorage.getItem('seme')){localStorage.setItem('fusaro-mockdb'," + json.dumps(json.dumps(SEME)) + ");sessionStorage.setItem('seme','1');}"
                         "localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin',uid:'u1',nome:'Matteo Fusaro',ruolo:'admin'})); window.__MOCK_LIVELLO='modifica';")
     pg = ctx.new_page(); pg.on('pageerror', lambda e: err.append(str(e)[:200]))

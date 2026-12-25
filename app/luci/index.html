@@ -365,8 +365,8 @@ html,body{background:var(--page-bg);color:var(--page-ink)}
 .pp aside.panel h2{white-space:nowrap}
 </style>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="../../shared/vendor/react.production.min.js"></script>
+<script src="../../shared/vendor/react-dom.production.min.js"></script>
 <div id="root"><div id="boot">Caricamento…</div></div>
 <script>
 const PALETTES=[{"id":"classica","n":"Classica","l":"#a4521a","d":"#e08a4c"},{"id":"petrolio","n":"Petrolio","l":"#0f5f7a","d":"#5cb5d3"},{"id":"blu","n":"Blu","l":"#2453b3","d":"#7ea3f0"},{"id":"verde","n":"Verde","l":"#2f7a45","d":"#6cc78f"},{"id":"ambra","n":"Ambra","l":"#a8620a","d":"#f0b45a"},{"id":"viola","n":"Viola","l":"#6a3fb0","d":"#b393ef"},{"id":"rosso","n":"Rosso","l":"#b0303a","d":"#f08a92"},{"id":"grafite","n":"Grafite","l":"#3f4a55","d":"#aab6c2"},{"id":"ottanio","n":"Ottanio","l":"#1d6c70","d":"#6cc6c9"},{"id":"sabbia","n":"Sabbia","l":"#7a5a1e","d":"#e0b866"}];
@@ -996,7 +996,7 @@ const loadScript = (srcs, globalName) => new Promise((res, rej) => {
   };
   next();
 });
-const loadPdfLib = () => loadScript(["https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js", "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"], "PDFLib");
+const loadPdfLib = () => loadScript(["../../shared/vendor/pdf-lib.min.js", "../../shared/vendor/pdf-lib.min.js"], "PDFLib");
 
 const WINANSI_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
 const PDF_MAP = { "−": "-", "→": "->", "≥": ">=", "≤": "<=", "✓": "si", "Ω": "Ohm", " ": " ", "‑": "-", "²": "2", "³": "3" };
@@ -1730,8 +1730,8 @@ function ImportDialog({ onClose, onDone, floorName }) {
         setSt({ step: "dxf", f, d, layers, on: Object.fromEntries(layers.map(([k]) => [k, !/(DIM|QUOT|TEST|TXT|HATCH|TRATT|ARRED|^IE|ELETTR|LUCI|ANTEPRIM|TITOL|ACCENSION)/i.test(k)])), units: String(d.units) });
       } else if (ext === "pdf") {
         setBusy(true);
-        const lib = await loadScript(["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"], "pdfjsLib");
-        lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const lib = await loadScript(["../../shared/vendor/pdf.min.js"], "pdfjsLib");
+        lib.GlobalWorkerOptions.workerSrc = "../../shared/vendor/pdf.worker.min.js";
         const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; setBusy(false);
         setSt({ step: "pdf", f, doc, page: 1, n: doc.numPages, scala: "" });
       } else if (/^(png|jpe?g|webp|gif)$/.test(ext)) { setSt({ step: "img", f }); }
@@ -2648,7 +2648,7 @@ function tracksFromAligned(rows, floor, lib) {
 }
 
 /* ---------- vista 3D ---------- */
-const load3D = async () => { await loadScript(["https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"], "THREE"); if (!window.THREE.OrbitControls) await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"; s.onload = res; s.onerror = () => rej(new Error("OrbitControls non caricato")); document.head.appendChild(s); }); return window.THREE; };
+const load3D = async () => { await loadScript(["../../shared/vendor/three.min.js"], "THREE"); if (!window.THREE.OrbitControls) await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "../../shared/vendor/OrbitControls.js"; s.onload = res; s.onerror = () => rej(new Error("OrbitControls non caricato")); document.head.appendChild(s); }); return window.THREE; };
 const WMC = new Map();
 async function wmJson(wm) { if (!wm || !wm.url) return null; if (WMC.has(wm.url)) return WMC.get(wm.url); try { const r = await fetch(wm.url); const j = await r.json(); if (!j || !Array.isArray(j.walls)) return null; WMC.set(wm.url, j); return j; } catch { return null; } }
 async function vecJson(bg) { if (!bg || bg.kind !== "vec") return null; for (let i = 0; i < 80; i++) { getBg(bg, null); const c = BGC.vec.get(bg.url); if (c && c.ready) return c.json; if (c && c.err) return null; await new Promise((r) => setTimeout(r, 100)); } return null; }
@@ -3316,7 +3316,7 @@ function FvView({ p, edit, readOnly }) {
     h(Fold, { id: "fv-loc", title: "Località", icon: "Sun", defaultOpen: fv.lat == null, summary: fv.lat != null ? `${fv.locName || fv.loc} · lat ${fmt(fv.lat, 2)}° · perdite ${fmt(fv.perdite)}%` : "da impostare" },
       h("div", { className: "grid gap-3" },
         h("form", { className: "grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] items-end", onSubmit: (e) => { e.preventDefault(); find(loc); } },
-          h("label", { className: "grid gap-0.5 min-w-0", htmlFor: "fv-loc-in" }, h("span", { className: "text-[12px] mute" }, "CAP e comune"), h("input", { id: "fv-loc-in", className: "inp !py-1", value: loc, disabled: ro, placeholder: "es. 35010 Vigonza", onChange: (e) => setLoc(e.target.value) })),
+          h("label", { className: "grid gap-0.5 min-w-0", htmlFor: "fv-loc-in" }, h("span", { className: "text-[12px] mute" }, "CAP e comune (la ricerca lo invia a OpenStreetMap)"), h("input", { id: "fv-loc-in", className: "inp !py-1", value: loc, disabled: ro, placeholder: "es. 35010 Vigonza", onChange: (e) => setLoc(e.target.value) })),
           !ro && h("button", { className: "btn btn-pri", type: "submit", disabled: busy }, h(Icon, { n: "Search", size: 15 }), busy ? "Cerco…" : "Trova posizione")),
         h("div", { className: "grid gap-3 grid-cols-2 sm:grid-cols-4" },
           h(NumIn, { id: "fv-lat", label: "Latitudine", unit: "°", value: fv.lat, disabled: ro, onSet: (v) => put((f) => ({ ...f, lat: v == null ? null : fvClamp(v, null, 35, 48), locName: f.locName || "inserita a mano" }), "latitudine FV") }),
@@ -3394,7 +3394,7 @@ function HomeView({ data, project, tiles, openProject, resume, newProject, readO
   const openIn = (id, scr) => { if (scr) save(K("ptab"), scr); openProject(id); };
   const goTile = (t) => { if (!t.byProject) return t.go(); if (projs.length > 1) { setPick(t); setQ(""); } else if (projs.length === 1) openIn(projs[0].id, t.key); else pT && pT.go(); };
   const first = () => { if (ol.length && k) openIn(ol[0].id); else if (tl.length) goTile(tl[0]); };
-  const hr = new Date().getHours(), greet = hr < 5 ? "Buonanotte" : hr < 13 ? "Buongiorno" : hr < 18 ? "Buon pomeriggio" : "Buonasera";
+  const hr = new Date().getHours(), greet = hr < 5 ? "Buonasera" : hr < 13 ? "Buongiorno" : hr < 18 ? "Buon pomeriggio" : "Buonasera";
   const name = me && (me.nome || me.name) ? String(me.nome || me.name).split(" ")[0] : me && me.id ? String(me.id).split(/[._-]/)[0].replace(/^./, (c) => c.toUpperCase()) : "";
   const scrOf = load(K("ptab"), "plan"), scrL = ({ plan: "Planimetria", "3d": "Vista 3D", rows: "Punti luce", sum: "Riepilogo", fv: "Fotovoltaico" })[scrOf] || "Planimetria";
   const meta = (o) => { const n = (o.plan && o.plan.floors || []).length; return `${n} ${n === 1 ? "piano" : "piani"} · ${o.rows.length} ${plural(o.rows.length, L.entity, L.entities)}`; };

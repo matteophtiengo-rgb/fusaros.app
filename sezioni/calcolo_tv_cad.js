@@ -134,12 +134,15 @@ export function numera(s) {
   return nomi;
 }
 const carico = n => !!(DERIVATORI[n.m] || PARTITORI[n.m] || (ALIM[n.m] && uscite(n) > 1));   // uscite libere da chiudere a 75 ohm
+// Le prese risultano nei limiti solo con l'uscita impostata, ma l'impianto così non la può dare (segnale insufficiente,
+// amplificatore senza alimentazione, uscita oltre il massimo…): nei fogli stampati va detto
+export const soloSullaCarta = r => r.centrali.length > 0;
 export function datiReport(s) {
   const r = calcolaDisegno(s), nomi = numera(s), d = r.d, perId = id => s.nodi.find(n => n.id === id);
   const metriDa = id => { let m = 0; for (let x = id, i = 0; i < 999; i++) { const f = s.fili.find(y => y.b === x), a = f && perId(f.a); if (!a) return m; m += num(f.m); if (a.id === r.attivo[id]) return m; x = f.a; } };
   const prese = s.nodi.filter(n => n.m === 'presa').sort((a, b) => nomi[a.id] - nomi[b.id]).map(n => {
     const f = s.fili.find(x => x.b === n.id), l = r.liv[n.id];
-    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), (r.regolatori.find(x => x.id === r.attivo[n.id])?.out ?? d.segnale) - l, l, l < d.min - 1e-6 ? 'BASSO' : l > d.max + 1e-6 ? 'ALTO' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
+    return Number.isFinite(l) ? [nomi[n.id], nomi[f.a], metriDa(n.id), (r.regolatori.find(x => x.id === r.attivo[n.id])?.out ?? d.segnale) - l, l, l < d.min - 1e-6 ? 'BASSO' : l > d.max + 1e-6 ? 'ALTO' : soloSullaCarta(r) ? 'Da correggere' : 'OK'] : [nomi[n.id], f ? nomi[f.a] : '–', '', '', '', 'Scollegata'];
   });
   const come = n => n.m === 'presa' ? 'Presa ' + nomi[n.id] : nomi[n.id];
   const cavi = s.fili.filter(f => perId(f.a) && perId(f.b)).map(f => [come(perId(f.a)), come(perId(f.b)), num(f.m), num(f.m) * d.cavo / 100]);
@@ -152,7 +155,7 @@ export function datiReport(s) {
     conta.presa && ['Presa TV', '', conta.presa, 'n.'], libere && ['Chiusura 75 ohm', '', libere, 'n.'],
     ['Cavo coassiale 75 ohm (senza sfridi)', '', Math.round(cavi.reduce((t, c) => t + (c[2] || 0), 0) * 10) / 10, 'm']].filter(Boolean);
   const err = [r.basse && `${r.basse} sotto il minimo`, r.alte && `${r.alte} sopra il massimo`, r.scollegate && `${r.scollegate} non collegat${r.scollegate === 1 ? 'a' : 'e'}`].filter(Boolean);
-  return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
+  return { prese, cavi, distinta, esito: [err.length ? `Prese: ${r.prese}. ${err.join(', ')}.` : r.centrali.length ? 'IMPIANTO DA CORREGGERE: i livelli indicati alle prese non si raggiungono finché non si risolve quanto segue.' : `Tutte le ${r.prese} prese sono nei limiti.`, ...r.centrali],
     dati: [...(Number.isFinite(num(s.campo)) ? [['Campo TV in zona (dBµV/m)', String(s.campo).replace('.', ',')]] : []), ...DATI.filter(([k]) => k !== 'uscita' || conta.centrale).map(([k, l]) => [l, String(s[k]).replace('.', ',')]), ...r.regolatori.filter(x => Number.isFinite(x.g) && Number.isFinite(x.ing)).map(x => [`Guadagno ${x.nome} (dB)`, fmt(x.g)])] };
 }
 
@@ -462,7 +465,7 @@ export async function monta(el, ctx) {
   function svgStampa() {
     const b = limiti(), w = b.x1 - b.x0, h = b.y1 - b.y0;
     const st = 'text{font:600 11px Arial,Helvetica,sans-serif;fill:#162027}.lieve{fill:#46525a;font-weight:400}.ok{fill:#1e7d46}.no{fill:#b0352a}.alone{stroke:#fff;stroke-width:4px;paint-order:stroke}.nodo rect,.corpo{fill:#fff;stroke:#162027;stroke-width:1.5}.filo{fill:none;stroke:#162027;stroke-width:1.5}.porta{fill:#fff;stroke:#162027}.on{fill:#162027}.eti{fill:#fff}';
-    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0} ${b.y0} ${w} ${h}" width="${w}" height="${h}"><style>${st}</style>${contenuto(calcolaDisegno(s), true)}</svg>` };
+    return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0} ${b.y0} ${w} ${h}" width="${w}" height="${h}"><style>${st}</style>${contenuto(calcolaDisegno(s), true)}</svg>`.replace('.ok{fill:#1e7d46}', soloSullaCarta(calcolaDisegno(s)) ? '.ok{fill:#b0352a}' : '.ok{fill:#1e7d46}') };
   }
   // riquadro dei metri, sopra il cavo scelto
   function popMetri(apri) {

@@ -37,7 +37,7 @@ with sync_playwright() as p:
         for w, h in [(1280, 820), (820, 1100), (390, 844)]:
             ctx = br.new_context(viewport={'width': w, 'height': h}, color_scheme=tema)
             ctx.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'https://f.supabase.co',supabaseAnonKey:'x'};", content_type='application/javascript'))
-            ctx.route('**/@supabase/supabase-js@2/**', finto)
+            ctx.route('**/shared/vendor/supabase.js', finto)
             ctx.add_init_script("localStorage.setItem('fusaro-mock-sess', JSON.stringify({user:{id:'u1'}})); localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin',uid:'u1',nome:'Matteo Fusaro',ruolo:'admin'})); window.__MOCK_LIVELLO='modifica';"
                                 f"if(!localStorage.getItem('fusaro-look'))localStorage.setItem('fusaro-look', JSON.stringify({{tema:'{tema}'}}));")
             pg = ctx.new_page()

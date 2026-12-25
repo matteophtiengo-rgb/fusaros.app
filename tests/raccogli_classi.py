@@ -17,7 +17,7 @@ with sync_playwright() as p:
           for w in [1280,390]:
             ctx=br.new_context(viewport={'width':w,'height':850})
             ctx.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG, content_type='application/javascript'))
-            ctx.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=F, content_type='application/javascript'))
+            ctx.route('**/shared/vendor/supabase.js', lambda r: r.fulfill(body=F, content_type='application/javascript'))
             look=json.dumps({'tema':tema,'palette':'classica','glass':True,'tone':'grigio'})
             ctx.add_init_script("if(!sessionStorage.getItem('s')){localStorage.setItem('fusaro-mockdb',"+json.dumps(json.dumps(SEME))+");sessionStorage.setItem('s','1')}localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin',uid:'u1',nome:'Matteo',ruolo:'admin'}));localStorage.setItem('fusaro-look',"+json.dumps(look)+"); window.__MOCK_LIVELLO='modifica';"+SONDA)
             pg=ctx.new_page()

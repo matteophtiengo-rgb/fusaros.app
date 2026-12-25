@@ -1,6 +1,6 @@
 // Importa anagrafiche dai "Moduli dati anagrafici" compilati (PDF con campi: privati e società).
 // I dati vanno nell'archivio comune (clienti e indirizzi), lo stesso che usano Commesse e Impianti FV.
-const PDFLIB = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+const PDFLIB = './vendor/pdf-lib.esm.min.js';
 
 const pulito = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
 const chiaveCf = v => pulito(v).toUpperCase().replace(/[^A-Z0-9]/g, '');

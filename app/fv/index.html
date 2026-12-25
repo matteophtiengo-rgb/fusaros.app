@@ -8615,9 +8615,9 @@ Zungri|VV|Calabria|102050|89867</script>
 <input id="imp-file" type="file" accept="application/json" hidden>
 <input id="mod-file" type="file" accept="application/pdf,.pdf" hidden>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="../../shared/vendor/jspdf.umd.min.js"></script>
+<script src="../../shared/vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="../../shared/vendor/pdf-lib.min.js"></script>
 <script>
 /* =====================================================================
    CONFIG - unico punto di configurazione del programma.
@@ -9138,8 +9138,13 @@ function scheduleSave(col,id){
   recordUndo(col,id);
   S.dirty[id]=true;
   clearTimeout(timers[id]);
-  timers[id]=setTimeout(()=>flush(col,id),700);
+  inSospeso[id]=col;timers[id]=setTimeout(()=>flush(col,id),700);
 }
+const inSospeso={};
+function salvaSubito(){Object.entries(inSospeso).forEach(([id,col])=>{if(S.dirty[id]&&!writing[id]){clearTimeout(timers[id]);flush(col,id)}})}
+window.fzOccupata=()=>Object.values(S.dirty).some(Boolean)||Object.values(writing).some(Boolean);window.fzSalvaSubito=salvaSubito;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)salvaSubito()});
+window.addEventListener('pagehide',salvaSubito);
 function storeOf(col){return col==="credenziali"?S.credenziali:col==="lavori"?S.lavori:col==="impianti"?S.impianti:col==="config"?S.config:col==="clienti"?S.clienti:S.catalogo}
 function cleanKeys(o){if(Array.isArray(o))return o.map(cleanKeys);if(o&&typeof o==="object"){const r={};Object.entries(o).forEach(([k,v])=>{if(v===undefined)return;r[String(k).replace(/[^A-Za-z0-9_\-]/g,"_")]=cleanKeys(v)});return r}return o}
 function markSynced(col,id,d){const m={};Object.keys(d||{}).forEach(k=>m[k]=JSON.stringify(d[k]));synced[skey(col,id)]=m}
@@ -10685,7 +10690,7 @@ function extraHTML(def){return `<section class="card">${shead(def.label)}${def.h
     return `<label for="${id}"${f.type==="textarea"?' class="wide"':""}>${esc(f.label)}${ctl}${hint}</label>`}).join("")}</div></section>`}
 function dataHTML(){const adm=isAdmin(),last=+localStorage.getItem("archivio-fv-lastbackup")||0,tot=Object.keys(S.impianti).length+Object.keys(S.clienti).length+Object.keys(S.catalogo).length;
   return `<section class="card" id="set-backup">${shead("Dati")}
-    <p class="muted" style="margin-top:0">${S.db?"I dati sono nell'archivio condiviso e restano disponibili a tutti gli utenti autorizzati.":"I dati sono salvati solo in questo browser: fai un backup ogni tanto."} Il backup contiene impianti, cantieri, clienti, catalogo, credenziali e impostazioni (non le password degli utenti).</p>
+    <p class="muted" style="margin-top:0">${S.db?"I dati sono nell'archivio condiviso e restano disponibili a tutti gli utenti autorizzati.":"I dati sono salvati solo in questo browser: fai un backup ogni tanto."} Il backup contiene impianti, cantieri, clienti, catalogo, ${canMod("credenziali")?"credenziali ":""}e impostazioni (non le password degli utenti).</p>
     <div style="margin-bottom:8px"><span class="muted">Elementi totali: </span><b class="mono">${tot}</b> <span class="muted">· ultimo backup: </span><b>${last?fmtWhen(last):"mai"}</b></div>
     <div class="lrow">${canBackup()?'<button id="btn-export">Esporta archivio</button>':'<span class="muted">Il backup dell\'archivio non è disponibile per gli utenti esterni.</span>'}${adm?'<label class="btn" for="imp-file" style="cursor:pointer">Importa da file…</label>':""}</div>
     ${adm?`<div class="lrow" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><button class="small ghost" data-setreset="1">Ripristina tutte le impostazioni</button><span class="muted" style="font-size:.85rem">Torna ai valori standard di PDF, profili, valori predefiniti e impostazioni specifiche. I dati non vengono toccati.</span></div>`:""}</section>
@@ -11242,7 +11247,7 @@ function atFree(ids){for(const id of ids){const p=S.impianti[id];for(const t of 
 const atRowName=(p,t,i)=>{const r=(p[t]||[])[i]||{};return [t==="inverter"?"Inverter":"Accumulo",[r.marca,r.modello].filter(Boolean).join(" ")||(i+1)].join(" ")};
 
 /* il numero di serie sta quasi sempre dentro il file: lo cerco nel testo (HTML o PDF), poi nel nome del file */
-const PDFJS_V="3.11.174",PDFJS_URL=`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_V}/pdf.min.js`,PDFJS_WORKER=`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_V}/pdf.worker.min.js`;
+const PDFJS_V="3.11.174",PDFJS_URL=`../../shared/vendor/pdf.min.js`,PDFJS_WORKER=`../../shared/vendor/pdf.worker.min.js`;
 let _pdfjs=null;
 function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);if(_pdfjs)return _pdfjs;
   return _pdfjs=new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src=window.__PDFJS_URL||PDFJS_URL;sc.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc=window.__PDFJS_WORKER||PDFJS_WORKER}catch(e){}ok(window.pdfjsLib)};sc.onerror=()=>{_pdfjs=null;ko(new Error("lettore PDF non caricato"))};document.head.appendChild(sc)})}

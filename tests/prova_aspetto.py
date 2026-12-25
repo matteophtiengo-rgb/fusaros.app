@@ -14,7 +14,7 @@ with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = br.new_context(viewport={'width': 390, 'height': 844})
     ctx.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'https://f.supabase.co',supabaseAnonKey:'x'};", content_type='application/javascript'))
-    ctx.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=F, content_type='application/javascript'))
+    ctx.route('**/shared/vendor/supabase.js', lambda r: r.fulfill(body=F, content_type='application/javascript'))
     ctx.add_init_script("localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin'})); if(!localStorage.getItem('fusaro-look')) localStorage.setItem('fusaro-look', JSON.stringify(%s));" % json.dumps(LOOK))
     pg = ctx.new_page(); pg.on('pageerror', lambda e: err.append(str(e)[:150]))
     for app in ['commesse', 'fv', 'cavi', 'pulsantiere', 'luci']:

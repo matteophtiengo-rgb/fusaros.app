@@ -9,7 +9,7 @@ with sync_playwright() as p:
     for tema,(w,h) in [('light',(1280,820)),('dark',(390,844))]:
         ctx=br.new_context(viewport={'width':w,'height':h},color_scheme=tema)
         ctx.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'https://f.supabase.co',supabaseAnonKey:'x'};", content_type='application/javascript'))
-        ctx.route('**/@supabase/supabase-js@2/**', finto)
+        ctx.route('**/shared/vendor/supabase.js', finto)
         ctx.add_init_script("localStorage.setItem('fusaro-mock-sess', JSON.stringify({user:{id:'u1'}})); localStorage.setItem('fusaro-identita', JSON.stringify({id:'admin',uid:'u1',nome:'Matteo',ruolo:'admin'})); window.__MOCK_LIVELLO='modifica';")
         pg=ctx.new_page(); err=[]; pg.on('pageerror',lambda e: err.append(str(e)))
         pg.goto('http://127.0.0.1:8786/'); pg.wait_for_selector('a[data-pagina]')

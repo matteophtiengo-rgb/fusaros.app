@@ -11,10 +11,11 @@ Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centr
 | --- | --- |
 | `index.html` | Launcher: accesso e tutte le tessere, divise in gruppi |
 | `shared/` | Parti comuni: `config.js` (collegamento all'archivio), `fusaro.js` (login, permessi, tema), `launcher.js`, `fusaro.css`, `icone.css`, logo |
-| `app/` | Le 5 app trasferite dagli artefatti, con il codice identico all'originale (vedi `CONFRONTO.md`) |
+| `app/` | Le 5 app trasferite dagli artefatti: codice originale più i ritocchi elencati in `app/<app>/ORIGINE.txt` (vedi `CONFRONTO.md`) |
 | `shared/ponte.js` | Collega le app trasferite al login unico e all'archivio centrale |
-| `strumenti/importa_app.py` | Reimporta un'app quando viene aggiornata nell'artefatto |
-| `sezioni/` | Sezioni nuove, scritte direttamente sull'archivio centrale (per ora `soggetti.js`) |
+| `strumenti/importa_app.py` | Reimporta un'app quando viene aggiornata nell'artefatto e riapplica i ritocchi; `strumenti/correzioni.py` contiene le correzioni del controllo del 25/12/2026 |
+| `shared/vendor/` | Librerie copiate nel sito, versione fissa (`VERSIONI.md`) |
+| `sezioni/` | Sezioni nuove, scritte direttamente sull'archivio centrale (`soggetti.js`, `calcolo_tv*.js`) |
 | `sw.js`, `manifest.webmanifest` | Cache per aperture veloci e installazione come app sul telefono |
 | `supabase/schema.sql` | Script che crea tabelle, numerazione delle commesse, controllo doppioni e regole di accesso |
 | `tests/` | Prove automatiche dello script e della pagina |
@@ -35,17 +36,24 @@ Lo schema completo, con tabelle e collegamenti, è nel documento *Archivio centr
 | Amministratore | Tutto, compresi utenti, permessi, impresa e credenziali |
 | Editor | Legge e modifica nelle app assegnate (di base tutte) |
 | Visualizzatore | Solo lettura |
-| Esterno | Solo le commesse e le app assegnate una per una |
+| Esterno | Solo le app assegnate una per una e, in quelle, solo i documenti e i file dei **lavori assegnati** |
 
 Le regole stanno nel database (Row Level Security). Anche chi aggira le pagine non legge i dati senza permesso.
 
+- **Esterni**: in *Utenti e permessi* si scrivono i numeri dei lavori assegnati (tabella `esterni_lavori`). Il database mostra solo i documenti con quel numero: DiCo, quadri, piani, manuali, cabine, computi (prezzi compresi), impianti FV e i loro file. In Cavi, Domotica e Luci il numero va scritto nel nome del progetto. Listino, costi e altri lavori restano chiusi.
+- **Credenziali FV**: stanno in due raccolte (`credenziali`, `impianti_cred`) che il database fa leggere solo agli amministratori. L'editor può modificare l'impianto senza vederle né cancellarle.
+- **La mia impresa**: la leggono tutti, la modifica solo l'amministratore.
+- **File allegati**: vale il livello dell'app a cui appartengono.
+- Deve restare sempre almeno un amministratore attivo (lo controlla il database). Con più amministratori, dentro le app il primo creato si chiama `admin`, gli altri hanno il loro nome utente.
+- **Accesso con il nome utente**: l'e-mail non viene mai rivelata; dopo 10 password sbagliate il nome utente si blocca 15 minuti.
+
 ## Tessere e permessi
 
-Le 23 tessere sono nella tabella `sezioni`. Ognuna appartiene a un'app (commesse, fv, cavi, pulsantiere, luci, fv3d, archivio).
+Le 50 tessere sono nella tabella `sezioni` (più *Calcolo impianto TV*, aggiunta dal launcher a chi ha Quadri e cavi). Ognuna appartiene a un'app (commesse, fv, cavi, pulsantiere, luci, fv3d, archivio).
 
 - Il **livello dell'app intera** (nessuno, lettura, modifica) vale per tutte le sue tessere e protegge anche i dati nel database.
 - Il **livello della singola sezione** decide quali tessere si vedono e se si aprono in sola lettura.
-- Credenziali, Utenti e permessi e La mia impresa si vedono solo dagli amministratori.
+- Credenziali e Utenti e permessi si vedono solo dagli amministratori.
 
 Ogni tessera apre l'app trasferita (colonna `pagina`) direttamente sulla sezione giusta, oppure una sezione nuova (colonna `modulo`).
 
@@ -97,7 +105,7 @@ Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nell
 
 ## Calcolo impianto TV
 
-Sezione di Quadri e cavi (`sezioni/calcolo_tv*.js`): disegno trascinabile con i livelli alle prese. **Salva** mette il disegno in `documenti_app` (app `cavi`, raccolta `team/tv`), collegato a un numero di lavoro. L'esportazione PDF, Word ed Excel usa `shared/report.js`, lo stesso motore dei report di Gestione cavi. Il backup di Gestione cavi non comprende questi disegni.
+Sezione di Quadri e cavi (`sezioni/calcolo_tv*.js`): disegno trascinabile con i livelli alle prese. **Salva** mette il disegno in `documenti_app` (app `cavi`, raccolta `team/tv`), collegato a un numero di lavoro. L'esportazione PDF, Word ed Excel usa `shared/report.js`, lo stesso motore dei report di Gestione cavi. Il backup di Gestione cavi non comprende questi disegni: si salvano e si ripristinano dalla pagina *Backup e ripristino*. Se il segnale non basta, schema e PDF portano l'avviso «IMPIANTO DA CORREGGERE».
 
 ## Assistenza
 
@@ -113,7 +121,20 @@ Quando un'app salva molti documenti di fila (ripristino o importazione) compare 
 
 ## Numerazione delle commesse
 
-Il numero si assegna in automatico: **C + anno a 2 cifre + progressivo**, per esempio C27000, C27001… e ricomincia da 000 ogni anno. Le commesse dei periodi precedenti tengono il loro numero originale, che resta anche in `numero_origine`.
+In Commesse › Lavori, **+ Nuovo lavoro** propone il numero successivo dell'anno nello stesso stile di quelli già usati (es. C26181 → C26182, 26166 → 26167); se l'anno non ha ancora lavori parte da **C + anno + 000** (C27000). Il numero si può cambiare. Se due persone creano lo stesso numero insieme, la seconda riceve il successivo.
+
+La funzione `numera_commessa` dello schema riguarda la tabella `commesse`, che le app trasferite non usano.
+
+## Più persone insieme
+
+- Ogni salvataggio passa dalla funzione `salva_documento`: se intanto un altro ha salvato lo stesso documento, le due modifiche si **uniscono**; se avete cambiato lo stesso dato compare una finestra con tre scelte (i miei valori, i suoi, salva la mia come copia).
+- Il numero progressivo delle DiCo lo conferma il database: due persone non possono prendere lo stesso.
+- Chiudendo una scheda o il browser con modifiche non salvate viene chiesta conferma.
+- Prima di eseguire `supabase/correzioni_25_12_2026.sql` il sito funziona come prima, senza questi controlli.
+
+## Numeri
+
+Il punto seguito da tre cifre separa le **migliaia** (1.250 = milleduecentocinquanta), la virgola i **decimali**. Uscendo dal campo il numero si sistema con un avviso e il tasto «Intendevo 1,250»; unità e simboli (€, m, %) si tolgono; un testo che non è un numero si segnala in rosso. Eccezione: le misure in metri di Progettazione luci, dove 1.250 resta 1,25. I valori già salvati non si toccano.
 
 ## Doppioni
 
@@ -122,7 +143,7 @@ Prima di salvare un soggetto, le app chiamano `soggettiSimili()` (funzione `sogg
 ## Prove
 
 ```bash
-# Script SQL su un Postgres locale con le parti di Supabase simulate
+# Script SQL su un Postgres locale con le parti di Supabase simulate (serve l'estensione pgcrypto)
 psql -d prova -f tests/stub_supabase.sql -f supabase/schema.sql -f tests/test_regole.sql
 # Pagina su telefono, tablet e PC, tema chiaro e scuro (richiede Playwright)
 python3 tests/prova_pagina.py . /tmp/screenshot

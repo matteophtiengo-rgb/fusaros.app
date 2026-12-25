@@ -2,7 +2,7 @@
 // Le pagine si aggiornano sempre dalla rete quando è disponibile (rete prima, cache se manca).
 // La rete va interrogata ogni volta (cache: 'no-cache' = si controlla che il file non sia cambiato, 304 se uguale):
 // senza, il browser teneva per 10 minuti la copia vecchia dopo ogni aggiornamento (GitHub Pages: max-age=600).
-const CACHE = 'fusaro-v3';
+const CACHE = 'fusaro-v4';
 let token = null;   // permesso di lettura dei file, passato dalle pagine (shared/ponte.js)
 self.addEventListener('message', e => { if (e.data && e.data.tipo === 'token') token = e.data; });
 self.addEventListener('install', e => self.skipWaiting());
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
       : new Response('', { status: 401 }));
     return;
   }
-  const statico = u.origin === location.origin || u.hostname === 'cdn.jsdelivr.net';
+  const statico = u.origin === location.origin;
   if (!statico || u.hostname.endsWith('supabase.co')) return;   // i dati non si mettono in cache
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }

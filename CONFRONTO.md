@@ -1,10 +1,12 @@
 # Confronto tra gli artefatti originali e le app nel sito
 
-Controllo del 13/12/2026. Le 5 app sono state trasferite **senza modificare il codice**, per non perdere nessuna formula, calcolo o funzione: computi, listino e analisi, dichiarazioni DM 37/08, quadri CE, cabine MT, dimensionamento cavi e pressacavi, riempimento tubi, pulsantiere, calcolo illuminotecnico e 3D, pratiche e soglie FV.
+Le 5 app sono copie degli artefatti con ritocchi applicati in automatico all'importazione. Questo documento descrive il **trasferimento iniziale del 13/12/2026** (sezioni 2–5); da allora i ritocchi sono cresciuti.
 
-## 1. Codice identico all'originale
+## 1. Codice originale e ritocchi
 
-Il file di ogni app nel sito, tolte le 6 righe del ponte in cima alla `<head>`, è **identico byte per byte** all'artefatto. L'unica eccezione è un ritocco all'interfaccia: in FV, Cavi, Pulsantiere e Luci l'elenco delle palette ha in più Ottanio e Sabbia, come in Commesse. Formule e calcoli non sono toccati, e il ritocco è applicato in automatico da `strumenti/importa_app.py`. L'impronta SHA-256 dell'originale è in `app/<app>/ORIGINE.txt`.
+Il codice di partenza è quello dell'artefatto (impronta SHA-256 qui sotto e in `app/<app>/ORIGINE.txt`). Sopra ci sono oltre 100 ritocchi, soprattutto in Commesse: `strumenti/importa_app.py`, i file `strumenti/*.js` e `strumenti/correzioni.py`. L'elenco aggiornato è in `ORIGINE.txt` di ogni app.
+
+Quelli che toccano i numeri: prezzo della voce bloccabile, tariffa oraria unica 28 €/h nei valori di partenza, colonne M/R/S dell'Excel collegate, lettura del punto delle migliaia. Le formule di dimensionamento (cavi, quadri, tubi, luci, FV) sono quelle originali.
 
 | App | Dimensione | SHA-256 dell'originale (inizio) |
 | --- | --- | --- |
@@ -60,5 +62,5 @@ Il trasferimento si fa quando il progetto Supabase è pronto. I documenti si cop
 ## 5. Da sapere
 
 - Un'app aggiornata nell'artefatto originale va reimportata con `python3 strumenti/importa_app.py <app> <file.html>`.
-- La sezione "Clienti e proprietari" del launcher usa già le tabelle comuni. Le app trasferite usano ancora i loro archivi interni (per esempio i clienti di Commesse e quelli di FV), finché non li colleghiamo alle tabelle comuni.
-- Le prove sono state fatte con un archivio Supabase simulato. La prova con il progetto Supabase vero si fa appena è creato.
+- Clienti, indirizzi, lavori, impresa e logo sono comuni a Commesse e FV (vedi README, «Archivio comune»).
+- Le prove di questo documento sono state fatte con un archivio Supabase simulato.

@@ -1,4 +1,4 @@
-Copia identica dell'artefatto originale, importata il 22/12/2026.
+Copia dell'artefatto originale con i ritocchi elencati sotto, importata il 25/12/2026.
 SHA-256 del codice originale (senza le righe del ponte): cddf55942cda1914ce35c031991978b3448fb9b0ce0c876b4e307c0c9b1e2a4a
 Dimensione originale: 1240917 byte
-Ritocchi all'interfaccia (nessuno a formule e calcoli): palette Ottanio e Sabbia (1)
+Ritocchi (nessuno alle formule): palette Ottanio e Sabbia (1), librerie copiate nel sito (C28), salvataggio immediato alla chiusura (C23)

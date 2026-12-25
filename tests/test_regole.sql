@@ -130,9 +130,11 @@ reset role;
 -- NOME UTENTE
 reset role;
 select 'nomi utente: ' || string_agg(coalesce(utente,'-'), ', ' order by email) from public.profili;
+update auth.users set encrypted_password = extensions.crypt('Giusta123', extensions.gen_salt('bf', 4)) where email = 'editor@fusaro.it';
 set role anon;
-select 'accesso con "EDITOR": ' || coalesce(public.email_per_accesso('EDITOR'), 'nessuno');
-select 'accesso con "inesistente": ' || coalesce(public.email_per_accesso('inesistente'), 'nessuno');
+select 'accesso EDITOR con password giusta: ' || coalesce(public.accesso_utente('EDITOR','Giusta123'), 'nessuno');
+select 'accesso editor con password sbagliata: ' || coalesce(public.accesso_utente('editor','sbagliata'), 'nessuno');
+select 'accesso inesistente: ' || coalesce(public.accesso_utente('inesistente','x'), 'nessuno');
 reset role;
 select pg_temp.come('00000000-0000-0000-0000-000000000002'); set role authenticated;
 select 'cambio in "admin" (già usato?): ' || coalesce(public.aggiorna_mio_utente('admin'), 'ok');
@@ -140,3 +142,48 @@ select 'cambio in "luca": ' || coalesce(public.aggiorna_mio_utente('luca'), 'ok'
 select 'cambio in "x": ' || coalesce(public.aggiorna_mio_utente('x'), 'ok');
 reset role;
 select 'dopo: ' || string_agg(coalesce(utente,'-'), ', ' order by email) from public.profili;
+
+-- ---------- Correzioni del 25/12/2026 ----------
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into public.documenti_app (app, percorso, id, dati) values
+ ('fv','impianti','i1','{"anag":{"nLavoro":"C26001"},"autotest":[{"id":"fv/file1"}],"cred":[{"utente":"u","password":"segreta"}]}'),
+ ('fv','impianti','i2','{"anag":{"nLavoro":"C26002"},"autotest":[{"id":"fv/file2"}]}'),
+ ('fv','credenziali','k1','{"password":"segreta"}'),
+ ('commesse','team/archivio/listino','l1','{"costo":"12"}'),
+ ('archivio','impresa','impresa','{"rag":"Prova"}'),
+ ('archivio','lavori','C26001','{"job":"C26001","clienteId":"c1"}'),
+ ('archivio','clienti','c1','{"nome":"Uno"}'), ('archivio','clienti','c2','{"nome":"Due"}'),
+ ('cavi','orders','o1','{"name":"C26001 Villa"}'), ('cavi','orders','o2','{"name":"C260015 Altro"}')
+ on conflict do nothing;
+insert into storage.objects (bucket_id, name) values ('allegati','fv/file1'), ('allegati','fv/file2');
+insert into public.esterni_lavori values ('00000000-0000-0000-0000-000000000004','C26001');
+insert into public.permessi (utente, app, livello) values ('00000000-0000-0000-0000-000000000004','cavi','lettura') on conflict do nothing;
+select case when not exists (select 1 from public.documenti_app where app='fv' and percorso='impianti' and dati ? 'cred')
+  and (select dati->'cred'->0->>'password' from public.documenti_app where percorso='impianti_cred' and id='i1') = 'segreta' then 'OK   credenziali separate' else 'ERRORE credenziali separate' end;
+create or replace function pg_temp.conta(nome text, sql text, atteso text) returns text language plpgsql as $$
+declare r text; begin execute sql into r; return case when r is not distinct from atteso then 'OK   ' else 'ERRORE ' end || nome || ': ' || coalesce(r,'null'); exception when others then return 'ERRORE ' || nome || ': ' || sqlerrm; end $$;
+grant execute on all functions in schema pg_temp to authenticated, anon;
+select pg_temp.come('00000000-0000-0000-0000-000000000004'); set role authenticated;
+select pg_temp.conta('esterno vede solo i suoi documenti', $q$select string_agg(app||'/'||id, ' ' order by app, id) from public.documenti_app$q$, 'archivio/C26001 archivio/c1 archivio/impresa cavi/o1 fv/i1');
+select pg_temp.conta('esterno: solo i file del suo impianto', $q$select string_agg(name, ' ') from storage.objects$q$, 'fv/file1');
+select pg_temp.prova('esterno non si assegna lavori', $q$insert into public.esterni_lavori values (auth.uid(),'C26002')$q$, true);
+reset role; select pg_temp.come('00000000-0000-0000-0000-000000000003'); set role authenticated;
+select pg_temp.conta('visualizzatore: niente credenziali', $q$select count(*)::text from public.documenti_app where percorso in ('credenziali','impianti_cred')$q$, '0');
+reset role; select pg_temp.come('00000000-0000-0000-0000-000000000002'); set role authenticated;
+select pg_temp.conta('editor: niente credenziali', $q$select count(*)::text from public.documenti_app where percorso in ('credenziali','impianti_cred')$q$, '0');
+select pg_temp.prova('editor non modifica l''impresa', $q$update public.documenti_app set dati='{}' where percorso='impresa'$q$, true);
+select pg_temp.prova('editor senza Cavi non carica file Cavi', $q$insert into storage.objects (bucket_id,name) values ('allegati','cavi/x')$q$, true);
+select pg_temp.prova('editor carica file FV', $q$insert into storage.objects (bucket_id,name) values ('allegati','fv/x')$q$, false);
+select pg_temp.conta('salvataggio nuovo', $q$select public.salva_documento('commesse','team/archivio/dico','d1','{"values":{"dico_num":"1/2026"}}',null,'values.dico_num')->>'esito'$q$, 'ok');
+select pg_temp.conta('numero già usato', $q$select public.salva_documento('commesse','team/archivio/dico','d2','{"values":{"dico_num":"1/2026"}}',null,'values.dico_num')->>'esito'$q$, 'numero');
+select pg_temp.conta('versione vecchia rifiutata', $q$select public.salva_documento('commesse','team/archivio/dico','d1','{}','2020-01-01')->>'esito'$q$, 'cambiato');
+select pg_temp.conta('versione giusta accettata', $q$select public.salva_documento('commesse','team/archivio/dico','d1','{"a":1}',(select aggiornato from public.documenti_app where id='d1'))->>'esito'$q$, 'ok');
+select pg_temp.conta('documento eliminato da altri', $q$select public.salva_documento('commesse','team/archivio/dico','dx','{}',now())->>'esito'$q$, 'eliminato');
+select pg_temp.prova('editor senza Cavi non salva in Cavi', $q$select public.salva_documento('cavi','orders','o1','{}',(now())::timestamptz)$q$, false);
+reset role; select pg_temp.come('00000000-0000-0000-0000-000000000001'); set role authenticated;
+do $$ begin for i in 1..10 loop perform public.accesso_utente('lettore','no'); end loop; end $$;
+select pg_temp.prova('dopo 10 errori il nome utente si blocca', $q$select public.accesso_utente('lettore','no')$q$, true);
+select pg_temp.conta('amministratore: credenziali', $q$select count(*)::text from public.documenti_app where percorso in ('credenziali','impianti_cred')$q$, '2');
+select pg_temp.prova('l''ultimo amministratore non si toglie', $q$update public.profili set ruolo='editor' where id=auth.uid()$q$, true);
+reset role;

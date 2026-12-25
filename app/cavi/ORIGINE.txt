@@ -1,4 +1,4 @@
-Copia identica dell'artefatto originale, importata il 22/12/2026.
+Copia dell'artefatto originale con i ritocchi elencati sotto, importata il 25/12/2026.
 SHA-256 del codice originale (senza le righe del ponte): fe8a25db27bc772facc02357f7738b6ee39a455702142b08e44825f1b45fb02e
 Dimensione originale: 840427 byte
-Ritocchi all'interfaccia (nessuno a formule e calcoli): palette Ottanio e Sabbia (1), saluto con il nome, nota del logo comune, correzione Home con più progetti (pagina bianca), apertura diretta della scheda scelta, grafica Tailwind precompilata (versione 3.4.17, invece della compilazione nel browser)
+Ritocchi (nessuno alle formule): palette Ottanio e Sabbia (1), saluto con il nome, nota del logo comune, correzione Home con più progetti (pagina bianca), apertura diretta della scheda scelta, librerie copiate nel sito (C28), caduta di tensione leggibile nel PDF (C18), disegno delle canaline senza errori (C34), nuova linea di Quadri BT marcata come esempio (C20), azienda nella relazione dello Schema quadro (C19), stesso saluto in tutte le app (C36), grafica Tailwind precompilata (versione 3.4.17, invece della compilazione nel browser)

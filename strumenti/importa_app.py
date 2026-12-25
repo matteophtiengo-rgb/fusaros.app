@@ -500,6 +500,8 @@ def importa(codice, sorgente):
     m = re.search(r'<head[^>]*>', html, re.I)
     if not m: sys.exit('Nessun <head> nel file')
     html2, fatti = ritocchi(codice, html)
+    from correzioni import correggi
+    html2, altri = correggi(codice, html2); fatti += altri
     m = re.search(r'<head[^>]*>', html2, re.I)
     out = html2[:m.end()] + '\n' + ponte + html2[m.end():]
     dest = root / 'app' / codice
@@ -508,10 +510,10 @@ def importa(codice, sorgente):
     if tw: fatti.append(tw)
     (dest / 'index.html').write_bytes(out.encode('utf-8'))
     (dest / 'ORIGINE.txt').write_text(
-        f"Copia identica dell'artefatto originale, importata il {datetime.date.today():%d/%m/%Y}.\n"
+        f"Copia dell'artefatto originale con i ritocchi elencati sotto, importata il {datetime.date.today():%d/%m/%Y}.\n"
         f"SHA-256 del codice originale (senza le righe del ponte): {sha}\n"
         f"Dimensione originale: {len(html.encode('utf-8'))} byte\n"
-        f"Ritocchi all'interfaccia (nessuno a formule e calcoli): {', '.join(fatti) or 'nessuno'}\n", encoding='utf-8')
+        f"Ritocchi (nessuno alle formule): {', '.join(fatti) or 'nessuno'}\n", encoding='utf-8')
     print(f'{codice}: importato ({len(html)//1024} KB), sha256 {sha[:16]}…')
 
 if __name__ == '__main__':

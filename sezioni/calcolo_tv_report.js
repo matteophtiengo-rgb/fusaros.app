@@ -68,11 +68,15 @@ export async function esporta(formato, d) {
 // Solo lo schema, a tutta pagina, da stampare: foglio A4 o A3, verticale o orizzontale secondo come il disegno viene più grande.
 async function soloSchema({ L, im, d, l, data, a3 }) {
   const { PDFDocument, StandardFonts, rgb } = await loadPdfLib(), doc = await PDFDocument.create();
-  const [a, b] = a3 ? [841.89, 1190.55] : [595.28, 841.89], M = 24, SU = 34, GIU = 12;
+  const [a, b] = a3 ? [841.89, 1190.55] : [595.28, 841.89], M = 24, GIU = 12;
+  // avviso in rosso sul foglio se l'impianto non è a posto (prima lo schema stampava solo i livelli, in verde)
+  const male = !/^Tutte/.test(d.esito[0]), F = await doc.embedFont(StandardFonts.Helvetica), FB = await doc.embedFont(StandardFonts.HelveticaBold);
+  const righe = !male ? [] : d.esito.slice(0, 4).flatMap(t => { const o = []; let q = ''; for (const p of String(t).split(/\s+/)) { const c = q ? q + ' ' + p : p; if (q && FB.widthOfTextAtSize(pdfSafe(c), 8.5) > a - 2 * M - 12) { o.push(q); q = p; } else q = c; } return [...o, q]; });
+  const SU = 34 + (righe.length ? righe.length * 11 + 12 : 0);
   const scala = (w, h) => Math.min((w - 2 * M) / d.w, (h - 2 * M - SU - GIU) / d.h);
   const [PW, PH] = scala(a, b) >= scala(b, a) ? [a, b] : [b, a], k = Math.min(scala(PW, PH), 2);
-  const F = await doc.embedFont(StandardFonts.Helvetica), FB = await doc.embedFont(StandardFonts.HelveticaBold), pg = doc.addPage([PW, PH]);
-  const INK = rgb(.09, .13, .15), MUTE = rgb(.36, .41, .45);
+  const pg = doc.addPage([PW, PH]);
+  const INK = rgb(.09, .13, .15), MUTE = rgb(.36, .41, .45), ROSSO = rgb(.69, .13, .1);
   doc.setTitle(pdfSafe('Schema impianto TV - ' + d.nome)); doc.setCreator('FUSARO IMPIANTI');
   let sx = M;
   if (L) { const w = Math.min(110, 24 * L.w / L.h), h = w * L.h / L.w; pg.drawImage(await doc.embedPng(L.bytes), { x: M, y: PH - M - h, width: w, height: h }); sx += w + 16; }
@@ -80,6 +84,10 @@ async function soloSchema({ L, im, d, l, data, a3 }) {
   destra('Schema impianto TV - ' + d.nome, PH - M - 11, FB, 11, INK);
   destra([l.job && 'Lavoro ' + l.job, l.cliente, l.descr, data].filter(Boolean).join(' - '), PH - M - 23, F, 7.5, MUTE);
   pg.drawLine({ start: { x: M, y: PH - M - 29 }, end: { x: PW - M, y: PH - M - 29 }, thickness: 1, color: rgb(.64, .32, .1) });
+  if (righe.length) {
+    pg.drawRectangle({ x: M, y: PH - M - 35 - righe.length * 11 - 6, width: PW - 2 * M, height: righe.length * 11 + 6, borderColor: ROSSO, borderWidth: 1, color: rgb(1, .95, .94) });
+    righe.forEach((t, i) => pg.drawText(pdfSafe(t), { x: M + 6, y: PH - M - 35 - 10 - i * 11, size: 8.5, font: FB, color: ROSSO }));
+  }
   const w = d.w * k, h = d.h * k, spazio = PH - 2 * M - SU - GIU;
   pg.drawImage(await doc.embedPng(im.bytes), { x: (PW - w) / 2, y: M + GIU + (spazio - h) / 2, width: w, height: h });
   pg.drawText(pdfSafe('Sui cavi i metri, accanto alle prese il livello in dBµV. Schema di massima: non sostituisce il progetto.'), { x: M, y: M - 4, size: 6.5, font: F, color: MUTE });

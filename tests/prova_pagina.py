@@ -57,7 +57,7 @@ export function createClient(){ return {
   from:q,
   rpc:async(fn,a)=>{
     if(fn==='metel_svuota'){ DB.metel=[]; DB.metel_info=[]; return {error:null}; }
-    if(fn==='email_per_accesso') return {data: a.p_utente==='matteo' ? 'matteo@fusaroimpianti.it' : null, error:null};
+    if(fn==='accesso_utente') return {data: a.p_utente==='matteo' ? 'matteo@fusaroimpianti.it' : null, error:null};
     if(fn==='mie_sezioni') return {data:CAT.map(z=>({...z,livello:liv(z)})).filter(z=>z.livello!=='nessuno'),error:null};
     if(fn==='soggetti_simili') return {data:DB.soggetti.filter(x=>(a.p_cf&&x.cf===a.p_cf)||x.denominazione.toLowerCase().includes((a.p_denominazione||'').toLowerCase().split(' ')[0])).map(x=>({...x,motivo:'nome simile',somiglianza:.6})),error:null};
     if(fn==='livello_app') return {data:liv({app:a.p_app,codice:'*'}),error:null};
@@ -81,7 +81,7 @@ with sync_playwright() as p:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body="window.FZ_CONFIG={supabaseUrl:'',supabaseAnonKey:'',permettiRegistrazione:true};", content_type='application/javascript'))
         if finto:
             pg.route('**/shared/config.js', lambda r: r.fulfill(body=CONFIG_FINTA, content_type='application/javascript'))
-            pg.route('**/@supabase/supabase-js@2/**', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))
+            pg.route('**/shared/vendor/supabase.js', lambda r: r.fulfill(body=FINTO, content_type='application/javascript'))
         return ctx, pg
     def larghezza(pg):
         return pg.evaluate('document.documentElement.scrollWidth - window.innerWidth')
@@ -123,7 +123,7 @@ with sync_playwright() as p:
             if not pg.inner_text('#acc-msg').strip(): errori.append(f'{fmt}/{tema}: nessun errore con campi vuoti')
             if pg.locator('#campo-nome').is_visible(): errori.append(f'{fmt}/{tema}: campo nome visibile in accesso')
             pg.fill('#acc-email', 'sconosciuto'); pg.fill('#acc-pw', 'password123'); pg.click('#acc-invia'); pg.wait_for_timeout(300)
-            if 'non trovato' not in pg.inner_text('#acc-msg'): errori.append(f'{fmt}/{tema}: nome utente sconosciuto non segnalato')
+            if 'non corretti' not in pg.inner_text('#acc-msg'): errori.append(f'{fmt}/{tema}: nome utente sconosciuto non segnalato')
             pg.fill('#acc-email', 'matteo'); pg.click('#acc-invia')   # accesso con il nome utente
             pg.wait_for_selector('#v-home:not(.nascosto) .tile'); pg.wait_for_timeout(400)
             n = pg.locator('.tile').count()
