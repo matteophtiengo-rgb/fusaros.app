@@ -125,7 +125,7 @@ insert into public.sezioni (codice, app, gruppo, gruppo_ordine, nome, descrizion
  ('utenti', 'archivio', 'Amministrazione', 90, 'Utenti e permessi', 'Ruoli, nomi utente e accesso alle sezioni', 'users', 10, null, 'interno:utenti', 'admin', null),
  ('impresa', 'commesse', 'Amministrazione', 90, 'La mia impresa', 'Dati di Fusaro Impianti per i documenti', 'building', 20, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=La mia impresa'),
  ('ticket', 'archivio', 'Amministrazione', 90, 'Ticket di assistenza', 'Segnalazioni e richieste degli utenti', 'lifebuoy', 15, null, 'interno:ticket', 'admin', null),
- ('backup', 'archivio', 'Amministrazione', 90, 'Backup e ripristino', 'Copie di sicurezza di ogni app', 'database-export', 30, null, 'interno:backup', 'admin', null),
+ ('backup', 'archivio', 'Amministrazione', 90, 'Backup e ripristino', 'Un solo backup per tutte le app', 'database-export', 30, null, 'interno:backup', 'admin', null),
  ('attivita', 'commesse', 'Amministrazione', 90, 'Attività e modifiche', 'Chi ha fatto cosa in Commesse', 'history', 40, 'https://claude.ai/artifact/U858ZCaZJoct9N9BLiNNge', null, 'admin', 'app/commesse/?apri=Attività e modifiche')
 on conflict (codice) do update set app = excluded.app, gruppo = excluded.gruppo, gruppo_ordine = excluded.gruppo_ordine,
   nome = excluded.nome, descrizione = excluded.descrizione, icona = excluded.icona, ordine = excluded.ordine,
@@ -1235,6 +1235,7 @@ returns boolean language plpgsql stable security definer set search_path = publi
 declare a text := split_part(p_nome, '/', 1); r text := public.mio_ruolo();
 begin
   if r is null then return false; end if;
+  if a = 'backup' then return r = 'admin'; end if;   -- copie complete dei dati: solo amministratori
   if exists (select 1 from public.app_elenco where codice = a) then
     if not (a = any (public.mie_app(p_livello))) then return false; end if;
     return r <> 'external' or (p_livello = 'lettura' and public.esterno_vede_file(p_nome));
@@ -1242,6 +1243,10 @@ begin
   if public.uuid_o_null(a) is not null and public.esterno_vede_commessa(public.uuid_o_null(a)) then return true; end if;
   return case p_livello when 'modifica' then public.puo_scrivere_comuni() else public.is_interno() end;
 end $$;
+-- Versione delle regole del database: il portale attiva le copie automatiche solo se la trova
+create or replace function public.versione_archivio() returns int language sql immutable as $$ select 51 $$;
+grant execute on function public.versione_archivio() to authenticated;
+update public.sezioni set descrizione = 'Un solo backup per tutte le app' where codice = 'backup';
 drop policy if exists allegati_file_leggi on storage.objects;
 drop policy if exists allegati_file_carica on storage.objects;
 drop policy if exists allegati_file_canc on storage.objects;

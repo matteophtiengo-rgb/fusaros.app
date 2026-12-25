@@ -185,6 +185,7 @@ returns boolean language plpgsql stable security definer set search_path = publi
 declare a text := split_part(p_nome, '/', 1); r text := public.mio_ruolo();
 begin
   if r is null then return false; end if;
+  if a = 'backup' then return r = 'admin'; end if;   -- copie complete dei dati: solo amministratori
   if exists (select 1 from public.app_elenco where codice = a) then
     if not (a = any (public.mie_app(p_livello))) then return false; end if;
     return r <> 'external' or (p_livello = 'lettura' and public.esterno_vede_file(p_nome));
@@ -192,6 +193,10 @@ begin
   if public.uuid_o_null(a) is not null and public.esterno_vede_commessa(public.uuid_o_null(a)) then return true; end if;
   return case p_livello when 'modifica' then public.puo_scrivere_comuni() else public.is_interno() end;
 end $$;
+-- Versione delle regole del database: il portale attiva le copie automatiche solo se la trova
+create or replace function public.versione_archivio() returns int language sql immutable as $$ select 51 $$;
+grant execute on function public.versione_archivio() to authenticated;
+update public.sezioni set descrizione = 'Un solo backup per tutte le app' where codice = 'backup';
 drop policy if exists allegati_file_leggi on storage.objects;
 drop policy if exists allegati_file_carica on storage.objects;
 drop policy if exists allegati_file_canc on storage.objects;

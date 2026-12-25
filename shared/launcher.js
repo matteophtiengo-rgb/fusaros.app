@@ -236,7 +236,7 @@ function apriHome() {
     $('saluto-sotto').textContent = prof.ruolo === 'external' ? 'Vedi solo le sezioni abilitate e i lavori che ti sono stati assegnati.' : 'Scegli da dove partire.';
   }
   disegnaTessere();
-  pubblicaSezioni();
+  pubblicaSezioni(); promemoriaBackup();
 }
 
 // ---------------- Schede "tipo Chrome" ----------------
@@ -442,6 +442,7 @@ window.addEventListener('message', e => {
   else if (a === 'profilo') { mostraScheda('home'); $('m-nome').click(); }
   else if (a === 'password') { mostraScheda('home'); $('m-password').click(); }
   else if (a === 'ticket') contaTicket();
+  else if (a === 'backup') { mostraScheda('home'); if (sezioni.some(z => z.codice === 'backup')) location.hash = '#/s/backup'; else { location.hash = '#/'; avviso('info', 'Il backup di tutte le app lo fa l\'amministratore dalla pagina iniziale.'); } }
   else if (a === 'home') { mostraScheda('home'); if (location.hash && location.hash !== '#/') location.hash = '#/'; }
   else if (a === 'esci') { $('m-esci').click(); }
   else if (a === 'duplica') {
@@ -465,7 +466,7 @@ async function apriSezione(codice) {
   const ctx = { sb, profilo: prof, livello: z.livello, solaLettura: z.livello !== 'modifica', sezione: z, avviso, esc, fz };
   try {
     if (z.modulo === 'interno:utenti') return await sezioneUtenti(corpo);
-    if (z.modulo === 'interno:backup') return sezioneBackup(corpo);
+    if (z.modulo === 'interno:backup') return await apriBackup(corpo);
     if (z.modulo === 'interno:ticket') return await sezioneTicket(corpo);
     if (z.modulo === 'interno:metel') { const m = await import('./metel.js'); return await m.sezioneMetel(corpo, { sb, avviso, esc }); }
     if (z.modulo === 'interno:anagrafiche') { const m = await import('./anagrafiche.js'); return await m.sezioneAnagrafiche(corpo, { sb, prof, avviso, esc, puoScrivere: configurato && ['admin', 'editor'].includes(prof?.ruolo) }); }
@@ -789,52 +790,28 @@ async function sezioneUtenti(corpo) {
   });
 }
 
-// ---------------- Backup e ripristino (una voce per ogni app) ----------------
-function sezioneBackup(corpo) {
-  const APPS = [['commesse', 'Gestione documenti commesse', 'folders', 'Backup e ripristino'], ['fv', 'Archivio impianti FV', 'solar-panel', 'Backup'],
-    ['cavi', 'Gestione cavi', 'plug', 'Backup'], ['pulsantiere', 'Pulsantiere domotica', 'device-tablet', 'Backup'], ['luci', 'Progettazione luci', 'bulb', 'Backup']];
-  corpo.innerHTML = `<p class="sotto">Ogni app ha il suo backup: scarica un file con tutti i suoi dati o ripristina un file salvato prima.
-    Con il piano gratuito di Supabase non ci sono copie automatiche dell'archivio centrale: scarica i backup con regolarità e tienili in una cartella sincronizzata.</p>
-    <div class="lista">${APPS.map(([k, n, i, l]) => `<button class="riga" data-bk="${k}" data-lab="${esc(l)}" data-nome="${esc(n)}" data-ico="${i}">
-      <span class="riga-ico"><i class="ti ti-${i}" aria-hidden="true"></i></span><span class="riga-testo"><b>${esc(n)}</b><small>Apri ${esc(l)}</small></span>
-      <i class="ti ti-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>
-    <div class="card" style="margin-top:12px"><h2 style="margin-top:0"><i class="ti ti-calculator" aria-hidden="true"></i> Calcolo impianto TV</h2>
-      <p class="sotto">I disegni TV <b>non sono nel backup di Gestione cavi</b>: si salvano da qui.</p>
-      <div class="azioni"><button type="button" class="btn" id="tv-bk"><i class="ti ti-download" aria-hidden="true"></i>Scarica i disegni TV</button>
-        <button type="button" class="btn" id="tv-rip"><i class="ti ti-refresh" aria-hidden="true"></i>Ripristina da file</button><input type="file" id="tv-file" accept=".json,application/json" hidden></div>
-      <p class="msg" id="tv-msg" role="status"></p></div>
-    <p class="sotto">I file allegati (foto, PDF, autotest) non sono nei backup delle app: stanno nell'archivio file di Supabase.</p>`;
-  $('tv-bk').onclick = async () => {
-    const { archivio } = await import('../sezioni/calcolo_tv_archivio.js');
-    try {
-      const d = (await archivio(sb).elenco()).map(({ id, dati }) => ({ id, dati }));
-      if (!d.length) return msg('tv-msg', 'Nessun disegno TV da salvare.', true);
-      const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify({ tipo: 'fusaro-tv', versione: 1, data: new Date().toISOString(), disegni: d })], { type: 'application/json' }));
-      a.href = u; a.download = `Backup_TV_${new Date().toLocaleDateString('sv-SE')}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
-      msg('tv-msg', `${d.length} ${d.length === 1 ? 'disegno salvato' : 'disegni salvati'} nel file.`, true);
-    } catch (e) { msg('tv-msg', 'Backup non riuscito. ' + erroreIt(e)); }
-  };
-  $('tv-rip').onclick = () => $('tv-file').click();
-  $('tv-file').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      let j; try { j = JSON.parse(await f.text()); } catch { return msg('tv-msg', 'Il file non è un backup valido.'); }
-      if (j?.tipo !== 'fusaro-tv' || !Array.isArray(j.disegni) || j.disegni.some(x => !x?.id || typeof x.dati !== 'object' || !x.dati)) return msg('tv-msg', 'Il file non è un backup dei disegni TV.');
-      const { archivio } = await import('../sezioni/calcolo_tv_archivio.js'), a = archivio(sb), gia = new Set((await a.elenco()).map(x => x.id)), n = j.disegni.filter(x => gia.has(x.id)).length;
-      if (!confirm(`${j.disegni.length} disegni nel file: ${j.disegni.length - n} nuovi, ${n} già presenti che verranno sostituiti con quelli del file. Procedere?`)) return;
-      for (const x of j.disegni) await a.salva(String(x.id), x.dati);
-      msg('tv-msg', `Ripristinati ${j.disegni.length} disegni.`, true);
-    } catch (err) { msg('tv-msg', 'Ripristino non riuscito. ' + erroreIt(err)); }
-  };
-  corpo.querySelector('.lista').onclick = e => {
-    const b = e.target.closest('[data-bk]'); if (!b) return;
-    apriScheda({ codice: 'backup-' + b.dataset.bk, nome: 'Backup · ' + b.dataset.nome.split(' ').pop(), icona: b.dataset.ico, pagina: `app/${b.dataset.bk}/?apri=${b.dataset.lab}` });
-  };
+// ---------------- Backup unico di tutte le app (shared/backup.js) ----------------
+async function apriBackup(corpo) {
+  const m = await import('./backup.js');
+  const VECCHI = { commesse: 'Backup e ripristino' };
+  await m.sezioneBackup(corpo, { sb, avviso, esc, errore: erroreIt, ultimoPc: prefs.backupPc,
+    segnaPc: t => { prefs.backupPc = t; salvaPrefs(); },
+    apriVecchio: k => apriScheda({ codice: 'backup-' + k, nome: 'Backup vecchi · ' + (APP_INFO[k] || [k])[0], icona: 'database-export', pagina: `app/${k}/?vecchio=1&apri=${VECCHI[k] || 'Backup'}` }) });
 }
+// Amministratori: copia automatica del giorno (in sottofondo) e promemoria se non scarichi un backup da 7 giorni
+let copiaProvata = false;
+function promemoriaBackup() {
+  const vecchio = prof?.ruolo === 'admin' && configurato && sezioni.some(z => z.codice === 'backup') && !(Date.now() - (prefs.backupPc || 0) < 7 * 864e5) && !(Date.now() < (prefs.backupPoi || 0));
+  $('promemoria').classList.toggle('nascosto', !vecchio);
+  if (vecchio) $('promemoria-t').textContent = prefs.backupPc ? `Ultimo backup sul PC: ${new Date(prefs.backupPc).toLocaleDateString('it-IT')}.` : 'Non hai ancora un backup sul PC.';
+  if (prof?.ruolo === 'admin' && sb && !copiaProvata) { copiaProvata = true; setTimeout(() => import('./backup.js').then(m => m.copiaAutomatica(sb)).catch(e => console.warn('copia automatica:', e.message)), 8000); }
+}
+$('promemoria-vai').onclick = () => { location.hash = '#/s/backup'; };
+$('promemoria-poi').onclick = () => { prefs.backupPoi = Date.now() + 864e5; salvaPrefs(); promemoriaBackup(); };
 
 // ---------------- Versione ----------------
 // Da aggiornare a ogni pubblicazione (AGGIORNARE.md): serve a vedere subito se il browser ha la versione nuova.
-const VERSIONE = '25/12/2026 · 50';
+const VERSIONE = '25/12/2026 · 51';   // la stessa in shared/versione.json
 function nuovaVersione() {
   if ($('nuova-versione')) return;
   const d = document.createElement('div'); d.id = 'nuova-versione'; d.setAttribute('role', 'status');
@@ -843,7 +820,20 @@ function nuovaVersione() {
   document.body.appendChild(d);
 }
 
+// Il sito pubblicato ha una versione diversa da questa pagina? Se nessuno sta lavorando si ricarica da solo, altrimenti lo dice.
+// Prima una scheda lasciata aperta restava alla grafica vecchia finché non la si ricaricava a mano.
+let ultimoGesto = Date.now(); ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { ultimoGesto = Date.now(); }, true));
+async function controllaVersione(avvio) {
+  let v; try { v = (await (await fetch('shared/versione.json?t=' + Date.now(), { cache: 'no-store' })).json()).versione; } catch { return; }
+  if (!v || v === VERSIONE) return;
+  const fermo = ![...$('cornici').querySelectorAll('iframe')].some(f => occupata(f) || daSalvare(f)) && (avvio || document.hidden || (attiva === 'home' && !location.hash.startsWith('#/s/') && Date.now() - ultimoGesto > 60000));
+  if (fermo && sessionStorage.getItem('fusaro-ver') !== v) { sessionStorage.setItem('fusaro-ver', v); location.reload(); } else nuovaVersione();
+}
+setInterval(controllaVersione, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaVersione(); });
+
 // ---------------- Avvio ----------------
+controllaVersione(true);
 (async () => {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const gia = !!navigator.serviceWorker.controller;   // già gestita da una versione precedente
@@ -867,7 +857,7 @@ function nuovaVersione() {
     const s = await fz.sessione();
     if (s) await dopoAccesso(); else mostraAccesso();
   } catch (err) {
-    avviso('err', 'Non riesco a collegarmi all\'archivio: ' + esc(err.message));
+    avviso('err', 'Non riesco a collegarmi all\'archivio. ' + esc(erroreIt(err)));
     mostraAccesso();
   }
 })();

@@ -23,7 +23,7 @@ Le 5 app del portale sono copie degli artefatti Claude originali, collegate al l
    - `python3 tests/prova_archivio_comune.py . /tmp/arch` se l'app è Commesse o FV (clienti, indirizzi, lavori, impresa, logo);
    - `python3 tests/prova_testata.py . /tmp/testa` → «ERRORI: 0» (barra in alto, menu, telefono/tablet/PC).
 4. Guarda almeno uno screenshot per tema (chiaro e scuro) della parte modificata.
-5. Aggiorna `VERSIONE` in `shared/launcher.js` (data e numero): compare in fondo al menu utente e permette di vedere se il browser ha la versione nuova.
+5. Aggiorna `VERSIONE` in `shared/launcher.js` e lo stesso testo in `shared/versione.json` (data e numero; se sono diversi il portale segnala sempre una versione nuova): compare in fondo al menu utente e permette di vedere se il browser ha la versione nuova.
 6. Commit su `main` e push: GitHub Pages pubblica in circa un minuto. Il sito controlla la versione a ogni apertura; chi ha già il portale aperto vede «È disponibile una nuova versione» e deve premere Ricarica.
 7. Se cambia `supabase/`, lo script va eseguito a mano su Supabase (SQL Editor) dopo un backup.
 

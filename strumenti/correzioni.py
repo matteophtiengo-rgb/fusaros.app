@@ -113,6 +113,11 @@ function askJobName(key){""", cosa='nuovo lavoro con numero proposto (C12)')
         s("function viewImpresa(){\n", "function viewImpresa(){ const H=viewImpresa0(); if(S.mode!=='db'||isAdmin()) return H; return H.replace(/<(input|select|textarea|button)\\b/g,'<$1 disabled').replace('Questi dati compaiono in ogni nuova dichiarazione. Puoi sempre modificarli nella singola DiCo.','Sola consultazione: questi dati li modifica un amministratore. Nella singola DiCo si possono comunque cambiare.'); }\nfunction viewImpresa0(){\n", cosa='La mia impresa modificabile solo dall’amministratore (C26)')
         # ---- C32 testo del backup
         s("viene fatta dall’attività pianificata e, se questa non è riuscita, dal primo utente che apre l’app dopo quell’ora", "nel portale la fa il primo utente (non in sola lettura) che apre Commesse dopo quell’ora; se nessuno apre l’app, quel giorno la copia non c’è", cosa='testo del backup vero nel portale (C32)')
+        # ---- Backup unico: niente copie e promemoria della singola app (l'automatico qui non partiva mai: usava un blocco
+        # dell'artefatto, "acquire", che nel portale non esiste). Fuori dal portale resta tutto com'era
+        s("function bkMaybe(){ if(bkTimer||bkBusy) return;", "function bkMaybe(){ if(window.fzBackupUnico||bkTimer||bkBusy) return;")
+        s("function bkBanner(){ if(!pcDue()||S.bkSnooze) return '';", "function bkBanner(){ if(window.fzBackupUnico||!pcDue()||S.bkSnooze) return '';")
+        s("function newsBanner(){ if(!S.me||", "function newsBanner(){ if(window.fzBackupUnico||!S.me||", cosa='backup unico dalla pagina iniziale, senza avvisi della singola app')
         # ---- C27 errori leggibili
         html = html.replace("toast('Salvataggio non riuscito: '+(e&&e.message||e),7000)", "toast('Non salvato. '+(e&&e.message||e),8000)")
 

@@ -6601,7 +6601,7 @@ const CHANGELOG=[
 ];
 function changelogHtml(){ return `<div class="card sec" id="novita"><div class="subh" style="margin-top:0">Novità e aggiornamenti</div>
   ${CHANGELOG.map((c,i)=>`<details class="more chl" ${i===0?'open':''}><summary><b>${h(c.t)}</b> <span class="muted mono" style="font-size:12px">· ${h(c.v)}</span></summary><ul>${c.items.map(x=>`<li>${h(x)}</li>`).join('')}</ul></details>`).join('')}</div>`; }
-function newsBanner(){ if(!S.me||S.me.seenVer===APP_VER) return ''; const c=CHANGELOG[0];
+function newsBanner(){ if(window.fzBackupUnico||!S.me||S.me.seenVer===APP_VER) return ''; const c=CHANGELOG[0];
   return `<div class="banner riga"><span class="bt" title="${h(c.t)}"><b>App aggiornata</b> – ${h(c.t)}</span><span class="row"><button class="btn sm" data-act="newsread">Novità</button><button class="btn sm ghost" data-act="newsok">Ok</button></span></div>`; }
 function viewSettings0(){
   const st=SET(); const lk=LOOK();
@@ -6734,11 +6734,11 @@ async function bkDelete(x,quiet){ try{ const r=await AS.delete(x.asset); }catch(
   await BKCOL.doc(x.id).delete().catch(()=>{}); S.bk=S.bk.filter(y=>y.id!==x.id); }
 async function bkFetch(x){ const r=await fetch('/_blob/'+x.asset); if(!r.ok) throw new Error('missing'); return await r.json(); }
 let bkTimer=0;
-function bkMaybe(){ if(bkTimer||bkBusy) return; bkTimer=setTimeout(async()=>{ bkTimer=0;
+function bkMaybe(){ if(window.fzBackupUnico||bkTimer||bkBusy) return; bkTimer=setTimeout(async()=>{ bkTimer=0;
   if(!S.me||S.me.mustChange||isViewer()||!S.bkReady||!archReady()||!AS) return;
   if(bkDue()){ const r=await bkRun('auto'); if(r) toast('Backup automatico dell’archivio eseguito'); } },6000); }
 function pcDue(){ if(!isAdmin()||S.mode!=='db') return false; const d=+BKC().pc; if(!d) return false; const last=S.bkState?.pc?.[S.me.id]||0; return Date.now()-last>=d*864e5-30*60e3; }
-function bkBanner(){ if(!pcDue()||S.bkSnooze) return ''; const last=S.bkState?.pc?.[S.me.id];
+function bkBanner(){ if(window.fzBackupUnico||!pcDue()||S.bkSnooze) return ''; const last=S.bkState?.pc?.[S.me.id];
   return `<div class="banner riga"><span class="bt" title="Salvala in una cartella sincronizzata (OneDrive, Google Drive) per averla anche fuori dall’app"><b>Copia sul PC</b> – ${last?'ultima '+fmtWhen(last):'mai scaricata'}</span><span class="row"><button class="btn sm" data-act="bkpc">Scarica</button><button class="btn sm ghost" data-act="bksnooze">Più tardi</button></span></div>`; }
 async function bkPcDownload(){ const j=bkSnapshot(); const name=`backup-archivio-dico-${new Date().toISOString().slice(0,10)}.json`;
   if(!DL){ try{DL=await window.claude?.use?.('downloads')}catch(_){}} if(!DL){toast('Il download non è disponibile in questa vista');return;}

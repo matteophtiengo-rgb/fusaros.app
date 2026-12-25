@@ -340,3 +340,20 @@ body.con-schede .fz-top{top:46px}
 #nuova-versione{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;border-radius:var(--radius);background:var(--card);color:var(--text);border:1px solid var(--line-2);box-shadow:var(--shadow);font-size:.9rem}
 #nuova-versione .btn{min-height:var(--tap);padding:0 16px;flex:none}
 @media (max-width:520px){#nuova-versione{flex-direction:column;align-items:stretch;text-align:center;width:calc(100vw - 24px)}}
+
+/* Backup unico e promemoria */
+.bk{margin-top:12px}.bk:first-child{margin-top:0}
+.bk h2{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.bk .azioni{margin-top:10px}
+.bk summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600}
+.bk-opz{display:flex;align-items:center;gap:10px;min-height:var(--tap)}
+.bk-opz input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+.bk-opz small{color:var(--text-2)}
+.bk-scelte{border:1px solid var(--line);border-radius:var(--radius-s);margin:10px 0;padding:4px 14px 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
+.bk-scelte legend{padding:0 6px;font-weight:600}
+.bk-esito ul{margin:8px 0;padding-left:20px}
+.bk-elenco{list-style:none;margin:12px 0 0;padding:0}
+.bk-elenco li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.bk-elenco b,.bk-elenco small{display:block}.bk-elenco small{color:var(--text-2)}
+.bk-elenco .azioni{margin:0}
+#promemoria{align-items:center;flex-wrap:wrap}#promemoria p{flex:1 1 200px;margin:0}#promemoria .azioni{margin:0}

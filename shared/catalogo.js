@@ -679,7 +679,7 @@ export const CATALOGO = [
   "gruppo": "Amministrazione",
   "gruppo_ordine": 90,
   "nome": "Backup e ripristino",
-  "descrizione": "Copie di sicurezza di ogni app",
+  "descrizione": "Un solo backup per tutte le app",
   "icona": "database-export",
   "ordine": 30,
   "url_attuale": null,

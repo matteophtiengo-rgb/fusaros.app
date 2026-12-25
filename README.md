@@ -105,7 +105,20 @@ Il catalogo completo del gestionale (centinaia di migliaia di articoli) sta nell
 
 ## Calcolo impianto TV
 
-Sezione di Quadri e cavi (`sezioni/calcolo_tv*.js`): disegno trascinabile con i livelli alle prese. **Salva** mette il disegno in `documenti_app` (app `cavi`, raccolta `team/tv`), collegato a un numero di lavoro. L'esportazione PDF, Word ed Excel usa `shared/report.js`, lo stesso motore dei report di Gestione cavi. Il backup di Gestione cavi non comprende questi disegni: si salvano e si ripristinano dalla pagina *Backup e ripristino*. Se il segnale non basta, schema e PDF portano l'avviso «IMPIANTO DA CORREGGERE».
+Sezione di Quadri e cavi (`sezioni/calcolo_tv*.js`): disegno trascinabile con i livelli alle prese. **Salva** mette il disegno in `documenti_app` (app `cavi`, raccolta `team/tv`), collegato a un numero di lavoro. L'esportazione PDF, Word ed Excel usa `shared/report.js`, lo stesso motore dei report di Gestione cavi. Sono compresi nel backup unico (non nel vecchio backup di Gestione cavi). Se il segnale non basta, schema e PDF portano l'avviso «IMPIANTO DA CORREGGERE».
+
+## Backup unico
+
+*Amministrazione › Backup e ripristino* (`shared/backup.js`, solo amministratori): un file con i dati di tutte le app, volendo anche i file allegati (zip). Contiene credenziali FV e prezzi: va tenuto al sicuro.
+
+- **Ripristino**: si scelgono le app, si vede quanti documenti cambiano e solo dopo si conferma. Prima di scrivere si salva l'archivio attuale. L'eliminazione dei documenti creati dopo il backup è facoltativa.
+- **Copie automatiche**: una al giorno, alla prima apertura del portale da parte di un amministratore, in `allegati/backup/` (ultime 14, solo dati). Si attivano dopo `supabase/correzioni_25_12_2026.sql`, che rende quella cartella leggibile ai soli amministratori.
+- **Promemoria** nella pagina iniziale se non si scarica un backup da 7 giorni.
+- «Backup» dentro ogni app porta a questa pagina. I file vecchi delle singole app si ripristinano da *Backup vecchi di una singola app*.
+
+## Grafica e versione
+
+All'apertura di un'app si vede una schermata neutra con il logo finché dati e sezione non sono pronti. Il portale confronta la propria versione con `shared/versione.json` all'avvio, quando si torna sulla scheda e ogni 5 minuti: se è cambiata e nessuno sta lavorando si ricarica da solo, altrimenti avvisa.
 
 ## Assistenza
 

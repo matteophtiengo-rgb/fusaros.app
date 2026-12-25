@@ -22,6 +22,7 @@
 
   // ---------- localStorage separato per ogni app (prima ognuna aveva il suo dominio) ----------
   // Le chiavi 'fusaro-…' e 'sb-…' sono comuni a tutto il sito e restano senza prefisso.
+  const cariche = { n: 0, viste: 0 };   // raccolte in arrivo: la schermata d'apertura aspetta i dati, così la Home non cambia sotto gli occhi
   const PREF = 'app.' + APP + '.';
   const comune = k => /^(fusaro-|sb-)/.test(String(k));
   const S = Storage.prototype, g = S.getItem, st = S.setItem, rm = S.removeItem;
@@ -262,6 +263,23 @@ html[data-fz-unico] :is(.gd-b,.ibtn){min-width:40px;min-height:40px}
 html[data-fz-unico] :is(.btn-sm,.btn.sm):not(.marr *){min-width:40px;justify-content:center}
 html[data-fz-unico] summary:not(.btn){min-height:0;padding-top:10px;padding-bottom:10px}
 html[data-fz-unico] input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=password],:not([type])){min-height:40px}}
+/* ---- stessa Home in tutte le app: fondo, ricerca, tessere, righe, etichette ---- */
+html[data-fz-unico][data-fz-app="commesse"][data-glass] body{background:radial-gradient(55vmax 45vmax at 6% 0%,color-mix(in srgb,#ff9d5c 28%,var(--bg)) 0%,transparent 62%),radial-gradient(55vmax 45vmax at 100% 8%,color-mix(in srgb,#5b9bff 26%,var(--bg)) 0%,transparent 62%),radial-gradient(60vmax 50vmax at 72% 100%,color-mix(in srgb,#9b7bff 24%,var(--bg)) 0%,transparent 62%),radial-gradient(50vmax 40vmax at 0% 100%,color-mix(in srgb,#3fd1b5 24%,var(--bg)) 0%,transparent 62%),var(--bg)!important;background-attachment:fixed!important}
+html[data-fz-unico] :is(.hm-tile,.hm-row,.hm-prow,.hm-cell,.hm-card,.hm-mini){animation:none!important}
+html[data-fz-unico][data-fz-app][data-fz-app] input:is([placeholder^="Cerca applic"],[placeholder^="Cerca sezioni"]){min-height:40px!important;padding:8px 12px 8px 38px!important;border-radius:10px!important;font-size:14.5px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%238b9098%27 stroke-width=%272%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27m20 20-3.5-3.5%27/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:12px center!important;background-size:16px!important}
+html[data-fz-unico] :has(> input:is([placeholder^="Cerca applic"],[placeholder^="Cerca sezioni"]))>svg{display:none!important}
+@media (min-width:641px){html[data-fz-unico] .hm-tile{padding:16px 14px 32px!important;min-height:168px!important}html[data-fz-unico] .hm-ic{width:46px!important;height:46px!important}}
+html[data-fz-unico] .hm-tile{border:1px solid color-mix(in srgb,currentColor 16%,transparent)!important}
+html[data-fz-unico] .hm-ic{border-radius:12px!important}
+html[data-fz-unico] .hm-sb{color:color-mix(in srgb,currentColor 78%,transparent)!important}
+html[data-fz-unico] :is(.hm-row,.hm-prow){border-radius:12px!important;border:1px solid color-mix(in srgb,currentColor 16%,transparent)!important;font-size:14.5px!important}
+html[data-fz-unico][data-fz-app][data-fz-app] .hm-resume{border-radius:16px!important;border:1px solid var(--accent)!important;background:color-mix(in srgb,var(--accent) 14%,transparent)!important}
+html[data-fz-unico] :is(h2,h3).lbl~button.primary,html[data-fz-unico] .hm-h>button:last-child{margin-left:auto}
+html[data-fz-unico] :is(.hm,main,#view) .lbl{font-weight:600;letter-spacing:.06em}
+/* avvisi e pallini degli artefatti (novità, backup della singola app): ora ci pensa la pagina iniziale */
+html[data-fz-unico] [data-fz-riga] .dot:not(#menu-dot),html[data-fz-unico] #menu-dot.on,html[data-fz-unico] #btn-menu.is-new::after,html[data-fz-unico] #btn-menu.is-new::before{display:none!important}
+html[data-fz-unico] .hm-top{justify-content:space-between!important}html[data-fz-unico] .hm-top>button:last-child{margin-left:auto}
+html[data-fz-unico] [data-fz-backup]>:is(.badge,.hm-dot,.chip,.bdg,b,em,i):last-child{display:none!important}
 /* pulsante principale premuto: il testo restava dello stesso colore del fondo */
 html[data-fz-unico] .btn-pri[aria-pressed="true"]{color:var(--accent-ink)!important}
 /* campo numerico con un testo che non è un numero */
@@ -350,6 +368,7 @@ html[data-fz-unico] input[type=range]{min-height:32px}
   // Nelle impostazioni alcune app avevano "Torna alla Home" / "Torna ai progetti": ora c'è il selettore in alto
   const TORNA = /^(torna alla home|torna ai progetti)$/i;
   function nascondiTorna() {
+    document.querySelectorAll('.hm-mini:not([data-fz-backup])').forEach(b => { if (/^backup\b/i.test((b.innerText || '').trim())) b.setAttribute('data-fz-backup', ''); });
     document.querySelectorAll('button:not([data-fz-torna])').forEach(b => { if (TORNA.test((b.innerText || b.textContent || '').trim())) { b.setAttribute('data-fz-torna', ''); b.style.display = 'none'; } });
   }
   // Ticket di assistenza (li vedono solo gli amministratori)
@@ -388,6 +407,24 @@ html[data-fz-unico] input[type=range]{min-height:32px}
     aggiornaEtichetta();
   }
   document.documentElement.setAttribute('data-fz-unico', '');
+  document.documentElement.setAttribute('data-fz-app', APP || '');
+  // Mentre l'app si prepara (accesso, dati, apertura della sezione) si vede solo una schermata neutra con il logo:
+  // prima comparivano per un attimo la vecchia finestra «Accesso», la vecchia barra e le tessere che si disegnavano una alla volta
+  try {
+    const t = lookGlobale(), fondo = { dark: '#18181b', mid: '#27272a' }[t.tema] || '#f4f4f5', H = document.documentElement;
+    const st0 = document.createElement('style');
+    st0.textContent = `html.fz-apre{background:${fondo}!important}html.fz-apre body{opacity:0!important;pointer-events:none}html.fz-apre::before{content:"";position:fixed;inset:0;z-index:2147483000;background:${fondo}}` +
+      `html.fz-apre::after{content:"";position:fixed;z-index:2147483001;left:50%;top:42%;width:190px;height:50px;transform:translate(-50%,-50%);border-radius:12px;background:${t.tema === 'light' ? 'transparent' : 'rgba(255,255,255,.94)'} url("${BASE}shared/logo-fusaro.png") center/166px auto no-repeat;animation:fz-respiro 1.4s ease-in-out infinite alternate}` +
+      '@keyframes fz-respiro{from{opacity:.55}to{opacity:1}}@media (prefers-reduced-motion:reduce){html.fz-apre::after{animation:none}}';
+    (document.head || H).appendChild(st0); H.classList.add('fz-apre');
+    const da = Date.now(); let buone = 0;
+    const occhio = setInterval(() => {
+      const b = document.body, attesa = !b || !document.getElementById('fz-testa') || /[?&]apri=/.test(location.search) ||
+        (configurato && (!cariche.viste || cariche.n > 0)) || /Connessione all'archivio|Apro l.archivio/i.test((b.textContent && b.innerText || '').slice(0, 600));
+      buone = attesa ? 0 : buone + 1;
+      if (buone >= 4 || Date.now() - da > 10000) { clearInterval(occhio); H.classList.remove('fz-apre'); }
+    }, 70);
+  } catch (e) { document.documentElement.classList.remove('fz-apre'); }
   // Subito, prima che l'app disegni: la vecchia intestazione (casa, logo, nome dell'app) non deve mai comparire,
   // neanche per un attimo quando l'app ridisegna la barra (prima "lampeggiava" il logo Fusaro Impianti)
   try {
@@ -462,11 +499,15 @@ html[data-fz-unico] input[type=range]{min-height:32px}
 
   // ---------- Comandi che ora stanno nella pagina iniziale ----------
   // Account, utenti, password, uscita e schede si gestiscono una volta sola per tutte le app.
+  // ?vecchio=1: la pagina iniziale apre qui il backup della singola app, solo per i file scaricati prima del backup unico
+  const VECCHIO_BK = /[?&]vecchio=1/.test(location.search);
+  window.fzBackupUnico = true;
   const SPOSTATI = [
     [/^(account e utenti|il mio account|utenti)$/, () => ident && ident.ruolo === 'admin' ? 'utenti' : 'profilo'],
     [/^(imposta|cambia) (la )?password$/, () => 'password'],
     [/^(esci|disconnetti|esci dall'account)$/, () => 'esci'],
     [/^duplica questa scheda$/, () => 'duplica'],
+    [/^(backup|backup e ripristino|scarica il backup)( !)?$/, () => VECCHIO_BK ? null : 'backup'],
   ];
   document.addEventListener('click', e => {
     if (!configurato) return;
@@ -475,10 +516,10 @@ html[data-fz-unico] input[type=range]{min-height:32px}
     const t = String(el.innerText || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const r = SPOSTATI.find(([re]) => re.test(t));
     if (!r) return;
+    const azione = r[1](); if (!azione) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const azione = r[1]();
     if (window.top !== window) window.top.postMessage({ fz: 'azione', azione, app: APP, url: location.pathname }, location.origin);
-    else location.href = BASE + (azione === 'utenti' ? '#/s/utenti' : '#/' + azione);
+    else location.href = BASE + (azione === 'backup' ? '#/s/backup' : azione === 'utenti' ? '#/s/utenti' : '#/' + azione);
   }, true);
 
   // Avviso breve in basso, con un pulsante facoltativo
@@ -860,6 +901,11 @@ html[data-fz-unico] input[type=range]{min-height:32px}
     return righe;
   }
   async function caricaRaccolta(percorso) {
+    if (/\/(listino|covars|copie|sessioni)$/.test(percorso)) return caricaRaccolta1(percorso);
+    cariche.n++; cariche.viste++;
+    try { return await caricaRaccolta1(percorso); } finally { setTimeout(() => { cariche.n--; }, 60); }
+  }
+  async function caricaRaccolta1(percorso) {
     const uid = await utenteId(), chiaveCopia = uid && [uid, APP, percorso].join('|');
     const copia = chiaveCopia ? await copiaLeggi(chiaveCopia) : null;
     const piuRecente = righe => righe.reduce((m, r) => (r.aggiornato && r.aggiornato > m ? r.aggiornato : m), '');
